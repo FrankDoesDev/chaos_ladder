@@ -319,13 +319,14 @@ func forget(n: int) -> void:
 func setup_page() -> Control:
 	big_words("Options")
 	ladder(632, [["Back", "", back]])
-	return settings_rows(Vector2(312, 190), 84)
+	return settings_rows(Vector2(312, 170), 80)
 
 func settings_rows(at: Vector2, gap: float) -> Control:
 	var first := speed_slider(at, "Mouse speed", "sensitivity")
 	speed_slider(at + Vector2(0, gap), "Stick speed", "stick_speed")
-	speed_slider(at + Vector2(0, gap * 2), "Sound", "sound", 0.0, 1.0)
-	slab("button", Rect2(at + Vector2(0, gap * 3 + 4), Vector2(320, 46)), {title = "Full screen: on" if game.settings.full_screen else "Full screen: off"},
+	speed_slider(at + Vector2(0, gap * 2), "Music", "music", 0.0, 1.0)
+	speed_slider(at + Vector2(0, gap * 3), "Sounds", "sound", 0.0, 1.0)
+	slab("button", Rect2(at + Vector2(0, gap * 4 + 4), Vector2(320, 46)), {title = "Full screen: on" if game.settings.full_screen else "Full screen: off"},
 		func(): game.settings.change("full_screen", not game.settings.full_screen); again())
 	return first
 
@@ -756,7 +757,7 @@ func options_page() -> Control:
 			Ui.keycap(c, Vector2(34, 80 + i * 41), rows[i][0], 15)
 			Ui.text(c, Vector2(190, 86 + i * 41), rows[i][1], 18, Ui.PARCHMENT, null, 0, 350))
 	panel(Rect2(740, 90, 400, 580), "Options")
-	var first := settings_rows(Vector2(780, 160), 74)
+	var first := settings_rows(Vector2(780, 148), 62)
 	slab("primary", Rect2(790, 454, 300, 58), {title = "Keep climbing"}, func(): game.set_mode("play"))
 	slab("button", Rect2(790, 528, 300, 48), {title = "Save and leave"}, func(): came_from = ""; game.leave_file())
 	slab("button", Rect2(790, 590, 300, 48), {title = "Give up this climb"}, func(): game.die())

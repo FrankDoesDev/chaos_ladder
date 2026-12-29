@@ -119,6 +119,7 @@ func _ready() -> void:
 		return
 	for i in 14:
 		var v := AudioStreamPlayer.new()
+		v.bus = "Effects"
 		add_child(v)
 		voices.append(v)
 	# name: start pitch, end pitch, seconds, noise share, loudness

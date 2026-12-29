@@ -24,6 +24,9 @@ License: SIL Open Font License 1.1 (texts in `assets/fonts`)
 - **Cinzel**, copyright 2020 The Cinzel Project Authors
 - **Alegreya Sans**, copyright 2013 The Alegreya Sans Project Authors
 
+### Music
+Written and played by this project's own code (`music/compose.py`). No samples, no outside music.
+
 ### Logo and icon
 Made for this project. The lettering is based on Cinzel (see Fonts).
 

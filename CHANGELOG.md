@@ -4,7 +4,15 @@ Newest first. Every version is a git tag: `git checkout v0.4.0` brings that vers
 `git switch -` goes back to where you were. Versions before 0.5.0 were rebuilt from snapshots without
 their pictures, fonts and sounds, so they are for reading, not for playing.
 
-## Unreleased
+## v0.8.0 - Soundtrack (2026-12-29)
+Asked for: a chiptune power metal soundtrack.
+- Four songs and a lament, written for the game: "Every Rung Was a Sword" (title), "Steps of Steel"
+  (odd floors), "No Two Floors Alike" (even floors), "It Guards the Way Up" (bosses), "You Fell" (death).
+- The music follows the climb. Exploring is calm: arpeggios, soft bass. When a room locks, guitars,
+  double bass drums and twin leads join in step, and they leave when you win. Menus muffle it.
+- Separate volumes for music and sounds, on the title and in the pause menu.
+- `music/compose.py` writes every note and sound. Change it and run it to change the songs.
+- Tests: the right song at every moment, layers of equal length.
 - `brand/app-icon.ico`, the icon of the desktop shortcut.
 
 ## v0.7.0 - Title screen and save files (2026-12-29)

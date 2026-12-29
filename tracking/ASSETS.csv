@@ -108,3 +108,11 @@ assets/brand/logo_wide.png,Chaos Ladder logo,made for this project,own work,bran
 assets/brand/icon.png,Chaos Ladder logo,made for this project,own work,brand/source/logo.py,2026-12-29,USED,game window,lettering based on Cinzel (SIL OFL 1.1)
 assets/brand/splash.png,Chaos Ladder logo,made for this project,own work,brand/source/logo.py,2026-12-29,USED,loading picture,lettering based on Cinzel (SIL OFL 1.1)
 assets/brand/lettering.png,Chaos Ladder lettering,made for this project,own work,brand/source/logo.py,2026-12-29,USED,title screen,lettering based on Cinzel (SIL OFL 1.1)
+assets/music/title_calm.ogg,Every Rung Was a Sword,made for this project,own work,music/compose.py,2026-12-29,USED,title and foot of the ladder,none
+assets/music/title_fight.ogg,Every Rung Was a Sword,made for this project,own work,music/compose.py,2026-12-29,USED,title,none
+assets/music/climb_1_calm.ogg,Steps of Steel,made for this project,own work,music/compose.py,2026-12-29,USED,odd floors,none
+assets/music/climb_1_fight.ogg,Steps of Steel,made for this project,own work,music/compose.py,2026-12-29,USED,fights on odd floors,none
+assets/music/climb_2_calm.ogg,No Two Floors Alike,made for this project,own work,music/compose.py,2026-12-29,USED,even floors,none
+assets/music/climb_2_fight.ogg,No Two Floors Alike,made for this project,own work,music/compose.py,2026-12-29,USED,fights on even floors,none
+assets/music/boss.ogg,It Guards the Way Up,made for this project,own work,music/compose.py,2026-12-29,USED,bosses,none
+assets/music/fallen.ogg,You Fell,made for this project,own work,music/compose.py,2026-12-29,USED,death,none

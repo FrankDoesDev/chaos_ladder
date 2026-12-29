@@ -1,6 +1,6 @@
 extends SceneTree
 ## Checks the rules, then a bot climbs until it dies.
-## godot --headless --fixed-fps 60 --path . --script res://tests/bot.gd -- <seed> <first weapon> <art level> <rules|moves|loot|unlocks|saves|floors|still|pound|climb>
+## godot --headless --fixed-fps 60 --path . --script res://tests/bot.gd -- <seed> <first weapon> <art level> <rules|moves|loot|unlocks|saves|music|floors|still|pound|climb>
 
 const Save := preload("res://scripts/save.gd")
 const D := preload("res://scripts/data.gd")
@@ -544,6 +544,26 @@ func saves() -> void:
 	for n in [1, 2]: Save.erase(n); game.menus.forget(n)
 	game.set_mode("title"); await ticks(2)
 	check(game.menus.page_items().filter(func(b): return b.title == "New game").size() == 1 and Save.latest() == 0, "without files the title offers a new game")
+
+func music() -> void:
+	## The right song at every moment, and layers that fit on each other.
+	var m = game.music
+	for id in m.SONGS:
+		var long: Array = m.SONGS[id].map(func(x): return load("res://assets/music/%s.ogg" % x).get_length())
+		check(long[0] > 25.0 and long.all(func(x): return absf(x - long[0]) < 0.001), "%s: layers are equally long" % id)
+	var hears := func(id: String, fierce: bool, why: String):
+		m.choose(); check(m.song == id and m.fierce == fierce, "%s (%s, %s)" % [why, m.song, m.fierce])
+	hears.call("title", true, "the title has the full anthem")
+	game.set_mode("hub"); hears.call("title", false, "the foot of the ladder is calm")
+	await begin(); hears.call("climb_1", false, "a climb starts calm")
+	await enter("fight"); hears.call("climb_1", true, "a locked room brings the guitars")
+	game.set_mode("sheet"); hears.call("climb_1", true, "a menu does not change the song"); game.set_mode("play")
+	await finish(); hears.call("climb_1", false, "winning calms it down")
+	game.floor_number = 2; game.load_floor(); hears.call("climb_2", false, "the next floor has the other song")
+	game.floor_number = 5; game.load_floor(); await enter("boss"); hears.call("boss", true, "bosses have their own")
+	await finish(); hears.call("climb_1", false, "until they fall")
+	p.phoenix_left = 0; p.stats.erase("r_halo"); p.hurt_safe = 0; p.take_hit(99999, Vector3.ZERO, false)
+	hears.call("fallen", false, "and death its lament")
 
 func floor_note() -> String:
 	## Everything that makes this floor what it is.

@@ -3,6 +3,7 @@
 Move a line to CHANGELOG.md when it is done.
 
 ## Watch while playing
+- Is the music too loud or soft beside the sword sounds? Does any song get tiring?
 - The Spellblade, Caller and Vanguard bonuses are gone. Could they return as relics or gear?
 - On which floor does it get too easy, or too hard? Floor 4 is meant to be the first real wall.
 - Does a wound feel fair? The share that stays is `WOUND` in `player.gd`.
@@ -15,5 +16,5 @@ Move a line to CHANGELOG.md when it is done.
 - Enemies that punish standing still and jumping in circles.
 
 ## Later
-- Music, real character animation, secrets and events, more enemies and bosses, a story.
+- Real character animation, secrets and events, more enemies and bosses, a story.
 - Export a Windows build that runs without Godot.

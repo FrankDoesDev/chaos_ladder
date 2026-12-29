@@ -5,6 +5,7 @@ const D := preload("res://scripts/data.gd")
 const Fx := preload("res://scripts/fx.gd")
 const Save := preload("res://scripts/save.gd")
 const Settings := preload("res://scripts/settings.gd")
+const Music := preload("res://scripts/music.gd")
 const Player := preload("res://scripts/player.gd")
 const Enemy := preload("res://scripts/enemy.gd")
 const Summon := preload("res://scripts/summon.gd")
@@ -25,6 +26,7 @@ const RUN_KIT := ["gear", "bag", "relics", "runes", "powers", "hp", "wounds", "m
 var mode := "title"  # one of MENUS, or play, boon, forge, sheet, dead
 var save
 var settings
+var music
 var foot = null      # what you see behind the menus
 var fx
 var hud
@@ -112,6 +114,9 @@ func _ready() -> void:
 	menus.game = self
 	layer.add_child(menus)
 	go_to_hub("title")
+	music = Music.new()
+	music.game = self
+	add_child(music)
 
 func add_inputs() -> void:
 	var keys := {left = KEY_A, right = KEY_D, forward = KEY_W, back = KEY_S, jump = KEY_SPACE, dash = KEY_SHIFT, sprint = KEY_CTRL,
