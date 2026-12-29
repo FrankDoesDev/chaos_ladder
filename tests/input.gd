@@ -67,15 +67,28 @@ func press(words: String) -> bool:
 func run() -> void:
 	root.size = Vector2i(1280, 720)  # headless windows start at 64x64
 	Save.path = "user://test_input.json"
-	if FileAccess.file_exists(Save.path): DirAccess.remove_absolute(Save.path)
+	for f in Save.files(): DirAccess.remove_absolute(f)
 	game = load("res://main.tscn").instantiate()
 	root.add_child(game)
-	await press("Spellblade")
-	check(game.menus.picked == "spellblade", "click a class")
-	for b in game.menus.page.find_children("*", "Button", true, false):
-		if b.look == "primary": b.title = "Go"  # the tab is called Climb too
-	await press("Go")
-	check(game.mode == "play" and game.player.class_id == "spellblade", "click CLIMB")
+	await ticks(3)
+	check(focused() == "New game", "the title has something selected")
+	await tap(KEY_DOWN); check(focused() == "Options", "arrow keys move")
+	await tap(KEY_W); check(focused() == "New game", "and so do W and S")
+	await press("Options"); check(game.mode == "setup", "click Options")
+	await tap(KEY_ESCAPE); check(game.mode == "title" and focused() == "Options", "Esc goes back to where you were")
+	await press("New game"); check(game.mode == "hub" and Save.exists(1), "New game begins file I")
+	await tap(KEY_ESCAPE); check(game.mode == "title" and focused() != "<null>", "Esc returns to the title")
+	await press("Save files"); check(game.mode == "files", "click Save files")
+	await press("II"); check(game.mode == "hub" and game.save.slot == 2, "click an empty file")
+	await tap(KEY_ESCAPE); await press("Save files")
+	var bins: Array = game.menus.page_items().filter(func(b): return b.title == "Delete")
+	check(bins.size() == 2, "both files can be deleted")
+	await click(bins[1], MOUSE_BUTTON_LEFT); await press("Keep"); check(Save.exists(2), "Keep keeps it")
+	bins = game.menus.page_items().filter(func(b): return b.title == "Delete")
+	await click(bins[1], MOUSE_BUTTON_LEFT); check(Save.exists(2), "one click is not enough")
+	await press("Delete it"); check(not Save.exists(2) and Save.exists(1), "the second one deletes")
+	await tap(KEY_ESCAPE); await press("Continue"); check(game.mode == "hub" and game.save.slot == 1, "Continue opens the last file")
+	await press("Climb"); check(game.mode == "play", "click Climb")
 	p = game.player
 	practice()
 	var z: float = p.position.z
@@ -120,11 +133,15 @@ func run() -> void:
 	await press("Foot of the ladder"); check(game.mode == "hub", "back to the hub after death")
 	game.save.echoes = 50
 	game.menus.show_page("hub")
-	await press("Altar")
+	await press("Altar"); check(game.menus.tab.hub == "altar", "the altar opens")
 	await press("Vitality"); check(game.save.hub.vitality == 1, "spend Echoes")
-	DirAccess.remove_absolute(Save.path)
+	for f in Save.files(): DirAccess.remove_absolute(f)
 	print("RESULT input: %d passed, %d failed" % [passes, fails])
-	quit(1 if fails > 0 or passes < 36 else 0)
+	quit(1 if fails > 0 or passes < 50 else 0)
+
+func focused() -> String:
+	var f := root.gui_get_focus_owner()
+	return f.title if f is Button else str(f)
 
 func more() -> void:
 	await ticks(70)

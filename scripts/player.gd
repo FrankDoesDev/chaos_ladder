@@ -63,7 +63,6 @@ var orbiters: Node3D
 var blade_material: StandardMaterial3D
 var blade_light: OmniLight3D
 
-var class_id := ""
 var stats := {}
 var gear := {}        # slot: item, see D.SLOTS
 var bag := []         # items carried but not worn
@@ -130,9 +129,8 @@ var dip := 0.0
 var bot := false
 var wish := Vector2.ZERO  # x right, y forward
 
-func setup(new_game, id: String) -> void:
+func setup(new_game) -> void:
 	game = new_game
-	class_id = id
 	collision_layer = 2
 	collision_mask = 1 | 4
 	platform_floor_layers = 1
@@ -174,9 +172,8 @@ func setup(new_game, id: String) -> void:
 	blade_light.light_energy = 0.0
 	blade_light.position = Vector3(0.3, -0.1, -1.0)
 	camera.add_child(blade_light)
-	var c: Dictionary = D.CLASSES[id]
-	gear.weapon = D.make_item(1, 0.0, "weapon", 0, c.weapon, 0)
-	powers[0] = {id = c.power, level = 1, wait = 0.0, runes = []}
+	gear.weapon = D.make_item(1, 0.0, "weapon", 0, D.START.weapon, 0)
+	powers[0] = {id = D.START.power, level = 1, wait = 0.0, runes = []}
 	refresh()
 	hp = max_hp
 	mana = max_mana
@@ -192,7 +189,7 @@ func s(key: String) -> float:
 func refresh() -> void:
 	stats = {}
 	game.save.add_mods(stats)
-	add_up(D.CLASSES[class_id].mods, 1.0)
+	add_up(D.START.mods, 1.0)
 	set_count = {}
 	for slot in gear:
 		var it: Dictionary = gear[slot]
@@ -346,7 +343,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if bot or not game.playing():
 		return
 	if event is InputEventMouseMotion:
-		var turn: Vector2 = event.relative * 0.0022 * game.save.sensitivity
+		var turn: Vector2 = event.relative * 0.0022 * game.settings.sensitivity
 		rotation.y -= turn.x
 		head.rotation.x = clampf(head.rotation.x - turn.y, -1.5, 1.5)
 
@@ -357,7 +354,7 @@ func _process(dt: float) -> void:
 	var stick := Input.get_vector("look_left", "look_right", "look_up", "look_down", 0.14)
 	if stick == Vector2.ZERO:
 		return
-	stick = stick.normalized() * pow(stick.length(), 1.7) * game.save.stick_speed * dt
+	stick = stick.normalized() * pow(stick.length(), 1.7) * game.settings.stick_speed * dt
 	if aiming_at_enemy():
 		stick *= 0.6
 	rotation.y -= stick.x * 3.9
@@ -706,7 +703,7 @@ func sweep() -> void:
 			riposte_left = 0.0
 		cuts_landed += 1
 		var strong: bool = m.poise >= 3.0 or s("heavy") > 0
-		mana = minf(max_mana, mana + 2.0 + s("cut_mana"))
+		mana = minf(max_mana, mana + 2.0)
 		add_shake(0.05 if strong else 0.025)
 		game.rumble(0.3, 0.5 if strong else 0.0, 0.12 if strong else 0.06)
 		game.hit_stop(0.07 if strong else 0.035)
@@ -868,7 +865,6 @@ func cast(slot: int) -> bool:
 	var power: float = magic_power() * (1.0 + 0.35 * (p.level - 1)) * (1.0 + 0.2 * p.runes.count("giant"))
 	for id in p.runes:
 		if D.RUNES[id].has("element"): power *= 1.15
-	if s("cast_imbue") > 0: imbue(element)
 	heal(max_hp * 0.04 * p.runes.count("thirst"))
 	var times: int = 1 + p.runes.count("twin")
 	if times > 1: power *= 0.65

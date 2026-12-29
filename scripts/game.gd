@@ -4,6 +4,7 @@ extends Node3D
 const D := preload("res://scripts/data.gd")
 const Fx := preload("res://scripts/fx.gd")
 const Save := preload("res://scripts/save.gd")
+const Settings := preload("res://scripts/settings.gd")
 const Player := preload("res://scripts/player.gd")
 const Enemy := preload("res://scripts/enemy.gd")
 const Summon := preload("res://scripts/summon.gd")
@@ -15,9 +16,16 @@ const Hud := preload("res://scripts/hud.gd")
 const Menus := preload("res://scripts/menus.gd")
 const Zone := preload("res://scripts/zone.gd")
 const Thumbs := preload("res://scripts/thumbs.gd")
+const Foot := preload("res://scripts/foot.gd")
 
-var mode := "hub"  # hub, play, boon, forge, sheet, dead
+const MENUS := ["title", "files", "setup", "hub"]  # outside a climb
+const RUN_FACTS := ["floor_number", "changes", "risky", "mood", "missed", "region", "kills", "parries", "reflects", "run_time", "art_start"]
+const RUN_KIT := ["gear", "bag", "relics", "runes", "powers", "hp", "wounds", "mana", "flasks", "gold"]
+
+var mode := "title"  # one of MENUS, or play, boon, forge, sheet, dead
 var save
+var settings
+var foot = null      # what you see behind the menus
 var fx
 var hud
 var menus
@@ -60,13 +68,14 @@ var earned := 0
 var art_start := {}
 var reactions_seen := {}
 var slow_until := 0
-var hub_turn := 0.0
 
 func _ready() -> void:
 	randomize()
 	add_inputs()
 	Engine.time_scale = 1.0
-	save = Save.new()
+	Save.adopt()
+	settings = Settings.new()
+	save = Save.new(maxi(1, Save.latest()))
 	fx = Fx.new()
 	add_child(fx)
 	sky = Environment.new()
@@ -102,7 +111,7 @@ func _ready() -> void:
 	menus = Menus.new()
 	menus.game = self
 	layer.add_child(menus)
-	go_to_hub()
+	go_to_hub("title")
 
 func add_inputs() -> void:
 	var keys := {left = KEY_A, right = KEY_D, forward = KEY_W, back = KEY_S, jump = KEY_SPACE, dash = KEY_SHIFT, sprint = KEY_CTRL,
@@ -142,6 +151,11 @@ func add_inputs() -> void:
 	for a in ["ui_left", "ui_right", "ui_up", "ui_down"]:
 		for e in InputMap.action_get_events(a):
 			if e is InputEventJoypadButton or e is InputEventJoypadMotion: e.device = -1
+	var steps := {ui_up = KEY_W, ui_down = KEY_S, ui_left = KEY_A, ui_right = KEY_D}
+	for a in steps:
+		var e := InputEventKey.new()
+		e.physical_keycode = steps[a]
+		bind(a, e)
 	Input.joy_connection_changed.connect(_on_pad_changed)
 
 func bind(action: String, event: InputEvent) -> void:
@@ -172,6 +186,7 @@ func _notification(what: int) -> void:
 	# Alt-tabbing away pauses the fight.
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and mode == "play" and player != null and not player.bot:
 		set_mode("sheet")
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and save != null and Save.exists(save.slot): save.write()
 
 # --- Hub and runs ---
 
@@ -217,18 +232,35 @@ func new_world(boss_floor: bool, hub := false) -> void:
 func region_info() -> Dictionary:
 	return D.REGIONS[region]
 
-func go_to_hub() -> void:
+func go_to_hub(page := "hub") -> void:
 	if player != null:
 		player.queue_free()
 		player = null
 	floor_number = 0
 	changes = []
 	new_world(false, true)
-	add_pickup("ladder", [], Vector3(2, 0, 2))
+	foot = Foot.new()
+	foot.game = self
+	world.add_child(foot)
 	hub_camera.make_current()
-	set_mode("hub")
+	set_mode(page)
+	foot.jump()
 
-func start_run(class_id: String) -> void:
+func open_file(n: int) -> void:
+	## Loads a save file, or begins one.
+	save = Save.new(n)
+	save.write()
+	menus.tab.hub = "climb"
+	if player != null: go_to_hub()
+	else: set_mode("hub")
+
+func leave_file() -> void:
+	## Back to the title. A climb goes on from the start of its floor.
+	save.write()
+	if player != null: go_to_hub("title")
+	else: set_mode("title")
+
+func start_run() -> void:
 	kills = 0
 	parries = 0
 	reflects = 0
@@ -243,11 +275,36 @@ func start_run(class_id: String) -> void:
 	save.runs += 1
 	art_start = {}
 	for a in save.arts: art_start[a] = save.arts[a].level
+	arrive()
+	load_floor()
+
+func arrive() -> void:
 	player = Player.new()
 	add_child(player)
-	player.setup(self, class_id)
+	player.setup(self)
 	player.camera.make_current()
-	load_floor()
+
+func resume_run() -> void:
+	## Goes on with the saved climb, at the start of its floor.
+	var old: Dictionary = save.run.duplicate(true)
+	D.bonus = 0
+	earned = 0
+	for k in RUN_FACTS: set(k, old[k])
+	arrive()
+	for k in RUN_KIT: player.set(k, old.kit[k])
+	player.refresh()
+	for k in ["hp", "wounds", "mana"]: player.set(k, old.kit[k])  # refresh() scales these
+	player.redress()
+	load_floor(old.luck)
+
+func keep_run(luck_seed: int) -> void:
+	## Notes the climb as it stands on arrival. The seed brings the same floor back,
+	## so leaving and returning is no way to look for a better one.
+	var now := {version = D.RUN_VERSION, luck = luck_seed, kit = {}}
+	for k in RUN_FACTS: now[k] = get(k)
+	for k in RUN_KIT: now.kit[k] = player.get(k)
+	save.run = now.duplicate(true)
+	save.write()
 
 func is_boss_floor() -> bool:
 	return floor_number % 5 == 0
@@ -269,8 +326,10 @@ func choose_gifts() -> void:
 	gifts = kinds.slice(0, {lean = 1, fair = 2, rich = 3}[mood])
 	for k in gifts: missed[k] = 0
 
-func load_floor() -> void:
+func load_floor(luck_seed := randi()) -> void:
 	D.depth = floor_number
+	keep_run(luck_seed)
+	seed(luck_seed)
 	choose_gifts()
 	new_world(is_boss_floor())
 	player.refresh()
@@ -483,13 +542,11 @@ func luck() -> float:
 func _process(dt: float) -> void:
 	if Engine.time_scale < 1.0 and Time.get_ticks_msec() >= slow_until:
 		Engine.time_scale = 1.0
-	if mode == "hub":
-		hub_turn += dt * 0.06
-		hub_camera.position = Vector3(sin(hub_turn) * 9.0, 2.2, cos(hub_turn) * 9.0)
-		hub_camera.look_at(Vector3(0, 7.0, 0))
 
 func _physics_process(dt: float) -> void:
-	if Input.is_action_just_pressed("sheet") or Input.is_action_just_pressed("menu"):
+	if mode in MENUS:
+		if Input.is_action_just_pressed("dash") if hud.pad else Input.is_action_just_pressed("menu"): menus.back()
+	elif Input.is_action_just_pressed("sheet") or Input.is_action_just_pressed("menu"):
 		if mode == "play": set_mode("sheet")
 		elif mode in ["sheet", "forge"]: set_mode("play")
 	elif Input.is_action_just_pressed("map") and mode in ["play", "sheet"] and not (mode == "sheet" and hud.pad):
@@ -499,6 +556,7 @@ func _physics_process(dt: float) -> void:
 	if not playing():
 		return
 	run_time += dt
+	save.played += dt
 	for d in delayed.duplicate():
 		d.time -= dt
 		if d.time <= 0.0:
@@ -796,6 +854,7 @@ func buy(what: String) -> bool:
 
 func die() -> void:
 	earned = floor_number * 6 + int(kills / 2.0) + int((floor_number - 1) / 5.0) * 25
+	save.run = {}
 	save.echoes += earned
 	save.best_floor = maxi(save.best_floor, floor_number)
 	save.write()

@@ -29,10 +29,10 @@ assets/icons/guard.svg,shield-reflect,Lorc,CC BY 3.0,https://game-icons.net/1x1/
 assets/icons/footwork.svg,sprint,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/sprint.html,2026-12-28,USED,menus and HUD,background removed; tinted in game
 assets/icons/sorcery.svg,magic-swirl,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/magic-swirl.html,2026-12-28,USED,menus and HUD,background removed; tinted in game
 assets/icons/calling.svg,wolf-howl,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/wolf-howl.html,2026-12-28,USED,menus and HUD,background removed; tinted in game
-assets/icons/swordsman.svg,swordman,Cathelineau,CC BY 3.0,https://game-icons.net/1x1/cathelineau/swordman.html,2026-12-28,USED,menus and HUD,background removed; tinted in game
-assets/icons/spellblade.svg,rune-sword,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/rune-sword.html,2026-12-28,USED,menus and HUD,background removed; tinted in game
-assets/icons/caller.svg,beast-eye,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/beast-eye.html,2026-12-28,USED,menus and HUD,background removed; tinted in game
-assets/icons/vanguard.svg,black-knight-helm,Delapouite,CC BY 3.0,https://game-icons.net/1x1/delapouite/black-knight-helm.html,2026-12-28,USED,menus and HUD,background removed; tinted in game
+assets/icons/swordsman.svg,swordman,Cathelineau,CC BY 3.0,https://game-icons.net/1x1/cathelineau/swordman.html,2026-12-28,UNUSED,was for classes until 0.7.0,background removed; tinted in game
+assets/icons/spellblade.svg,rune-sword,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/rune-sword.html,2026-12-28,UNUSED,was for classes until 0.7.0,background removed; tinted in game
+assets/icons/caller.svg,beast-eye,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/beast-eye.html,2026-12-28,UNUSED,was for classes until 0.7.0,background removed; tinted in game
+assets/icons/vanguard.svg,black-knight-helm,Delapouite,CC BY 3.0,https://game-icons.net/1x1/delapouite/black-knight-helm.html,2026-12-28,UNUSED,was for classes until 0.7.0,background removed; tinted in game
 assets/icons/health.svg,hearts,Skoll,CC BY 3.0,https://game-icons.net/1x1/skoll/hearts.html,2026-12-28,USED,menus and HUD,background removed; tinted in game
 assets/icons/fortune.svg,clover,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/clover.html,2026-12-28,USED,menus and HUD,background removed; tinted in game
 assets/icons/focus.svg,third-eye,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/third-eye.html,2026-12-28,USED,menus and HUD,background removed; tinted in game
@@ -104,6 +104,7 @@ assets/icons/area.svg,expand,Delapouite,CC BY 3.0,https://game-icons.net/1x1/del
 assets/icons/fight.svg,crossed-swords,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/crossed-swords.html,2026-12-28,USED,menus and HUD,background removed; tinted in game
 assets/icons/shrine.svg,eyeball,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/eyeball.html,2026-12-28,USED,menus and HUD,background removed; tinted in game
 assets/icons/fuse.svg,duality,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/duality.html,2026-12-28,USED,menus and HUD,background removed; tinted in game
-assets/brand/logo_wide.png,Chaos Ladder logo,made for this project,own work,brand/source/logo.py,2026-12-29,USED,title screen,lettering based on Cinzel (SIL OFL 1.1)
+assets/brand/logo_wide.png,Chaos Ladder logo,made for this project,own work,brand/source/logo.py,2026-12-29,UNUSED,title screen of 0.6.1,lettering based on Cinzel (SIL OFL 1.1)
 assets/brand/icon.png,Chaos Ladder logo,made for this project,own work,brand/source/logo.py,2026-12-29,USED,game window,lettering based on Cinzel (SIL OFL 1.1)
 assets/brand/splash.png,Chaos Ladder logo,made for this project,own work,brand/source/logo.py,2026-12-29,USED,loading picture,lettering based on Cinzel (SIL OFL 1.1)
+assets/brand/lettering.png,Chaos Ladder lettering,made for this project,own work,brand/source/logo.py,2026-12-29,USED,title screen,lettering based on Cinzel (SIL OFL 1.1)

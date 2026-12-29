@@ -13,6 +13,7 @@ climb, the rung that breaks loose for the chaos, the sword for you.
 | `wide` | Headers and narrow strips |
 | `mark` | When the name is already nearby |
 | `wordmark` | Under about 60 pixels high, or next to the mark. SVG only |
+| `lettering` | The name on two lines, where the ladder itself is already in the picture, as on the title screen |
 | `app-icon` | Program and store icon. `app-icon-square` where the shop rounds the corners itself |
 
 Versions: `color` on dark, `on-light` on light, `white` and `ink` for one color.

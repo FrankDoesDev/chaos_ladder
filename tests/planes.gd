@@ -11,7 +11,7 @@ func run() -> void:
 	var game = load("res://main.tscn").instantiate()
 	root.add_child(game)
 	for i in 3: await process_frame
-	game.start_run("swordsman")
+	game.start_run()
 	var kinds := {}
 	for f in (int(args[0]) if args else 16):
 		game.floor_number = f + 1

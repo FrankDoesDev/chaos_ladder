@@ -29,7 +29,7 @@ board = os.path.join(HERE, "board.html"); open(board, "w", encoding="utf8", newl
 shoot("file:///" + os.path.abspath(board).replace("\\", "/"), os.path.join(ROOT, "brand-board.png"), 2400, 1500, 1.6)
 if "--board" not in sys.argv:
     os.makedirs(os.path.join(ROOT, "png"), exist_ok=True)
-    jobs = [("app-icon", 1024), ("app-icon", 256), ("app-icon", 64), ("app-icon", 32), ("mark-color", 1024), ("mark-white", 1024), ("stacked-color", 1600), ("stacked-white", 1600), ("stacked-on-light", 1600), ("wide-color", 2400), ("wide-white", 2400), ("wide-on-light", 2400)]
+    jobs = [("app-icon", 1024), ("app-icon", 256), ("app-icon", 64), ("app-icon", 32), ("mark-color", 1024), ("mark-white", 1024), ("stacked-color", 1600), ("lettering-color", 1200), ("stacked-white", 1600), ("stacked-on-light", 1600), ("wide-color", 2400), ("wide-white", 2400), ("wide-on-light", 2400)]
     for name, wide in jobs:
         src = open(os.path.join(ROOT, "logo", name + ".svg"), encoding="utf8").read()
         w, h = map(float, re.search(r'viewBox="0 0 (\S+) (\S+)"', src).groups())

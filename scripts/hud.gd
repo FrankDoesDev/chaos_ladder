@@ -9,11 +9,11 @@ class SmallMap extends Control:
 	func _draw() -> void: paint.call(self)
 
 const KEYS := {attack = "Left click", guard = "Right click", jump = "Space", dash = "Shift", sprint = "Ctrl", power_1 = "Q", power_2 = "E",
-	flask = "R", interact = "F", interact_2 = "G", power_3 = "X", power_4 = "C", view = "V", map = "M", sheet = "Tab", move = "WASD", confirm = "Click", scrap = "Right click"}
+	flask = "R", interact = "F", interact_2 = "G", power_3 = "X", power_4 = "C", view = "V", map = "M", sheet = "Tab", move = "WASD", confirm = "Click", scrap = "Right click", back = "Esc"}
 const XBOX := {attack = "RT", guard = "LT", jump = "A", dash = "B", sprint = "L3", power_1 = "LB", power_2 = "RB",
-	flask = "Y", interact = "X", interact_2 = "D-pad up", power_3 = "D-pad left", power_4 = "D-pad right", view = "R3", map = "D-pad down", sheet = "Menu", move = "Left stick", confirm = "A", scrap = "X"}
+	flask = "Y", interact = "X", interact_2 = "D-pad up", power_3 = "D-pad left", power_4 = "D-pad right", view = "R3", map = "D-pad down", sheet = "Menu", move = "Left stick", confirm = "A", scrap = "X", back = "B"}
 const PLAYSTATION := {attack = "R2", guard = "L2", jump = "Cross", dash = "Circle", sprint = "L3", power_1 = "L1", power_2 = "R1",
-	flask = "Triangle", interact = "Square", interact_2 = "D-pad up", power_3 = "D-pad left", power_4 = "D-pad right", view = "R3", map = "D-pad down", sheet = "Options", move = "Left stick", confirm = "Cross", scrap = "Square"}
+	flask = "Triangle", interact = "Square", interact_2 = "D-pad up", power_3 = "D-pad left", power_4 = "D-pad right", view = "R3", map = "D-pad down", sheet = "Options", move = "Left stick", confirm = "Cross", scrap = "Square", back = "Circle"}
 
 var game
 var hurt := 0.0
@@ -52,7 +52,7 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventKey or event is InputEventMouseButton or (event is InputEventMouseMotion and event.relative.length() > 3.0):
 		pad = false
 		names = KEYS
-		if was and get_viewport().gui_get_focus_owner() != null: get_viewport().gui_release_focus()
+		if was and get_viewport().gui_get_focus_owner() != null and not game.menus.on_ladder(): get_viewport().gui_release_focus()
 
 func _process(dt: float) -> void:
 	hurt = move_toward(hurt, 0.0, 2.2 * dt)

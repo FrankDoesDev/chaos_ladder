@@ -1,0 +1,33 @@
+extends RefCounted
+## Choices about the machine, not about a climb: shared by all save files.
+
+const Save := preload("res://scripts/save.gd")
+
+var sensitivity := 1.0
+var stick_speed := 1.0
+var sound := 1.0
+var full_screen := false
+
+func _init() -> void:
+	var saved = Save.read(Save.settings_file())
+	if saved is Dictionary:
+		sensitivity = clampf(float(saved.get("sensitivity", 1.0)), 0.2, 3.0)
+		stick_speed = clampf(float(saved.get("stick_speed", 1.0)), 0.2, 3.0)
+		sound = clampf(float(saved.get("sound", 1.0)), 0.0, 1.0)
+		full_screen = bool(saved.get("full_screen", false))
+	apply()
+
+func change(what: String, to) -> void:
+	set(what, to)
+	apply()
+	write()
+
+func apply() -> void:
+	AudioServer.set_bus_mute(0, sound < 0.01)
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(sound, 0.01)))
+	if DisplayServer.get_name() == "headless": return
+	var now := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+	if now != full_screen: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if full_screen else DisplayServer.WINDOW_MODE_WINDOWED)
+
+func write() -> void:
+	Save.put(Save.settings_file(), {sensitivity = sensitivity, stick_speed = stick_speed, sound = sound, full_screen = full_screen})

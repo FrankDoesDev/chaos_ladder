@@ -1,6 +1,6 @@
 extends SceneTree
 ## Checks the rules, then a bot climbs until it dies.
-## godot --headless --fixed-fps 60 --path . --script res://tests/bot.gd -- <seed> <class> <art level> <rules|moves|loot|floors|climb>
+## godot --headless --fixed-fps 60 --path . --script res://tests/bot.gd -- <seed> <first weapon> <art level> <rules|moves|loot|unlocks|saves|floors|still|pound|climb>
 
 const Save := preload("res://scripts/save.gd")
 const D := preload("res://scripts/data.gd")
@@ -24,7 +24,7 @@ func run() -> void:
 	var a := OS.get_cmdline_user_args()
 	seed(int(a[0]))
 	Save.path = "user://test_%s.json" % "_".join(a)
-	if FileAccess.file_exists(Save.path): DirAccess.remove_absolute(Save.path)
+	for f in Save.files(): DirAccess.remove_absolute(f)
 	game = load("res://main.tscn").instantiate()
 	root.add_child(game)
 	await physics_frame
@@ -32,13 +32,14 @@ func run() -> void:
 	for art in game.save.arts: game.save.arts[art].level = int(a[2])
 	if a[3] == "climb": await climb(a[1])
 	else: await call(a[3])
-	DirAccess.remove_absolute(Save.path)
+	for f in Save.files(): DirAccess.remove_absolute(f)
 	print("RESULT %s: %d passed, %d failed" % [" ".join(a), passes, fails])
 	quit(1 if fails > 0 or passes == 0 else 0)
 
-func begin(id: String) -> void:
-	game.start_run(id)
+func begin(weapon := "longsword") -> void:
+	game.start_run()
 	p = game.player
+	if weapon != "longsword": p.equip(D.make_item(1, 0.0, "weapon", 1, weapon, 1))
 	p.bot = true
 	await physics_frame
 
@@ -73,12 +74,11 @@ func dummy(kind: String, at: Vector3):
 	return e
 
 func rules() -> void:
-	for id in D.CLASSES:
-		await begin(id)
-		check(p.powers[0].id == D.CLASSES[id].power and p.gear.weapon.type == D.CLASSES[id].weapon, id + " starts with its kit")
-		game.go_to_hub()
-		await physics_frame
-	await begin("swordsman")
+	await begin()
+	check(p.powers[0].id == D.START.power and p.gear.weapon.type == D.START.weapon, "you start with sword and power")
+	game.go_to_hub()
+	await physics_frame
+	await begin()
 	quiet_floor()
 	var e = dummy("husk", Vector3(0, 0, -2))
 	await ticks(2)
@@ -155,7 +155,7 @@ func finish() -> void:
 		await ticks(1)
 
 func floors() -> void:
-	await begin("swordsman")
+	await begin()
 	var kinds := {}
 	for i in 60:
 		game.floor_number = 1 + i
@@ -234,7 +234,7 @@ func reachable(from: Dictionary, to: Dictionary) -> bool:
 	return not path.is_empty() and Vector2(path[-1].x - goal.x, path[-1].z - goal.z).length() < 2.5
 
 func loot() -> void:
-	await begin("swordsman")
+	await begin()
 	D.depth = 99  # everything open
 	await gear_checks()
 	await relic_checks()
@@ -297,7 +297,7 @@ func gear_checks() -> void:
 	bare()
 
 func unlocks() -> void:
-	await begin("swordsman"); await fresh()
+	await begin(); await fresh()
 	p.hp = 100; p.max_hp = 100; p.stats = {}
 	p.take_hit(50, Vector3(0, 0, -2), false); var after: float = p.hp
 	p.heal(999); check(after < 60 and absf(p.hp - (100 - (100 - after) * p.WOUND)) < 0.5, "relics heal up to the wound and no further: %.0f" % p.hp)
@@ -492,6 +492,63 @@ func shop_checks() -> void:
 	check(total_relics() > had and total_relics() < had + 12, "chance sometimes pays")
 	p.relics = {}; p.refresh()
 
+func saves() -> void:
+	## Three files, an old save from before there were files, and climbs that go on later.
+	var here: String = Save.path
+	check(game.mode == "title" and not Save.exists(1), "a new player sees the title, and nothing is written yet")
+	var old := {arts = {blade = {level = 9, xp = 3.5}}, echoes = 77, best_floor = 4, runs = 2, sensitivity = 1.7, styles = ["frost"], look = {hair_color = 2, helm = "frost"}}
+	Save.put(here, old)
+	Save.adopt()
+	var s = Save.new(1)
+	check(s.arts.blade.level == 9 and s.echoes == 77 and s.best_floor == 4 and s.look.hair_color == 2 and s.look.helm == "frost" and s.styles == ["frost"], "the old save becomes file I")
+	check(is_equal_approx(game.Settings.new().sensitivity, 1.7), "its mouse speed becomes a setting")
+	check(not FileAccess.file_exists(here) and FileAccess.file_exists(here + ".before_files"), "and a copy stays")
+	DirAccess.remove_absolute(here + ".before_files")
+	game.open_file(2)
+	check(game.mode == "hub" and game.save.slot == 2 and game.save.echoes == 0 and Save.exists(2), "file II starts empty")
+	game.save.stamp = 0
+	check(Save.latest() in [1, 2], "one of them was played last")
+	await begin()
+	usual(7)
+	for i in 5: p.bag.append(D.make_item(7, 1.0))
+	p.runes = ["twin"]; p.powers[1] = {id = "gale", level = 2, wait = 0.0, runes = ["fire"]}
+	p.gold = 321; p.flasks = 1; p.hp = p.max_hp * 0.4; p.wounds = p.max_hp * 0.25
+	game.kills = 40; game.run_time = 500.0; game.changes = ["giants"]
+	game.floor_number = 7; game.load_floor()
+	var note := floor_note()
+	var kit := var_to_str([p.gear, p.bag, p.relics, p.runes, p.powers, p.gold, p.flasks])
+	var hp: float = p.hp; var wounds: float = p.wounds; var most: float = p.max_hp
+	await ticks(30)
+	p.gold = 9999; p.bag.clear()  # what happens on the floor is not kept
+	game.leave_file()
+	await ticks(3)
+	check(game.mode == "title" and game.player == null, "Save and leave goes to the title")
+	game.open_file(1); check(game.save.echoes == 77 and game.save.run.is_empty(), "file I does not have that climb")
+	game.open_file(2); game.resume_run(); p = game.player; p.bot = true
+	check(floor_note() == note, "the same floor waits for you")
+	check(var_to_str([p.gear, p.bag, p.relics, p.runes, p.powers, p.gold, p.flasks]) == kit, "with everything you carried")
+	check(absf(p.hp - hp) < 0.5 and absf(p.wounds - wounds) < 0.5 and absf(p.max_hp - most) < 0.5, "as hurt as you were (%.1f, %.1f)" % [p.hp, hp])
+	check(game.changes == ["giants"] and game.kills == 40 and int(game.run_time) == 500, "and with the floor's changes")
+	await ticks(60)
+	check(game.mode == "play" and p.position.y > -1.0, "and it plays")
+	p.phoenix_left = 0; p.stats.erase("r_halo"); p.hurt_safe = 0; p.take_hit(99999, Vector3.ZERO, false)
+	check(game.mode == "dead" and Save.new(2).run.is_empty() and Save.new(2).echoes > 0, "death ends the climb in the file too")
+	var bad := Save.new(2); bad.run = {version = -1}; bad.write()
+	check(Save.new(2).run.is_empty(), "a climb from another version is dropped, the rest stays")
+	var f := FileAccess.open(Save.file_of(3), FileAccess.WRITE); f.store_string("{ broken"); f.close()
+	check(Save.new(3).best_floor == 0 and FileAccess.file_exists(Save.file_of(3) + ".broken"), "a damaged file is copied aside")
+	DirAccess.remove_absolute(Save.file_of(3) + ".broken")
+	game.open_file(3); game.menus.forget(0)
+	Save.erase(3); game.menus.forget(3)
+	check(not Save.exists(3) and game.save.slot != 3 and Save.exists(1) and Save.exists(2), "deleting removes only that file")
+	for n in [1, 2]: Save.erase(n); game.menus.forget(n)
+	game.set_mode("title"); await ticks(2)
+	check(game.menus.page_items().filter(func(b): return b.title == "New game").size() == 1 and Save.latest() == 0, "without files the title offers a new game")
+
+func floor_note() -> String:
+	## Everything that makes this floor what it is.
+	return str(game.region, game.mood, game.gifts, game.arena.rooms.map(func(r): return [r.kind, r.slot, r.shape, r.box, r.reward]), game.pickups.map(func(x): return [x.kind, x.id, x.power, x.cost, x.position]))
+
 # --- The climb ---
 
 func usual(f: int) -> void:
@@ -507,8 +564,8 @@ func usual(f: int) -> void:
 	p.refresh(); p.hp = p.max_hp
 	game.floor_number = f; game.changes = game.roll_changes(game.base_changes()); game.load_floor()
 
-func still() -> void: await lazy("swordsman", "still")
-func pound() -> void: await lazy("swordsman", "pound")
+func still() -> void: await lazy("longsword", "still")
+func pound() -> void: await lazy("longsword", "pound")
 func lazy(id: String, way: String) -> void:
 	## Neither standing still nor ground pounding alone may win rooms on floor 6.
 	var won := 0
@@ -756,7 +813,7 @@ func swing(n := 40) -> void:
 	await ticks(n)
 
 func moves() -> void:
-	await begin("swordsman")
+	await begin()
 	await fresh()
 	p.jump(); await ticks(12)
 	var y: float = p.velocity.y

@@ -22,18 +22,18 @@ func snap(label: String) -> void:
 func run() -> void:
 	what = OS.get_cmdline_user_args()[1]
 	Save.path = "user://test_shots_%s.json" % what
-	if FileAccess.file_exists(Save.path): DirAccess.remove_absolute(Save.path)
+	for f in Save.files(): DirAccess.remove_absolute(f)
 	game = load("res://main.tscn").instantiate()
 	root.add_child(game)
 	await process_frame
 	seed(11)
 	game.save.runs = 5
 	await call(what)
-	DirAccess.remove_absolute(Save.path)
+	for f in Save.files(): DirAccess.remove_absolute(f)
 	quit()
 
-func begin(id := "swordsman") -> void:
-	game.start_run(id)
+func begin() -> void:
+	game.start_run()
 	p = game.player
 	p.bot = true
 
@@ -46,7 +46,8 @@ func look_from(at: Vector3, to: Vector3) -> void:
 
 func world() -> void:
 	await wait(0.8)
-	await snap("w0_hub")
+	await snap("w0_title")
+	game.open_file(1); await wait(1.4); await snap("w0_foot")
 	begin()
 	await wait(0.6)
 	await snap("w1_start")

@@ -79,6 +79,12 @@ def stacked(l, b, t):
     a, _ = word("CHAOS", 96 / k, t, wide / 2, 470 + 96 / k, anchor="middle"); c, _ = word("LADDER", 96, t, wide / 2, 470 + 96 / k + 36 + 96, anchor="middle")
     return wide, 470 + 96 / k + 36 + 96 + 40, mark(l, b, at=f'transform="translate({wide / 2 - 144:.1f} 40) scale(1.2)"') + a + c
 
+def lettering(t):
+    """The two lines of the stacked logo without the mark."""
+    _, w1 = word("CHAOS", 96, t); _, w = word("LADDER", 96, t); k = w1 / w
+    a, _ = word("CHAOS", 96 / k, t, w / 2 + 10, 10 + 96 / k, anchor="middle"); c, _ = word("LADDER", 96, t, w / 2 + 10, 10 + 96 / k + 132, anchor="middle")
+    return w + 20, 96 / k + 152, a + c
+
 def wide_logo(l, b, t):
     a, w = word("CHAOS LADDER", 110, t, 330, 215)
     return 330 + w + 40, 320, mark(l, b, at='transform="translate(20 20) scale(.875)"') + a
@@ -96,5 +102,6 @@ if __name__ == "__main__":
         save(f"mark-{name}", svg(280, 320, mark(l, b, at='transform="translate(16 0)"')))
         for kind, f in (("stacked", stacked), ("wide", wide_logo)):
             w, h, body = f(l, b, t); save(f"{kind}-{name}", svg(w, h, body))
+        w, h, body = lettering(t); save(f"lettering-{name}", svg(w, h, body))
         b2, w = word("CHAOS LADDER", 100, t, 10, 110); save(f"wordmark-{name}", svg(w + 20, 120, b2))
     save("app-icon", icon()); save("app-icon-square", icon(False))

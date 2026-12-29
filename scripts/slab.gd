@@ -1,8 +1,9 @@
 extends Button
 ## Every clickable thing in the menus. "look" picks how it is painted:
-## button, primary, tab, card, slot, row, node.
+## button, primary, tab, card, slot, row, node, and for the title: rung, file.
 
 const Ui := preload("res://scripts/ui.gd")
+const Rungs := preload("res://scripts/rungs.gd")
 
 var look := "button"
 var title := ""
@@ -54,7 +55,9 @@ func _draw() -> void:
 		"slot": paint_slot(r)
 		"row": paint_row(r, trim, off)
 		"node": paint_node(r)
-	if has_focus():
+		"rung": paint_rung(r)
+		"file": paint_file(r)
+	if has_focus() and look not in ["rung", "file"]:
 		var g := r.grow(5)
 		Ui.outline(self, g, 13, Ui.BRIGHT, 3)
 		for at in [Vector2(g.position.x, g.get_center().y), Vector2(g.end.x, g.get_center().y)]:
@@ -72,6 +75,34 @@ func paint_button(r: Rect2, trim: Color, off: float) -> void:
 	Ui.outline(self, r.grow(-5), 8, Color(trim, 0.3), 1)
 	var px := int(clampf(r.size.y * 0.42, 14, 30))
 	Ui.text(self, Vector2(r.get_center().x, r.get_center().y + px * 0.36), title, px, Color(Ui.PARCHMENT.lerp(Ui.BRIGHT, warm), off), Ui.cinzel, 1, r.size.x - 28)
+
+func paint_rung(r: Rect2) -> void:
+	## Words beside a rung of the title's ladder. See rungs.gd.
+	var x := 10.0 * warm
+	var mid := r.get_center().y
+	Ui.text(self, Vector2(x, mid + (11 if sub == "" else 5)), title, 32, Ui.PARCHMENT.lerp(Rungs.GOLD, warm), Ui.cinzel)
+	if sub != "": Ui.text(self, Vector2(x + 1, mid + 26), sub, 17, Color(Ui.PARCHMENT, 0.75 + 0.25 * warm))
+
+func paint_file(r: Rect2) -> void:
+	## A save file as a card. "info" holds its Save, or null while it is empty.
+	r = r.grow(-8)
+	r.position.y -= 7.0 * warm
+	Ui.fill(self, Rect2(r.position + Vector2(0, 8), r.size).grow(3), 18, Color(0, 0, 0, 0.45), Color(0, 0, 0, 0.45))
+	var base := Color("15141f").lerp(Rungs.BLADE.darkened(0.12), warm)
+	Ui.fill(self, r, 16, base.lightened(0.05), base.darkened(0.12))
+	Ui.outline(self, r.grow(-1), 16, Ui.GOLD.lerp(Rungs.GOLD, warm), 3)
+	Ui.outline(self, r.grow(-9), 12, Color(Ui.GOLD.lerp(Rungs.GOLD, warm), 0.7), 1.5)
+	var c := r.get_center().x
+	var ink := Rungs.GOLD.lerp(Ui.PARCHMENT, warm)
+	if info == null:
+		Rungs.mark(self, Vector2(c, r.position.y + 175), 0.62, Color(Ui.GOLD, 0.55).lerp(Rungs.GOLD, warm), Color(Ui.GOLD, 0.55).lerp(Ui.INK, warm))
+		Ui.text(self, Vector2(c, r.end.y - 62), "New game", 26, ink, Ui.cinzel, 1)
+		Ui.text(self, Vector2(c, r.end.y - 34), "File " + title, 17, Color(Ui.PARCHMENT, 0.8), null, 1)
+		return
+	Ui.text(self, Vector2(c, r.position.y + 44), "File " + title, 26, ink, Ui.cinzel, 1)
+	var y := r.end.y - 74
+	Ui.text(self, Vector2(c, y), sub, 21, ink, Ui.bold, 1)
+	for i in lines.size(): Ui.text(self, Vector2(c, y + 26 + i * 23), lines[i], 17, Ui.PARCHMENT, null, 1)
 
 func paint_tab(r: Rect2, trim: Color) -> void:
 	Ui.fill(self, r, 9, Ui.STONE_TOP.lightened(0.12) if picked else Ui.INK.lerp(Ui.STONE_TOP, warm), Ui.STONE_LOW)

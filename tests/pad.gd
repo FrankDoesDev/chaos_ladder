@@ -55,41 +55,45 @@ func snap(label: String) -> void:
 func run() -> void:
 	if DisplayServer.get_name() == "headless": root.size = Vector2i(1280, 720)
 	Save.path = "user://test_pad_%s.json" % OS.get_environment("PAD_SEED") + ""
-	if FileAccess.file_exists(Save.path): DirAccess.remove_absolute(Save.path)
+	for f in Save.files(): DirAccess.remove_absolute(f)
 	game = load("res://main.tscn").instantiate()
 	root.add_child(game)
 	seed(int(OS.get_environment("PAD_SEED")))
 	await ticks(5)
-	await tap(JOY_BUTTON_A)
-	check(focused().begins_with("Swordsman") and game.mode == "hub", "first press wakes the menu")
-	await tap(JOY_BUTTON_DPAD_RIGHT)
-	await tap(JOY_BUTTON_A)
-	check(game.menus.picked == "spellblade" and focused().begins_with("Spellblade"), "D-pad and A pick a class")
+	await tap(JOY_BUTTON_DPAD_DOWN); check(focused() == "Options", "D-pad moves on the title")
+	await tap(JOY_BUTTON_A); check(game.mode == "setup" and focused() != "<null>", "A opens Options")
+	for i in 6:
+		if focused() == "Back": break
+		await tap(JOY_BUTTON_DPAD_DOWN)
+	check(focused() == "Back", "down leads to Back")
+	await tap(JOY_BUTTON_B); check(game.mode == "title" and focused() == "Options", "B goes back")
+	await tap(JOY_BUTTON_DPAD_UP); await tap(JOY_BUTTON_A)
+	check(game.mode == "hub" and game.save.slot == 1 and focused() == "Climb", "A begins file I")
 	await snap("pad_hub")
-	for start in 4:  # from every class, with every upgrade on sale
-		game.save.echoes = 999
-		game.menus.show_page("hub")
-		await ticks(3)
-		game.menus.page_items().filter(func(b): return b.look == "card")[start].grab_focus()
-		for i in 6:
-			if focused() == "Climb": break
-			await tap(JOY_BUTTON_DPAD_DOWN)
-		check(focused() == "Climb", "down leads to CLIMB from class %d" % (start + 1))
+	await tap(JOY_BUTTON_B); check(game.mode == "title" and focused() == "Continue", "B leaves to the title, on Continue")
+	await tap(JOY_BUTTON_DPAD_DOWN); await tap(JOY_BUTTON_A); check(game.mode == "files" and focused() == "I", "Save files opens on the last file")
+	await tap(JOY_BUTTON_DPAD_RIGHT); check(focused() == "II", "right reaches the next file")
+	await tap(JOY_BUTTON_DPAD_LEFT); await tap(JOY_BUTTON_DPAD_DOWN); check(focused() == "Delete", "down reaches Delete")
+	await tap(JOY_BUTTON_A); check(focused() == "Keep", "which selects Keep first")
+	await tap(JOY_BUTTON_B); check(game.menus.doomed == 0 and game.mode == "files" and game.Save.exists(1), "B keeps the file")
+	await tap(JOY_BUTTON_A); check(game.mode == "hub", "A opens the file")
 	game.save.echoes = game.save.hub_cost("satchel")
-	for i in 4: await tap(JOY_BUTTON_RIGHT_SHOULDER)
-	check(game.menus.tab.hub == "altar", "RB turns the pages")
+	for i in 6:
+		if focused() == "Altar": break
+		await tap(JOY_BUTTON_DPAD_DOWN)
+	await tap(JOY_BUTTON_A); check(game.menus.tab.hub == "altar", "A opens the altar")
 	await ticks(3)
 	for b in game.menus.page_items():
 		if b is Button and b.title.begins_with("Satchel"): b.grab_focus()
 	await tap(JOY_BUTTON_A)
-	check(game.save.hub.satchel == 1 and focused() != "Quit" and focused() != "<null>", "spending everything never lands on Quit")
+	check(game.save.hub.satchel == 1, "A buys an upgrade")
 	game.save.hub.satchel = 0
-	for i in 4: await tap(JOY_BUTTON_LEFT_SHOULDER)
-	check(game.menus.tab.hub == "climb", "LB leaves a page with nothing to select")
+	for i in 4: await tap(JOY_BUTTON_RIGHT_SHOULDER)
+	check(game.menus.tab.hub == "altar", "RB goes all the way around")
+	await tap(JOY_BUTTON_B); check(game.menus.tab.hub == "climb" and focused() == "Altar", "B steps back to the ladder")
 	for i in 6:
 		if focused() == "Climb": break
-		await tap(JOY_BUTTON_DPAD_DOWN)
-	check(focused() == "Climb", "D-pad reaches CLIMB")
+		await tap(JOY_BUTTON_DPAD_UP)
 	await tap(JOY_BUTTON_A)
 	check(game.mode == "play", "A starts the climb")
 	p = game.player
@@ -164,10 +168,10 @@ func run() -> void:
 	k.physical_keycode = KEY_W
 	k.pressed = true
 	send(k); await ticks(2)
-	check(game.hud.names.interact == "F" and root.gui_get_focus_owner() == null, "a key press switches back to keyboard prompts")
-	DirAccess.remove_absolute(Save.path)
+	check(game.hud.names.interact == "F" and focused() != "<null>", "a key press switches back to keyboard prompts")
+	for f in Save.files(): DirAccess.remove_absolute(f)
 	print("RESULT pad: %d passed, %d failed" % [passes, fails])
-	quit(1 if fails > 0 or passes < 47 else 0)
+	quit(1 if fails > 0 or passes < 54 else 0)
 
 func bag() -> void:
 	p.bag = [game.D.make_item(9, 0.0, "helm", 3), game.D.make_item(9, 0.0, "boots", 2)]

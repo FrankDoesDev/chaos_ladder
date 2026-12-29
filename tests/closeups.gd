@@ -11,7 +11,7 @@ func run() -> void:
 	var game = load("res://main.tscn").instantiate()
 	root.add_child(game)
 	for i in 3: await process_frame
-	game.start_run("swordsman")
+	game.start_run()
 	game.player.bot = true
 	game.hud.visible = false
 	for n in 8:

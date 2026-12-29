@@ -2,6 +2,7 @@ config_version=5
 
 [application]
 config/name="Chaos Ladder"
+config/version="0.7.0"
 config/icon="res://assets/brand/icon.png"
 boot_splash/bg_color=Color(0.082, 0.078, 0.122, 1)
 boot_splash/image="res://assets/brand/splash.png"
@@ -23,4 +24,5 @@ window/stretch/aspect="expand"
 renderer/rendering_method="forward_plus"
 ; Not MSAA: it blurs depth, and the outlines read depth. This one smooths the outlines too.
 anti_aliasing/quality/msaa_3d=0
+anti_aliasing/quality/msaa_2d=2
 anti_aliasing/quality/screen_space_aa=2

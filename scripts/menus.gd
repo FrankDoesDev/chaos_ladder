@@ -1,7 +1,7 @@
 extends Control
 ## Every page outside the fight. Pages are laid out on a 1280 x 720 stage.
 
-const LOGO := preload("res://assets/brand/logo_wide.png")
+const LETTERING := preload("res://assets/brand/lettering.png")
 const D := preload("res://scripts/data.gd")
 const Ui := preload("res://scripts/ui.gd")
 const Slab := preload("res://scripts/slab.gd")
@@ -9,12 +9,15 @@ const Plate := preload("res://scripts/plate.gd")
 const Doll := preload("res://scripts/doll.gd")
 const Fx := preload("res://scripts/fx.gd")
 const Look := preload("res://scripts/look.gd")
+const Rungs := preload("res://scripts/rungs.gd")
+const Foot := preload("res://scripts/foot.gd")
+const Save := preload("res://scripts/save.gd")
 
-const HUB_TABS := [["climb", "Climb", "climb"], ["relics", "Relics", "relics"], ["wardrobe", "Wardrobe", "wardrobe"], ["arts", "Arts", "blade"], ["altar", "Altar", "echoes"]]
+const HUB_TABS := [["relics", "Relics", "relics"], ["wardrobe", "Wardrobe", "wardrobe"], ["arts", "Arts", "blade"], ["altar", "Altar", "echoes"]]
 const RUN_TABS := [["bag", "Gear", "backpack"], ["relics", "Relics", "relics"], ["grimoire", "Grimoire", "tome"], ["map", "Map", "map"], ["wardrobe", "Wardrobe", "wardrobe"], ["arts", "Arts", "blade"], ["options", "Options", "settings"]]
 const TECHNIQUE_ART := {whirl = "blade_spirits", riposte = "parry", triple_jump = "low_gravity", big_plunge = "meteor", split_return = "guard",
 	more_dash = "move", overflow = "cooldown", wolf_pair = "spirit_wolf", sword_light = "blade_wave"}
-const CLASS_TINT := {swordsman = Color(0.95, 0.75, 0.45), spellblade = Color(0.6, 0.7, 1.0), caller = Color(0.45, 0.9, 0.8), vanguard = Color(0.95, 0.5, 0.4)}
+const NUMERALS := ["", "I", "II", "III"]
 const HUB_ART := {vitality = "health", edge = "temper", fortune = "fortune", focus = "focus", satchel = "satchel"}
 
 var game
@@ -22,11 +25,12 @@ var page: Control = null
 var stage: Control
 var page_mode := ""
 var page_ready := true   # false while a page ignores the controller
-var tab := {hub = "climb", sheet = "bag"}
-var picked := "swordsman"
+var tab := {hub = "climb", sheet = "bag"}  # "climb" is the ladder itself, without tabs
+var doomed := 0          # the save file you were asked about before deleting it
+var came_from := ""      # what a ladder page selects when you step back to it
 var start_at = null      # what a controller selects first
 var hot = null           # the slab under the pointer or selection
-var doll = null          # the character preview
+var dolls := []          # character previews
 var rune_slot := 0       # grimoire: which power runes go into
 var forge_item = null    # forge: the piece being worked on
 
@@ -36,7 +40,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 func _process(dt: float) -> void:
-	if is_instance_valid(doll) and doll != null:
+	for doll in dolls:
 		doll.pose(dt, null)
 		doll.rotation.y += dt * 0.45
 
@@ -45,7 +49,7 @@ func _process(dt: float) -> void:
 func _input(event: InputEvent) -> void:
 	if page == null:
 		return
-	if page_mode in tab:
+	if page_mode in tab and not on_ladder():
 		var step := int(event.is_action_pressed("power_2")) - int(event.is_action_pressed("power_1"))
 		if step != 0:
 			var ids := tabs().map(func(t): return t[0])
@@ -63,6 +67,26 @@ func _input(event: InputEvent) -> void:
 		var right: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed and hot.is_hovered()
 		if right or (event is InputEventJoypadButton and event.is_action_pressed("interact")):
 			hot.alt.call()
+
+func on_ladder() -> bool:
+	## The title and the pages that look like it. Something is always selected there.
+	return page_mode in ["title", "files", "setup"] or (page_mode == "hub" and tab.hub == "climb")
+
+func back() -> void:
+	match page_mode:
+		"files":
+			if doomed > 0:
+				doomed = 0
+				show_page("files", true)
+			else: game.set_mode("title")
+		"setup": game.set_mode("title")
+		"hub":
+			if tab.hub == "climb": game.leave_file()
+			else: camp()
+
+func camp() -> void:
+	tab.hub = "climb"
+	show_page("hub", true)
 
 func tabs() -> Array:
 	return HUB_TABS if page_mode == "hub" else RUN_TABS
@@ -88,7 +112,7 @@ func show_page(mode: String, fresh := false) -> void:
 	page_mode = mode
 	page_ready = mode != "dead"
 	hot = null
-	doll = null
+	dolls = []
 	start_at = null
 	if page != null:
 		remove_child(page)
@@ -97,7 +121,7 @@ func show_page(mode: String, fresh := false) -> void:
 	if mode == "play":
 		return
 	page = ColorRect.new()
-	page.color = Color(0.02, 0.018, 0.035, 0.5 if mode == "hub" else 0.82)
+	page.color = Color(0.02, 0.018, 0.035, 0.0 if on_ladder() else 0.82)
 	add_child(page)
 	page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	stage = Control.new()
@@ -111,8 +135,11 @@ func show_page(mode: String, fresh := false) -> void:
 	var first: Control = null
 	match mode:
 		"hub", "sheet":
-			tab_bar()
+			if not on_ladder(): tab_bar()
 			first = {climb = climb_page, arts = arts_page, altar = altar_page, relics = relics_page, map = map_page, wardrobe = wardrobe_page, bag = bag_page, grimoire = grimoire_page, options = options_page}[tab[mode]].call()
+		"title": first = title_page()
+		"files": first = files_page()
+		"setup": first = setup_page()
 		"boon": first = boon_page()
 		"forge": first = forge_page()
 		"dead": first = dead_page()
@@ -123,7 +150,7 @@ func show_page(mode: String, fresh := false) -> void:
 		if page != shown: return
 		page_ready = true
 	start_at = first
-	if not game.hud.pad:
+	if not game.hud.pad and not on_ladder():
 		return
 	if keep >= 0: focus_page(keep)
 	else: focus_start()
@@ -187,9 +214,9 @@ func tab_bar() -> void:
 	var x := 640 - (list.size() * (wide + 8) - 8) / 2
 	var y := 100.0 if page_mode == "hub" else 28.0
 	if page_mode == "hub":
-		paint(Rect2(0, 0, 1280, 90), func(c):
-			var part := Vector2(LOGO.get_size()) * 80.0 / LOGO.get_height()
-			c.draw_texture_rect(LOGO, Rect2(Vector2(640 - part.x / 2, 8), part), false))
+		paint(Rect2(0, 0, 1280, 90), func(c): Ui.text(c, Vector2(640, 68), list.filter(func(t): return t[0] == tab.hub)[0][1], 44, Ui.BRIGHT, Ui.cinzel, 1))
+		slab("button", Rect2(40, 32, 132, 44), {title = "Back"}, camp).focus_mode = Control.FOCUS_NONE
+		hints([[game.hud.names.back, "Back to the ladder"]])
 	paint(Rect2(0, y, 1280, 44), func(c):
 		Ui.keycap(c, Vector2(x - 48, 22), game.hud.names.power_1)
 		Ui.keycap(c, Vector2(1280 - x + 20, 22), game.hud.names.power_2))
@@ -199,34 +226,124 @@ func tab_bar() -> void:
 			func(): tab[page_mode] = t[0]; show_page(page_mode, true))
 		b.focus_mode = Control.FOCUS_NONE  # controllers use the shoulder buttons
 
-# --- Foot of the ladder ---
+# --- The title and the foot of the ladder ---
+
+func ladder(top: float, list: Array) -> Button:
+	## list: [words, small words, what to do]. Returns the one to select first.
+	var l := Rungs.new()
+	l.top = top
+	stage.add_child(l)
+	stage.move_child(l, 0)  # its shade goes below all words
+	var first: Button = null
+	for i in list.size():
+		var b := slab("rung", Rect2(312, top + i * Rungs.GAP - 30, 380, 60), {title = list[i][0], sub = list[i][1]}, func(): came_from = list[i][0]; game.fx.sound("block", 1.5); list[i][2].call())
+		b.mouse_entered.connect(b.grab_focus)
+		l.items.append(b)
+		if first == null or list[i][0] == came_from: first = b
+	for i in list.size():  # all the way around
+		l.items[i].focus_neighbor_top = l.items[i].get_path_to(l.items[i - 1])
+		l.items[i].focus_neighbor_bottom = l.items[i].get_path_to(l.items[(i + 1) % list.size()])
+	if first != null: l.loose[first] = 0.3
+	return first
+
+func big_words(words: String, y := 112.0) -> void:
+	paint(Rect2(0, 0, 1280, 160), func(c): Ui.text(c, Vector2(308, y), words, 54, Rungs.GOLD, Ui.cinzel))
+
+func title_page() -> Control:
+	var last := Save.latest()
+	paint(Rect2(0, 0, 1280, 720), func(c):
+		c.draw_texture_rect(LETTERING, Rect2(304, 66, 440, 440.0 * LETTERING.get_height() / LETTERING.get_width()), false)
+		Ui.text(c, Vector2(312, 286), "Every rung was a sword once.", 21, Ui.PARCHMENT, Ui.cinzel)
+		Ui.text(c, Vector2(1256, 700), "Version " + str(ProjectSettings.get_setting("application/config/version")), 14, Color(Ui.PARCHMENT, 0.7), null, 2))
+	var list := []
+	if last > 0:
+		var s = game.save if game.save.slot == last else Save.new(last)
+		list.append(["Continue", "File %s, %s" % [NUMERALS[last], whereabouts(s)], func(): game.open_file(last)])
+		list.append(["Save files", "", func(): game.set_mode("files")])
+	else: list.append(["New game", "", func(): game.open_file(1)])
+	list.append(["Options", "", func(): game.set_mode("setup")])
+	list.append(["Quit", "", func(): get_tree().quit()])
+	return ladder(368, list)
+
+static func whereabouts(save) -> String:
+	if save.run: return "on floor %d" % save.run.floor_number
+	return "best floor %d" % save.best_floor if save.best_floor > 0 else "not climbed yet"
+
+static func clock(seconds: float) -> String:
+	var m := int(seconds / 60.0)
+	return "Under a minute" if m < 1 else "%d min" % m if m < 60 else "%d h %02d min" % [int(m / 60.0), m % 60]
+
+func files_page() -> Control:
+	big_words("Save files")
+	var way := ladder(632, [["Back", "", back]])
+	paint(Rect2(-1200, -600, 3680, 1920), func(c): c.draw_rect(Rect2(0, 0, 3680, 1920), Color(0.03, 0.025, 0.05, 0.55)))
+	stage.move_child(stage.get_child(-1), 0)
+	var chosen: Button = null
+	var last := Save.latest()
+	for n in range(1, Save.SLOTS + 1):
+		var r := Rect2(300 + (n - 1) * 304, 144, 288, 400)
+		var used := Save.exists(n)
+		var s = Save.new(n) if used else null
+		var props := {title = NUMERALS[n], info = s}
+		if used:
+			props.sub = whereabouts(s)
+			props.sub = props.sub[0].to_upper() + props.sub.substr(1)
+			props.lines = ["%d climb%s, best floor %d" % [s.runs, "" if s.runs == 1 else "s", s.best_floor], clock(s.played) + " played"]
+			if doomed == n:
+				props.sub = "Delete this file?"
+				props.lines = ["This cannot be undone"]
+		var b := slab("file", r, props, func(): game.fx.sound("level"); game.open_file(n))
+		b.mouse_entered.connect(b.grab_focus)
+		if n == maxi(1, last): chosen = b
+		if not used: continue
+		var look := Rect2(r.position.x + 46, r.position.y + 68, 196, 206)
+		var gear: Dictionary = s.run.kit.gear if s.run else {weapon = D.make_item(1, 0.0, "weapon", 0, D.START.weapon, 0)}
+		preview(look, gear, s.run.kit.relics if s.run else {}, s.look)
+		paint(look, func(c): Ui.outline(c, Rect2(Vector2.ZERO, look.size), 0, Rungs.GOLD if b.has_focus() else Ui.GOLD, 2))
+		if doomed == n:
+			slab("primary", Rect2(r.position.x + 12, 552, 160, 42), {title = "Delete it"}, func(): Save.erase(n); forget(n))
+			chosen = slab("button", Rect2(r.position.x + 182, 552, 94, 42), {title = "Keep"}, func(): doomed = 0; show_page("files", true))
+		else:
+			slab("button", Rect2(r.position.x + 84, 552, 120, 38), {title = "Delete"}, func(): doomed = n; show_page("files", true))
+	way.focus_neighbor_top = way.get_path_to(chosen)
+	way.focus_neighbor_right = way.get_path_to(chosen)
+	return chosen
+
+func forget(n: int) -> void:
+	## After deleting a file. The game must not write it back.
+	doomed = 0
+	if game.save.slot == n: game.save = Save.new(maxi(1, Save.latest()))
+	game.fx.sound("deny")
+	show_page("files", true)
+
+func setup_page() -> Control:
+	big_words("Options")
+	ladder(632, [["Back", "", back]])
+	return settings_rows(Vector2(312, 190), 84)
+
+func settings_rows(at: Vector2, gap: float) -> Control:
+	var first := speed_slider(at, "Mouse speed", "sensitivity")
+	speed_slider(at + Vector2(0, gap), "Stick speed", "stick_speed")
+	speed_slider(at + Vector2(0, gap * 2), "Sound", "sound", 0.0, 1.0)
+	slab("button", Rect2(at + Vector2(0, gap * 3 + 4), Vector2(320, 46)), {title = "Full screen: on" if game.settings.full_screen else "Full screen: off"},
+		func(): game.settings.change("full_screen", not game.settings.full_screen); again())
+	return first
 
 func climb_page() -> Control:
-	var cards := []
-	var chosen: Button = null
-	for i in D.CLASSES.size():
-		var id: String = D.CLASSES.keys()[i]
-		var c: Dictionary = D.CLASSES[id]
-		var b := slab("card", Rect2(74 + i * 288, 166, 268, 330), {title = c.name, sub = c.text, art = id, tint = CLASS_TINT[id], picked = id == picked,
-			lines = [[c.weapon, D.WEAPONS[c.weapon].name], [c.power, D.POWERS[c.power].name]]}, func(): picked = id; again())
-		cards.append(b)
-		if id == picked: chosen = b
+	## Between climbs: your character at the foot of the ladder.
 	var save = game.save
-	panel(Rect2(74, 528, 340, 118))
-	paint(Rect2(74, 528, 340, 118), func(c):
-		var rows := [["skull", "Highest floor", save.best_floor], ["climb", "Climbs", save.runs], ["echoes", "Echoes", save.echoes]]
-		for i in 3:
-			Ui.picture(c, rows[i][0], Rect2(24, 17 + i * 30, 24, 24), Ui.BRIGHT)
-			Ui.text(c, Vector2(60, 36 + i * 30), rows[i][1], 18)
-			Ui.text(c, Vector2(314, 36 + i * 30), str(rows[i][2]), 20, Ui.BRIGHT, Ui.bold, 2))
-	var go := slab("primary", Rect2(470, 540, 340, 84), {title = "Climb"}, func(): game.start_run(picked))
-	var leave := slab("button", Rect2(946, 556, 180, 54), {title = "Quit"}, func(): save.write(); get_tree().quit())
-	for b in cards: b.focus_neighbor_bottom = b.get_path_to(go)  # never Quit
-	go.focus_neighbor_right = go.get_path_to(leave)
-	go.focus_neighbor_top = go.get_path_to(chosen)
-	leave.focus_neighbor_left = leave.get_path_to(go)
-	leave.focus_neighbor_top = leave.get_path_to(cards[3])
-	return chosen
+	game.foot.dress()
+	big_words("File " + NUMERALS[save.slot], 120)
+	paint(Rect2(308, 140, 600, 40), func(c):
+		var x := 0.0
+		for row in [["skull", "Best floor %d" % save.best_floor], ["climb", "%d climb%s" % [save.runs, "" if save.runs == 1 else "s"]], ["echoes", "%d echoes" % save.echoes]]:
+			Ui.picture(c, row[0], Rect2(x, 2, 24, 24), Rungs.GOLD)
+			Ui.text(c, Vector2(x + 32, 21), row[1], 18)
+			x += 56 + Ui.width_of(row[1], 18))
+	var list := [["Continue climb", "Floor %d" % save.run.floor_number, game.resume_run] if save.run else ["Climb", "", game.start_run]]
+	for t in HUB_TABS: list.append([t[1], {relics = "%d of %d found" % [save.relics_seen.size(), D.RELICS.size()], altar = "Spend your echoes"}.get(t[0], ""), func(): tab.hub = t[0]; show_page("hub", true)])
+	list.append(["Title screen", "", game.leave_file])
+	return ladder(252, list)
 
 func altar_page() -> Control:
 	var save = game.save
@@ -286,13 +403,14 @@ func arts_page() -> Control:
 
 # --- During a climb ---
 
-func preview(r: Rect2, gear: Dictionary, relics := {}) -> void:
+func preview(r: Rect2, gear: Dictionary, relics := {}, look = null) -> void:
 	## Your character, turning slowly, in what you wear.
 	var box := SubViewportContainer.new()
 	box.stretch = true
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.position = r.position
-	box.size = r.size
+	box.size = r.size * 2.0  # drawn twice as large, for smooth outlines
+	box.scale = Vector2.ONE * 0.5
 	stage.add_child(box)
 	var view := SubViewport.new()
 	view.own_world_3d = true
@@ -302,15 +420,12 @@ func preview(r: Rect2, gear: Dictionary, relics := {}) -> void:
 	cam.environment.background_color = Color(0.13, 0.11, 0.2)
 	Fx.add_ink(cam)
 	Look.part(view.get_child(0), "tube", Vector3(1.0, 0.12, 0.9), Vector3(0, -1.06, -4.4), Color(0.4, 0.34, 0.58))
-	doll = Doll.new()
+	var doll := Doll.new()
 	view.add_child(doll)
-	doll.dress(gear, game.save.look, relics)
+	doll.dress(gear, game.save.look if look == null else look, relics)
 	doll.rotation.y = PI + 0.4
-	if gear.has("weapon"):
-		var w := Look.weapon(gear.weapon, Look.blade_skin(gear.weapon))
-		w.position = Vector3(0, -0.5, 0)
-		w.rotation = Vector3(-0.35, 0, 0)
-		doll.right_arm.add_child(w)
+	if gear.has("weapon"): Foot.hold(doll, gear.weapon)
+	dolls.append(doll)
 
 func bag_page() -> Control:
 	var p = game.player
@@ -641,22 +756,23 @@ func options_page() -> Control:
 			Ui.keycap(c, Vector2(34, 80 + i * 41), rows[i][0], 15)
 			Ui.text(c, Vector2(190, 86 + i * 41), rows[i][1], 18, Ui.PARCHMENT, null, 0, 350))
 	panel(Rect2(740, 90, 400, 580), "Options")
-	var first := speed_slider(Vector2(780, 170), "Mouse speed", "sensitivity")
-	speed_slider(Vector2(780, 250), "Stick speed", "stick_speed")
-	slab("primary", Rect2(790, 400, 300, 64), {title = "Keep climbing"}, func(): game.save.write(); game.set_mode("play"))
-	slab("button", Rect2(790, 560, 300, 54), {title = "Give up this climb"}, func(): game.die())
+	var first := settings_rows(Vector2(780, 160), 74)
+	slab("primary", Rect2(790, 454, 300, 58), {title = "Keep climbing"}, func(): game.set_mode("play"))
+	slab("button", Rect2(790, 528, 300, 48), {title = "Save and leave"}, func(): came_from = ""; game.leave_file())
+	slab("button", Rect2(790, 590, 300, 48), {title = "Give up this climb"}, func(): game.die())
+	paint(Rect2(740, 638, 400, 24), func(c): Ui.text(c, Vector2(200, 16), "Leaving saves the start of this floor", 14, Ui.DIM, null, 1))
 	hints([[n.sheet, "Back to the climb"]])
 	return first
 
-func speed_slider(at: Vector2, words: String, setting: String) -> Control:
+func speed_slider(at: Vector2, words: String, setting: String, low := 0.2, high := 3.0) -> Control:
 	var slider := HSlider.new()
 	paint(Rect2(at, Vector2(320, 30)), func(c):
 		Ui.text(c, Vector2(0, 20), words, 19)
-		Ui.text(c, Vector2(320, 20), "%.1f" % slider.value, 19, Ui.BRIGHT, Ui.bold, 2)
+		Ui.text(c, Vector2(320, 20), ("%d%%" % roundi(slider.value * 100) if high == 1.0 else "%.1f" % slider.value), 19, Ui.BRIGHT, Ui.bold, 2)
 		if slider.has_focus(): Ui.diamond(c, Vector2(-16, 14), 6, Ui.BRIGHT))
-	slider.min_value = 0.2
-	slider.max_value = 3.0
-	slider.step = 0.1
+	slider.min_value = low
+	slider.max_value = high
+	slider.step = 0.1 if high > 1.0 else 0.05
 	slider.position = at + Vector2(0, 34)
 	slider.size = Vector2(320, 24)
 	var groove := StyleBoxFlat.new()
@@ -672,8 +788,8 @@ func speed_slider(at: Vector2, words: String, setting: String) -> Control:
 	slider.add_theme_stylebox_override("grabber_area", full)
 	slider.add_theme_stylebox_override("grabber_area_highlight", full)
 	stage.add_child(slider)
-	slider.value = game.save.get(setting)
-	slider.value_changed.connect(func(v): game.save.set(setting, v))
+	slider.value = game.settings.get(setting)
+	slider.value_changed.connect(func(v): game.settings.change(setting, v))
 	return slider
 
 func boon_page() -> Control:

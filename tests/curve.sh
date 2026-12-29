@@ -1,7 +1,7 @@
 #!/bin/sh
 # Takes two minutes, or the later floors would not be seen. The power curve: average of ten climbs by a bot that takes the best of everything, floor by floor. Usage: tests/curve.sh <godot> [seed]
 G="$1"; S="${2:-1}"; OUT="$(mktemp -d)"; i=0
-for a in "swordsman 1" "swordsman 1" "swordsman 9" "vanguard 1" "vanguard 9" "spellblade 1" "spellblade 9" "caller 1" "caller 1" "caller 9"; do
+for a in "longsword 1" "longsword 1" "longsword 9" "greatsword 1" "greatsword 9" "katana 1" "katana 9" "rapier 1" "rapier 1" "rapier 9"; do
 	i=$((i+1)); SECS=108 timeout 116 "$G" --headless --fixed-fps 60 --path . --script res://tests/bot.gd -- $((S*10+i)) $a climb > "$OUT/$i.log" 2>&1 &
 done
 wait

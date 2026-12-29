@@ -1,29 +1,81 @@
 extends RefCounted
-## What survives death: arts, echoes, hub upgrades, settings.
+## One save file: what survives death (arts, echoes, upgrades, looks) and the climb you are on.
 
 const D := preload("res://scripts/data.gd")
-static var path := "user://chaos_ladder.json"  # tests point this elsewhere
+const SLOTS := 3
+static var path := "user://chaos_ladder.json"  # tests point this elsewhere. Slots add _1, _2, _3
+
+var slot := 1
+var stamp := 0       # when it was last written, seconds since 1970
+var played := 0.0    # seconds spent climbing
+var run := {}        # the climb you are on, as it stood when you reached this floor. See game.gd
 
 var arts := {}       # id: {level, xp}
 var hub := {}        # id: level
 var echoes := 0
 var best_floor := 0
 var runs := 0
-var sensitivity := 1.0
-var stick_speed := 1.0
 var relics_seen := []
 var styles := []     # armor looks found, for the wardrobe
 var look := {hair = 0, hair_color = 0, eyes = 0, skin = 0, main = 0, accent = 0, helm = "", chest = "", gloves = "", boots = "", cape = ""}
 
-func _init() -> void:
+# --- Files ---
+
+static func file_of(n: int) -> String: return "%s_%d.json" % [path.get_basename(), n]
+static func settings_file() -> String: return path.get_basename() + "_settings.json"
+static func exists(n: int) -> bool: return FileAccess.file_exists(file_of(n))
+
+static func files() -> Array:
+	## Everything this game has written, slots and settings.
+	return (range(1, SLOTS + 1).map(file_of) + [settings_file()]).filter(func(f): return FileAccess.file_exists(f))
+
+static func read(file: String):
+	return JSON.parse_string(FileAccess.get_file_as_string(file)) if FileAccess.file_exists(file) else null
+
+static func put(file: String, what: Dictionary) -> void:
+	## Written beside the old file first: a crash halfway never costs you a save.
+	var f := FileAccess.open(file + ".new", FileAccess.WRITE)
+	if f == null:
+		push_error("Could not save: %s" % error_string(FileAccess.get_open_error()))
+		return
+	f.store_string(JSON.stringify(what, "\t"))
+	f.close()
+	DirAccess.rename_absolute(file + ".new", file)
+
+static func latest() -> int:
+	## The slot played last, or 0 without any.
+	var best := 0
+	var when := -1
+	for n in range(1, SLOTS + 1):
+		var saved = read(file_of(n))
+		var at := int(saved.get("stamp", 0)) if saved is Dictionary else 0
+		if exists(n) and at > when:
+			best = n
+			when = at
+	return best
+
+static func erase(n: int) -> void:
+	if exists(n): DirAccess.remove_absolute(file_of(n))
+
+static func adopt() -> void:
+	## Before 0.7 there was a single save. It becomes the first file, and a copy of it stays.
+	if not FileAccess.file_exists(path) or exists(1): return
+	var old = read(path)
+	if old is Dictionary and not FileAccess.file_exists(settings_file()):
+		put(settings_file(), {sensitivity = old.get("sensitivity", 1.0), stick_speed = old.get("stick_speed", 1.0)})
+	DirAccess.copy_absolute(path, file_of(1))
+	DirAccess.rename_absolute(path, path + ".before_files")
+
+func _init(n := 1) -> void:
+	slot = n
 	for a in D.ARTS: arts[a] = {level = 1, xp = 0.0}
 	for h in D.HUB: hub[h] = 0
-	if not FileAccess.file_exists(path):
+	if not exists(slot):
 		return
-	var saved = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var saved = read(file_of(slot))
 	if not saved is Dictionary:
 		push_warning("Save file is unreadable. Keeping a copy and starting fresh.")
-		DirAccess.copy_absolute(path, path + ".broken")
+		DirAccess.copy_absolute(file_of(slot), file_of(slot) + ".broken")
 		return
 	for a in arts:
 		var old: Dictionary = saved.get("arts", {}).get(a, {})
@@ -32,8 +84,11 @@ func _init() -> void:
 	echoes = int(saved.get("echoes", 0))
 	best_floor = int(saved.get("best_floor", 0))
 	runs = int(saved.get("runs", 0))
-	sensitivity = float(saved.get("sensitivity", 1.0))
-	stick_speed = float(saved.get("stick_speed", 1.0))
+	stamp = int(saved.get("stamp", 0))
+	played = float(saved.get("played", 0.0))
+	var text: String = saved.get("run", "")
+	var kept = Marshalls.base64_to_variant(text) if text != "" else null
+	if kept is Dictionary and kept.get("version") == D.RUN_VERSION: run = kept
 	relics_seen = saved.get("relics_seen", []).filter(func(x): return D.RELICS.has(x))
 	styles = saved.get("styles", []).filter(func(x): return D.SETS.has(x))
 	var old_look: Dictionary = saved.get("look", {})
@@ -46,12 +101,9 @@ func found_style(id: String) -> void:
 	if id not in styles: styles.append(id)
 
 func write() -> void:
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	if f == null:
-		push_error("Could not save progress: %s" % error_string(FileAccess.get_open_error()))
-		return
-	f.store_string(JSON.stringify({arts = arts, hub = hub, echoes = echoes, best_floor = best_floor, runs = runs, sensitivity = sensitivity, stick_speed = stick_speed,
-		relics_seen = relics_seen, styles = styles, look = look}, "\t"))
+	stamp = int(Time.get_unix_time_from_system())
+	put(file_of(slot), {stamp = stamp, played = played, run = Marshalls.variant_to_base64(run) if run else "", arts = arts, hub = hub, echoes = echoes,
+		best_floor = best_floor, runs = runs, relics_seen = relics_seen, styles = styles, look = look})
 
 static func xp_needed(level: int) -> float:
 	return 30.0 * pow(1.32, level - 1)

@@ -4,6 +4,22 @@ Newest first. Every version is a git tag: `git checkout v0.4.0` brings that vers
 `git switch -` goes back to where you were. Versions before 0.5.0 were rebuilt from snapshots without
 their pictures, fonts and sounds, so they are for reading, not for playing.
 
+## v0.7.0 - Title screen and save files (2026-12-29)
+Asked for: a title screen from the brand kit that does not look like the pause menu, save files
+instead of classes.
+- **Title screen.** The menu is the logo: a gold ladder with a rung for every choice, and the one you
+  are on breaks loose as the red sword. Behind it, a ladder made of swords climbs up the tower.
+- **Foot of the ladder.** Opening a file lowers the view to your character, in the gear of your climb.
+  Relics, Wardrobe, Arts and Altar open from there.
+- **Three save files**, each with its own progress, look and climb. Deleting asks first. The single
+  save from before becomes file I, and a copy of it stays beside it.
+- **Climbs are saved** on arriving at a floor. "Save and leave" in the pause menu, or just closing the
+  game, brings you back to the start of that floor: the same rooms and loot, so no second roll.
+- **No more classes.** Everyone starts with the Swordsman's longsword, Blade Wave and bonuses.
+- Options on the title too, with new ones for sound and full screen. They count for all files.
+- W, A, S, D and the arrow keys move through menus, Esc or B goes back.
+- Tests: save files, resumed climbs, the new title with mouse, keys and controller.
+
 ## v0.6.1 - Logo (2026-12-29)
 - Brand kit in `brand/`: logo, app icon, colors, type and a brand board.
 - The logo is on the title screen and the loading picture, the icon on the game window.

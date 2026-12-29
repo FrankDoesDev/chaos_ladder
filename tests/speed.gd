@@ -20,7 +20,7 @@ func run() -> void:
 	game = load("res://main.tscn").instantiate()
 	root.add_child(game)
 	await process_frame
-	game.start_run("swordsman")
+	game.start_run()
 	game.player.bot = true
 	for i in 3:
 		game.floor_number = 5 + i * 3

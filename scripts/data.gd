@@ -1,5 +1,5 @@
 extends RefCounted
-## Every class, item, relic, power, rune and floor change. No game logic beyond rolling.
+## Every item, relic, power, rune and floor change. No game logic beyond rolling.
 ## "mods" are added together from all sources; player.gd reads the totals.
 
 const STATS := {  # key: [label, shown as percent]
@@ -35,16 +35,9 @@ const RARITIES := [
 	{name = "Legendary", color = Color(1.0, 0.65, 0.15), weight = 0.8, affixes = 3, power = 1.6},
 ]
 
-const CLASSES := {
-	swordsman = {name = "Swordsman", text = "Pure blade. Hits hard, parries easily.", weapon = "longsword", power = "blade_wave",
-		mods = {damage = 0.15, crit = 0.08, parry = 0.25}},
-	spellblade = {name = "Spellblade", text = "Cuts refill mana. Casting a power wreathes your blade in its element.", weapon = "katana", power = "firebolt",
-		mods = {spell = 0.35, mana = 40, mana_regen = 0.4, cut_mana = 3, cast_imbue = 1}},
-	caller = {name = "Caller", text = "Never fights alone. Starts with a spirit wolf.", weapon = "rapier", power = "spirit_wolf",
-		mods = {summon = 0.5, mana = 20, cooldown = 0.15}},
-	vanguard = {name = "Vanguard", text = "Slow, armored and very hard to kill.", weapon = "greatsword", power = "frost_nova",
-		mods = {health = 50, armor = 25, move = -0.08}},
-}
+# What everyone starts a climb with. The first room offers three other weapons.
+const START := {weapon = "longsword", power = "blade_wave", mods = {damage = 0.15, crit = 0.08, parry = 0.25}}
+const RUN_VERSION := 1   # raise this when a saved climb from an older version would no longer load
 
 const WEAPONS := {  # arc: half the swing's width in degrees. chain: the order of its cuts
 	longsword = {name = "Longsword", damage = 15.0, time = 0.46, reach = 3.1, arc = 60.0, size = 1.0, chain = ["right", "left", "down"], text = "Balanced", mods = {}},
