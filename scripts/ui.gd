@@ -14,6 +14,8 @@ const BLOOD := Color(0.70, 0.13, 0.15)
 const ECHO := Color(0.78, 0.66, 1.0)
 const GOOD := Color(0.5, 0.92, 0.5)
 
+const Thumbs := preload("res://scripts/thumbs.gd")
+
 static var cinzel: FontVariation
 static var body: Font
 static var bold: Font
@@ -29,6 +31,7 @@ static func setup() -> void:
 	bold = load("res://assets/fonts/AlegreyaSans-Bold.ttf")
 
 static func icon(id: String) -> Texture2D:
+	if id.begins_with("@"): return Thumbs.fetch(id)
 	if not icons.has(id):
 		icons[id] = load("res://assets/icons/%s.svg" % id)
 	return icons[id]
@@ -94,6 +97,10 @@ static func width_of(words: String, px: int, font: Font = null) -> float:
 	return (font if font != null else body).get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 
 static func picture(ci: CanvasItem, id: String, r: Rect2, color := PARCHMENT) -> void:
+	if id.begins_with("@"):  # a photo of a model: keep its own colors
+		if icon(id) == Thumbs.blank: return  # not taken yet
+		ci.draw_texture_rect(icon(id), r.grow(r.size.x * 0.17), false, Color(color.v, color.v, color.v, color.a) if color.v < 0.35 else Color(1, 1, 1, color.a))
+		return
 	ci.draw_texture_rect(icon(id), Rect2(r.position + Vector2(0, 2), r.size), false, Color(0, 0, 0, 0.6 * color.a))
 	ci.draw_texture_rect(icon(id), r, false, color)
 

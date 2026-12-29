@@ -77,8 +77,7 @@ func run() -> void:
 	await press("Go")
 	check(game.mode == "play" and game.player.class_id == "spellblade", "click CLIMB")
 	p = game.player
-	game.waves = []
-	game.cleared = true
+	practice()
 	var z: float = p.position.z
 	key(KEY_W, true); await ticks(25); key(KEY_W, false)
 	check(p.position.z < z - 1.0, "W walks forward")
@@ -112,12 +111,11 @@ func run() -> void:
 	await tap(KEY_TAB); check(game.mode == "sheet", "Tab opens the character page")
 	check(game.menus.tab.sheet == "bag", "on the inventory")
 	await press("Options"); await press("Keep climbing"); check(game.mode == "play", "and its button goes back")
-	game.cleared = false; await ticks(3)
-	p.position = game.arena.ladder_spot(0) + Vector3(0, 0.05, 2); p.rotation = Vector3.ZERO
-	await ticks(2)
+	await win()
 	await tap(KEY_F); check(game.mode == "boon", "F on a ladder climbs")
-	await press(game.boon_offer[1].name); check(game.floor_number == 2 and p.boons.size() == 1, "click a boon")
-	p.phoenix_ready = false
+	var gift: String = game.boon_offer[1]
+	await press(game.D.RELICS[gift].name); check(game.floor_number == 2 and p.relics.get(gift, 0) == 1, "click a relic")
+	p.phoenix_left = 0; p.stats.erase("r_halo")
 	p.hurt_safe = 0; p.take_hit(99999, Vector3.ZERO, false)
 	await press("Foot of the ladder"); check(game.mode == "hub", "back to the hub after death")
 	game.save.echoes = 50
@@ -126,7 +124,7 @@ func run() -> void:
 	await press("Vitality"); check(game.save.hub.vitality == 1, "spend Echoes")
 	DirAccess.remove_absolute(Save.path)
 	print("RESULT input: %d passed, %d failed" % [passes, fails])
-	quit(1 if fails > 0 or passes < 28 else 0)
+	quit(1 if fails > 0 or passes < 36 else 0)
 
 func more() -> void:
 	await ticks(70)
@@ -144,19 +142,41 @@ func more() -> void:
 	await tap(KEY_G); check(p.bag.size() == 2 and p.gear.helm != worn, "G wears it at once")
 	await tap(KEY_TAB)
 	var first = p.bag[0]
-	await click(slots()[p.gear.size() + empty_worn()], MOUSE_BUTTON_LEFT)
+	await click(slots()[10], MOUSE_BUTTON_LEFT)
 	check(p.gear.helm == first, "clicking an item in the bag wears it")
 	var gold: int = p.gold
-	await click(slots()[p.gear.size() + empty_worn()], MOUSE_BUTTON_RIGHT)
+	await click(slots()[10], MOUSE_BUTTON_RIGHT)
 	check(p.bag.size() == 1 and p.gold > gold, "right click scraps it for gold")
-	for words in ["Grimoire", "Arts", "Options"]:
+	for words in ["Relics", "Grimoire", "Map", "Wardrobe", "Arts", "Options"]:
 		await press(words)
 	check(game.menus.tab.sheet == "options", "tabs can be clicked")
 	await tap(KEY_E); check(game.menus.tab.sheet == "bag", "Q and E turn the pages")
 	await tap(KEY_TAB)
+	await tap(KEY_M); check(game.mode == "sheet" and game.menus.tab.sheet == "map", "M opens the map")
+	await tap(KEY_M); check(game.mode == "play", "and closes it")
+	game.menus.tab.sheet = "bag"
+	await tap(KEY_V); check(p.third, "V shows you from behind"); await tap(KEY_V); check(not p.third, "and back")
+	p.powers[2] = {id = "gale", level = 1, wait = 0.0, runes = []}; p.powers[3] = {id = "war_cry", level = 1, wait = 0.0, runes = []}; p.mana = 500
+	await tap(KEY_X); await tap(KEY_C); check(p.powers[2].wait > 0 and p.powers[3].wait > 0, "X and C cast")
+	var f = game.add_pickup("forge", null, p.position + Vector3(0, 0, -1.5)); await ticks(2)
+	await tap(KEY_F); check(game.mode == "forge", "F opens the forge")
+	var plus: int = p.gear.weapon.plus; p.gold = 500; game.menus.show_page("forge")
+	await press("Temper"); check(p.gear.weapon.plus == plus + 1, "Temper can be clicked")
+	await tap(KEY_TAB); check(game.mode == "play", "Tab leaves the forge"); game.drop_pickup(f)
 
-func empty_worn() -> int:
-	return 5 - p.gear.size()
+func practice() -> void:
+	## An empty room, so that nothing interrupts.
+	game.new_world(false, true)
+	p.position = Vector3(0, 0.05, 3)
+
+func win() -> void:
+	## Ends the last room of a real floor.
+	game.floor_number = 1
+	game.load_floor(); await ticks(3)
+	game.room = game.arena.exit_room()
+	game.finish_room()
+	p.position = game.arena.ladder_spot(0) + Vector3(0, 0.05, 2); p.rotation = Vector3.ZERO; p.velocity = Vector3.ZERO
+	await ticks(3)
 
 func slots() -> Array:
 	return game.menus.page.find_children("*", "Button", true, false).filter(func(b): return b.look == "slot")

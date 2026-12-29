@@ -1,60 +1,62 @@
 # Chaos Ladder
 
-A first-person, melee-first, high fantasy sword roguelike. You climb a tower that never ends, and every
-floor changes the rules. You die, but your swordsmanship stays with you.
+A first-person fantasy sword roguelike where **loot is the whole loop**. You climb a tower that
+never ends. Every floor is a different maze of rooms, and everything you find changes how you
+fight, how you move and how you look.
 
-## Two kinds of progress
-| Lost on death | Kept forever |
-|---|---|
-| Gear, powers, boons, gold | **Arts**: Blade, Guard, Footwork, Sorcery, Calling. They level by being used |
-| | **Techniques**: new moves that Arts unlock |
-| | **Echoes**: earned by climbing, spent at the foot of the ladder |
+## The loop
+Explore the floor's rooms -> fight, open, buy, pray, forge -> grow a stranger and stronger
+character -> find the ladder -> choose the next floor's rules -> climb. A boss guards every fifth floor.
 
-## One floor
-Fight waves -> loot chest -> pick one of two ladders (each shows its rule changes)
--> pick a boon, spend gold -> climb. A boss guards every fifth floor.
+## The look
+Flat bright colors, dark outlines, simple shapes. Every item has its own model, and its menu
+picture is a photo of that model. What you wear is what you see, in your hands and in third person.
+Eight regions, each with its own colors and furniture.
 
-## Movement
-Fast run, double jump, two dash charges, slide, plunge, wall kick. Moves flow into
-each other: a slide jump keeps its speed, and what you were doing picks your cut.
+## A floor
+6 to 12 rooms joined by corridors, doors and ramps, at different heights. A door's color and sign
+say what is behind it: fight, elite, treasure, shop, forge, shrine, exit. The game checks that every
+room can be reached and builds another floor if not.
 
-| Coming out of | Your cut becomes |
-|---|---|
-| Standing | A three-cut chain, the third is heavy |
-| Holding | A charged cut |
-| A dash | A long thrust |
-| A slide | A rising cut that throws enemies into the air |
-| The air (press slide) | A plunge that hits all around |
+## Loot
+| Kind | How many | How it grows |
+|---|---|---|
+| Relics | 51, of which 10 only come from fusing | No limit. Every copy adds to the effect |
+| Weapons | 10 types, each with its own chain of cuts | Temper, reforge, fuse |
+| Gear | 10 slots, 8 sets with bonuses at 2 and 4 pieces | Temper, reforge, fuse |
+| Powers | 24, carry 4 | A second tome raises the level |
+| Runes | 10, two in each power | Mix freely |
+| Legendary effects | 14 | Found on legendary gear |
 
-## Reflecting and elements
-- Colored bolts can be sent back: cut them (goes where you look) or parry them
-  (flies back to the sender, much stronger). Crimson orbs cannot be returned.
-- Returning a bolt, or cutting a brazier, puts that element on your blade.
-- Two different elements on one enemy react: Shatter, Combustion, Overload, Sunder,
-  Brittle, Contagion. The Grimoire page lists them.
-- Elemental enemies shrug off their own element and fear the opposite one.
+- **Forge**: temper (stronger), reforge (new bonuses), fuse three items of a rarity into one of the
+  next, fuse two relics into a new one.
+- **Wardrobe**: wear the look of any gear you have found, plus hair, eyes, skin and dyes.
+- Bonus damage from relics never sets off other relics, so stacks grow without endless chains.
+- Life steal heals at most a tenth of your health each second.
 
-## Interface
-Style lives in `scripts/ui.gd`, clickable parts in `slab.gd`, pages in `menus.gd`,
-the fight display in `hud.gd`. Change `ui.gd` to restyle everything at once.
+## Kept after death
+Arts, techniques, echoes, the looks you found and the relics you discovered.
 
-## What is in the prototype
-- 4 classes, 4 sword types, 5 gear slots, 5 rarities, legendary effects
-- 10 powers, including 3 summons
-- 14 floor changes that stack as you go higher
-- Keyboard and mouse, or any controller
-- 7 enemy types, elites, 3 bosses, 5 tower regions that repeat, stronger each time
+## Combat
+A dash turns your cut into a thrust, a slide into a rising cut, a leap into a plunge.
+Colored bolts can be cut or parried back. Two elements on one enemy react.
 
-## Questions this prototype must answer
-1. Does swinging, parrying and dashing feel good on floor 1 with no upgrades?
-2. Do the floor changes alter how you play, or only the numbers?
-3. After dying, do you want to go straight back in?
+## Code map
+`data.gd` all numbers and texts, `look.gd` item models, `doll.gd` the character, `thumbs.gd` item
+pictures, `arena.gd` floors, `game.gd` rules, `player.gd`, `enemy.gd`, `ui.gd` menu style,
+`menus.gd` pages, `hud.gd` fight display.
 
-## Next, depending on the answers
-1. Combat feel: more enemy tells, more techniques per sword type
-2. Real models, animation, sound and music (CC0, listed in CREDITS.md)
-3. Rooms and vertical spaces, not just arenas; events, shops, secrets
-4. A story told by the tower, class-specific power trees
+## Checks
+- `tests/run_all.sh <godot> [seed]` rules, loot, floors, controls and bot climbs
+- `tests/deep.sh <godot> <floors...>` how hard the tower is further up
+- `tests/shots.sh <godot> <folder>` screenshots
 
-The first idea, a 2D game, is kept in `archive/2d-graybox`.
-The first 3D version, before the new movement and menus, is in `archive/3d-first`.
+## Questions for the next play session
+1. Do you want to open one more door, every time?
+2. Can you tell items apart at a glance?
+3. When does a build feel broken in a good way, and when does it get dull?
+
+## Ideas for later
+Music, real character animation, secrets and events, more enemies and bosses, a story.
+
+Older versions: `archive/2d-graybox`, `archive/3d-first`, `archive/3d-second` (one arena a floor).

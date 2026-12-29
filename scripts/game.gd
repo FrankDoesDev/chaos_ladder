@@ -1,5 +1,5 @@
 extends Node3D
-## Runs the climb: floors, waves, loot, ladders, death, and what carries over.
+## Runs the climb: floors, rooms, loot, relic effects, death, and what carries over.
 
 const D := preload("res://scripts/data.gd")
 const Fx := preload("res://scripts/fx.gd")
@@ -13,8 +13,10 @@ const Pickup := preload("res://scripts/pickup.gd")
 const Arena := preload("res://scripts/arena.gd")
 const Hud := preload("res://scripts/hud.gd")
 const Menus := preload("res://scripts/menus.gd")
+const Zone := preload("res://scripts/zone.gd")
+const Thumbs := preload("res://scripts/thumbs.gd")
 
-var mode := "hub"  # hub, play, boon, sheet, dead
+var mode := "hub"  # hub, play, boon, forge, sheet, dead
 var save
 var fx
 var hud
@@ -38,7 +40,14 @@ var changes := []
 var next_changes := []
 var risky := false
 var boon_offer := []
-var waves := []
+var room = null        # the room you are locked in, see arena.gd
+var region := 0
+var next_group := 1
+var rebuilds := 0  # floors thrown away because a room was cut off
+var dragon_wait := 8.0
+var twilight := false
+var star_kills := 0
+var sky_skin: ShaderMaterial
 var wave_wait := 0.0
 var cleared := false
 var delayed := []  # {time, run}: stops while paused, unlike scene timers
@@ -61,21 +70,30 @@ func _ready() -> void:
 	fx = Fx.new()
 	add_child(fx)
 	sky = Environment.new()
-	sky.background_mode = Environment.BG_COLOR
+	sky_skin = ShaderMaterial.new()
+	sky_skin.shader = load("res://shaders/sky.gdshader")
+	sky.background_mode = Environment.BG_SKY
+	sky.sky = Sky.new()
+	sky.sky.sky_material = sky_skin
 	sky.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	sky.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	sky.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	sky.glow_enabled = true
-	sky.glow_intensity = 0.7
+	sky.glow_intensity = 0.35
+	sky.glow_hdr_threshold = 1.1
 	sky.fog_enabled = true
 	var we := WorldEnvironment.new()
 	we.environment = sky
 	add_child(we)
 	sun = DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-72, 30, 0)
+	sun.rotation_degrees = Vector3(-52, 34, 0)
 	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 70.0
 	add_child(sun)
 	hub_camera = Camera3D.new()
+	hub_camera.fov = 60
 	add_child(hub_camera)
+	Fx.add_ink(hub_camera)
+	add_child(Thumbs.new())
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	hud = Hud.new()
@@ -88,10 +106,10 @@ func _ready() -> void:
 
 func add_inputs() -> void:
 	var keys := {left = KEY_A, right = KEY_D, forward = KEY_W, back = KEY_S, jump = KEY_SPACE, dash = KEY_SHIFT, slide = KEY_CTRL,
-		power_1 = KEY_Q, power_2 = KEY_E, interact = KEY_F, interact_2 = KEY_G, flask = KEY_R, sheet = KEY_TAB, menu = KEY_ESCAPE}
+		power_1 = KEY_Q, power_2 = KEY_E, power_3 = KEY_X, power_4 = KEY_C, view = KEY_V, map = KEY_M, interact = KEY_F, interact_2 = KEY_G, flask = KEY_R, sheet = KEY_TAB, menu = KEY_ESCAPE}
 	var mouse := {attack = MOUSE_BUTTON_LEFT, guard = MOUSE_BUTTON_RIGHT}
 	var pad := {slide = JOY_BUTTON_LEFT_STICK, jump = JOY_BUTTON_A, dash = JOY_BUTTON_B, interact = JOY_BUTTON_X, flask = JOY_BUTTON_Y,
-		power_1 = JOY_BUTTON_LEFT_SHOULDER, power_2 = JOY_BUTTON_RIGHT_SHOULDER, interact_2 = JOY_BUTTON_DPAD_UP,
+		power_1 = JOY_BUTTON_LEFT_SHOULDER, power_2 = JOY_BUTTON_RIGHT_SHOULDER, interact_2 = JOY_BUTTON_DPAD_UP, power_3 = JOY_BUTTON_DPAD_LEFT, power_4 = JOY_BUTTON_DPAD_RIGHT, map = JOY_BUTTON_DPAD_DOWN, view = JOY_BUTTON_RIGHT_STICK,
 		sheet = JOY_BUTTON_BACK, menu = JOY_BUTTON_START}
 	var sticks := {left = [JOY_AXIS_LEFT_X, -1], right = [JOY_AXIS_LEFT_X, 1], forward = [JOY_AXIS_LEFT_Y, -1], back = [JOY_AXIS_LEFT_Y, 1],
 		look_left = [JOY_AXIS_RIGHT_X, -1], look_right = [JOY_AXIS_RIGHT_X, 1], look_up = [JOY_AXIS_RIGHT_Y, -1], look_down = [JOY_AXIS_RIGHT_Y, 1],
@@ -157,7 +175,7 @@ func _notification(what: int) -> void:
 
 # --- Hub and runs ---
 
-func new_world(boss_floor: bool) -> void:
+func new_world(boss_floor: bool, hub := false) -> void:
 	if world != null:
 		world.queue_free()
 	enemies = []
@@ -167,23 +185,36 @@ func new_world(boss_floor: bool) -> void:
 	delayed = []
 	boss = null
 	focus = null
+	room = null
+	# A different part of the tower every floor.
+	region = wrapi(region + randi_range(1, D.REGIONS.size() - 1), 0, D.REGIONS.size())
 	world = Node3D.new()
 	add_child(world)
-	arena = Arena.new()
-	world.add_child(arena)
-	arena.build(maxi(1, floor_number), boss_floor, change("w_dark") > 0)
-	var region := region_info()
 	var dark := change("w_dark") > 0
-	sky.background_color = region.fog if not dark else Color.BLACK
-	sky.fog_light_color = region.fog if not dark else Color.BLACK
-	sky.fog_density = 0.13 if dark else 0.014
-	sky.ambient_light_color = region.stone.lightened(0.4)
-	sky.ambient_light_energy = 0.12 if dark else 0.55
-	sun.light_energy = 0.05 if dark else 0.55
-	sun.light_color = region.light.lightened(0.5)
+	for attempt in 6:
+		if arena != null and is_instance_valid(arena): arena.queue_free()
+		arena = Arena.new()
+		world.add_child(arena)
+		arena.build(maxi(1, floor_number), boss_floor, dark, region, hub)
+		if arena.whole: break
+		rebuilds += 1
+	var info := region_info()
+	sky_skin.set_shader_parameter("top", info.sky)
+	sky_skin.set_shader_parameter("horizon", info.horizon)
+	sky_skin.set_shader_parameter("accent", info.accent)
+	sky_skin.set_shader_parameter("stars", info.stars)
+	sky_skin.set_shader_parameter("dim", 0.12 if dark else 1.0)
+	Fx.ink_skin.set_shader_parameter("ink", info.ink)
+	sky.fog_light_color = Color.BLACK if dark else info.horizon
+	sky.fog_sky_affect = 0.0
+	sky.fog_density = 0.09 if dark else 0.0032
+	sky.ambient_light_color = info.sky.lerp(Color.WHITE, 0.62)
+	sky.ambient_light_energy = 0.14 if dark else 0.6
+	sun.light_energy = 0.05 if dark else 0.85
+	sun.light_color = info.light
 
 func region_info() -> Dictionary:
-	return D.REGIONS[int((maxi(1, floor_number) - 1) / 5.0) % D.REGIONS.size()]
+	return D.REGIONS[region]
 
 func go_to_hub() -> void:
 	if player != null:
@@ -191,8 +222,8 @@ func go_to_hub() -> void:
 		player = null
 	floor_number = 0
 	changes = []
-	new_world(true)
-	add_pickup("ladder", [], Vector3.ZERO)
+	new_world(false, true)
+	add_pickup("ladder", [], Vector3(2, 0, 2))
 	hub_camera.make_current()
 	set_mode("hub")
 
@@ -223,33 +254,148 @@ func load_floor() -> void:
 	player.position = arena.start_spot() + Vector3(0, 0.1, 0)
 	player.velocity = Vector3.ZERO
 	player.rotation = Vector3.ZERO
+	arena.player_at = player.position
 	player.head.rotation = Vector3.ZERO
 	player.act = "ready"
 	player.dash_left = 0.0
 	player.slide_left = 0.0
 	player.pull = Vector3.ZERO
 	player.dashes = player.max_dashes()
-	player.phoenix_ready = true
+	player.phoenix_left = int(player.s("phoenix"))
+	player.safe_spot = player.position
 	cleared = false
-	plan_waves()
-	wave_wait = 1.6
+	stock_rooms()
 	hud.banner("FLOOR %d" % floor_number, region_info().name, D.WHISPERS.pick_random())
 	set_mode("play")
 
-func plan_waves() -> void:
-	waves = []
-	if is_boss_floor():
-		waves = [[D.BOSSES[int(floor_number / 5.0 - 1) % D.BOSSES.size()]]]
+func price_at_floor(base: float) -> int:
+	return int(base * (1.0 + 0.16 * (floor_number - 1)))
+
+func stock_rooms() -> void:
+	## Everything that waits on a floor apart from its enemies.
+	for r in arena.rooms:
+		var c: Vector3 = r.center
+		match r.kind:
+			"start":
+				if floor_number == 1:
+					var types := D.WEAPONS.keys()
+					types.shuffle()
+					offer(range(3).map(func(i): return ["item", D.make_item(1, 0.0, "weapon", 1, types[i], 1)]), c + Vector3(0, 0, -1))
+				elif floor_number % 2 == 0: offer(D.roll_relics(luck()).map(func(x): return ["relic", x]), c + Vector3(0, 0, -1))
+			"treasure":
+				add_pickup("chest", 0, c + Vector3(0, 0, -2))
+				add_pickup("chest", 0, c + Vector3(-3.4, 0, 0.5)).set_cost(price_at_floor(30))
+				add_pickup("chest", 1, c + Vector3(3.4, 0, 0.5)).set_cost(price_at_floor(70))
+				if randf() < 0.6: add_pickup("chest", 2, c + Vector3(0, 0, 3)).set_cost(price_at_floor(150))
+			"forge": add_pickup("forge", null, c)
+			"shop":
+				var goods := [["item", D.make_item(floor_number, luck() + 0.6)], ["item", D.make_item(floor_number, luck() + 0.6)],
+					["relic", D.roll_relic(luck() + 0.5)], ["relic", D.roll_relic(luck() + 0.5)],
+					["tome", D.POWERS.keys().pick_random()], ["rune", D.RUNES.keys().pick_random()], ["flask", null]]
+				for i in goods.size():
+					var g: Array = goods[i]
+					var worth: float = {item = 34.0, relic = 40.0, tome = 45.0, rune = 45.0, flask = 40.0}[g[0]]
+					if g[0] == "item": worth *= [0.7, 1.0, 1.7, 3.0, 5.5][g[1].rarity]
+					if g[0] == "relic": worth *= [1.0, 1.5, 2.4, 4.0, 7.0][D.RELICS[g[1]].rarity]
+					add_pickup(g[0], g[1], c + Vector3((i % 4 - 1.5) * 2.6 + (1.3 if i > 3 else 0.0), 0, -1.6 if i < 4 else 1.8)).set_cost(price_at_floor(worth))
+			"shrine":
+				var kinds := ["blood", "chance", "mirror"]
+				for i in 3:
+					var p = add_pickup("shrine", kinds[i], c + Vector3((i - 1) * 3.6, 0, -absf(i - 1) * 1.0))
+					if kinds[i] != "blood": p.set_cost(price_at_floor(35 if kinds[i] == "chance" else 90))
+
+func offer(list: Array, at: Vector3) -> void:
+	## Several things side by side, of which you may take one.
+	next_group += 1
+	for i in list.size():
+		add_pickup(list[i][0], list[i][1], at + Vector3((i - (list.size() - 1) / 2.0) * 2.3, 0.05, 0)).group = next_group
+
+func plan_waves(r: Dictionary) -> void:
+	r.waves = []
+	if r.kind == "boss":
+		r.waves = [[D.BOSSES[int(floor_number / 5.0 - 1) % D.BOSSES.size()]]]
 		return
-	var total := maxi(2, int(minf(26.0, 5.0 + floor_number * 1.1) * (1.0 + change("e_count"))))
+	var total := maxi(2, int(minf(20.0, 4.5 + floor_number * 0.8) * (1.0 + change("e_count")) * {fight = 1.0, elite = 0.6, exit = 1.35}[r.kind]))
 	var pool := []
 	for k in D.ENEMIES:
 		var e: Dictionary = D.ENEMIES[k]
 		if not e.get("boss", false) and floor_number >= e.from:
 			for i in e.weight: pool.append(k)
-	var parts := 1 + int(total > 5) + int(total > 12)
-	for i in parts: waves.append([])
-	for i in total: waves[i % parts].append(pool.pick_random())
+	var parts := 1 + int(total > 5) + int(total > 11)
+	for i in parts: r.waves.append([])
+	for i in total: r.waves[i % parts].append(pool.pick_random())
+
+func enter_room(r: Dictionary) -> void:
+	room = r
+	r.state = "fight"
+	for e in enemies: e.position = arena.free_spot(6.0, player.position, r)  # a mimic you ran from follows you in
+	for d in r.doors: d.locked = true
+	plan_waves(r)
+	wave_wait = 0.5
+	fx.sound("block", 0.5)
+	if r.kind == "elite": hud.banner("A FIERCE FOE", "It guards something good", "")
+	elif r.kind == "boss": hud.banner(D.ENEMIES[r.waves[0][0]].name.to_upper(), "Guards the way up", "")
+	elif r.kind == "exit": hud.banner("THE WAY UP", "Win here and the ladders come down", "")
+
+func watch_room(dt: float) -> void:
+	arena.player_at = player.position
+	var here = arena.room_at(player.position)
+	if here != null: here.seen = true
+	if room == null:
+		if here != null and here.kind in arena.FIGHTS and here.state == "new" and here.doors.all(func(d): return Vector2(d.body.position.x - player.position.x, d.body.position.z - player.position.z).length() > 2.6):
+			enter_room(here)
+		return
+	wave_wait -= dt
+	if room.waves.is_empty():
+		if enemies.is_empty(): finish_room()
+	elif enemies.size() <= 1 and wave_wait <= 0.0:
+		wave_wait = 1.0
+		var first := true
+		for kind in room.waves.pop_front():
+			var e = spawn_enemy(kind, arena.free_spot(8.0, player.position, room), room.kind == "elite" and first and room.waves.is_empty())
+			first = false
+			if e.boss:
+				e.position = room.center + Vector3(0, 1.6, -4)
+				boss = e
+
+func finish_room() -> void:
+	var r: Dictionary = room
+	room = null
+	r.state = "done"
+	for d in r.doors: d.locked = false
+	fx.sound("clear")
+	player.heal(player.max_hp * 0.08)
+	var at := reward_spot(r)
+	fx.sphere(at + Vector3.UP, 3.0, Color(1, 0.9, 0.6))
+	var better := {fight = 0.0, elite = 1.2, exit = 0.4, boss = 2.5}[r.kind] as float
+	offer(D.roll_relics(luck() + better).map(func(x): return ["relic", x]), at)
+	var extra := []
+	match r.kind:
+		"fight": extra = [random_loot()]
+		"elite": extra = [["item", D.make_item(floor_number, luck() + 0.8, "", 2)], random_loot()]
+		"exit": extra = [random_loot(), random_loot()]
+		"boss":
+			extra = [["item", D.make_item(floor_number, luck() + 1.0, "", 3)], ["item", D.make_item(floor_number, luck() + 0.5, "", 2)], ["tome", D.POWERS.keys().pick_random()], ["rune", D.RUNES.keys().pick_random()]]
+			player.flasks += 1
+	for i in extra.size(): add_pickup(extra[i][0], extra[i][1], at + Vector3((i - (extra.size() - 1) / 2.0) * 2.3, 0, 2.6))
+	if r.kind in ["exit", "boss"]:
+		cleared = true
+		hud.banner("FLOOR %d OPENS" % (floor_number + 1), "Two ladders come down", "Climb now, or search the rest of this floor")
+		# base_changes() still counts for this floor, as the ladder colors need it.
+		add_pickup("ladder", roll_changes(base_changes()), arena.ladder_spot(0))
+		add_pickup("ladder", roll_changes(base_changes() + 1), arena.ladder_spot(1))
+
+func reward_spot(r: Dictionary) -> Vector3:
+	## On top of whatever stands in the middle of the room.
+	var hit := ray(r.center + Vector3.UP * 4.5, r.center - Vector3.UP)
+	return hit.position + Vector3.UP * 0.05 if hit else r.center
+
+func random_loot() -> Array:
+	var roll := randf()
+	if roll < 0.55: return ["item", D.make_item(floor_number, luck())]
+	if roll < 0.75: return ["tome", D.POWERS.keys().pick_random()]
+	if roll < 0.95: return ["rune", D.RUNES.keys().pick_random()]
+	return ["flask", null]
 
 func change(key: String) -> float:
 	var sum := 0.0
@@ -286,7 +432,11 @@ func _process(dt: float) -> void:
 func _physics_process(dt: float) -> void:
 	if Input.is_action_just_pressed("sheet") or Input.is_action_just_pressed("menu"):
 		if mode == "play": set_mode("sheet")
-		elif mode == "sheet": set_mode("play")
+		elif mode in ["sheet", "forge"]: set_mode("play")
+	elif Input.is_action_just_pressed("map") and mode in ["play", "sheet"] and not (mode == "sheet" and hud.pad):
+		var close: bool = mode == "sheet" and menus.tab.sheet == "map"
+		menus.tab.sheet = "map"
+		set_mode("play" if close else "sheet")
 	if not playing():
 		return
 	run_time += dt
@@ -297,43 +447,18 @@ func _physics_process(dt: float) -> void:
 			d.run.call()
 			if not playing():
 				return
-	if not cleared:
-		wave_wait -= dt
-		if waves.is_empty():
-			if enemies.is_empty():
-				clear_floor()
-		elif enemies.size() <= 1 and wave_wait <= 0.0:
-			wave_wait = 1.0
-			for kind in waves.pop_front():
-				var e = spawn_enemy(kind, arena.free_spot(8.0, player.position))
-				if e.boss:
-					e.position = Vector3(0, 0.1, -4)
-					boss = e
+	watch_room(dt)
+	if not playing():
+		return
+	if player.s("r_dragon") > 0 and enemies:
+		dragon_wait -= dt * (1.0 + 0.3 * (player.s("r_dragon") - 1))
+		if dragon_wait <= 0.0:
+			dragon_wait = 8.0
+			meteor(ground(enemies.pick_random().position), player.magic_power() * 3.0, "fire")
 	find_focus()
 	if focus != null and not player.bot:
 		if Input.is_action_just_pressed("interact"): use(focus, 0)
 		elif Input.is_action_just_pressed("interact_2"): use(focus, 1)
-
-func clear_floor() -> void:
-	cleared = true
-	fx.sound("clear")
-	player.heal(player.max_hp * 0.12)
-	hud.banner("FLOOR CLEARED", "Two ladders come down", "")
-	var boss_floor := is_boss_floor()
-	var loot := []
-	for i in (3 if boss_floor else 2):
-		loot.append(["item", D.make_item(floor_number, luck(), "weapon" if i == 0 and floor_number == 1 else "", 2 if boss_floor and i == 0 else 0)])
-	if floor_number % 2 == 1 or boss_floor:
-		loot.append(["tome", D.POWERS.keys().pick_random()])
-	if boss_floor:
-		player.flasks += 1
-	for i in loot.size():
-		var at := Vector3((i - (loot.size() - 1) / 2.0) * 1.7, 0.05, 0)
-		add_pickup(loot[i][0], loot[i][1], at)
-	fx.sphere(Vector3(0, 1, 0), 3.0, Color(1, 0.9, 0.6))
-	# base_changes() still counts for this floor, as the ladder colors need it.
-	add_pickup("ladder", roll_changes(base_changes()), arena.ladder_spot(0))
-	add_pickup("ladder", roll_changes(base_changes() + 1), arena.ladder_spot(1))
 
 func add_pickup(kind: String, content, at: Vector3):
 	var p = Pickup.new()
@@ -355,47 +480,201 @@ func find_focus() -> void:
 			focus = p
 
 func use(p, slot: int) -> void:
-	## slot 1 is the second button: wear now, or replace the second power.
+	## slot 1 is the second button: wear now, or choose which power to replace.
+	if p.kind == "shrine":
+		pray(p)
+		return
+	if player.gold < p.cost:
+		fx.sound("deny")
+		say("You need %d gold" % p.cost, Color.TOMATO)
+		return
 	match p.kind:
 		"item":
-			var bare: bool = not player.gear.has(p.item.slot)
-			if slot == 0 and not bare:
+			if slot == 0 and player.gear.has(player.slot_for(p.item)):
 				if player.bag.size() >= player.BAG_SIZE:
 					fx.sound("deny")
 					say("Your bag is full. Open it to scrap something.", Color.TOMATO)
 					return
 				player.bag.append(p.item)
+				if p.item.style != "": save.found_style(p.item.style)
 				say("%s goes in your bag" % p.item.name, p.color)
 			else:
 				var old = player.equip(p.item)
 				if old != null:
 					if player.bag.size() < player.BAG_SIZE: player.bag.append(old)
-					else: add_pickup("item", old, p.position)
+					else: add_pickup("item", old, p.position + Vector3(0, 0, 1))
 				say("You wear %s" % p.item.name, p.color)
 			fx.sound("pickup")
+		"relic":
+			take_relic(p.id)
+		"rune":
+			player.runes.append(p.id)
+			say("%s: open the Grimoire to use it" % D.RUNES[p.id].name, p.color)
+			fx.sound("pickup", 1.2)
+		"flask":
+			player.flasks += 1
+			fx.sound("pickup")
 		"tome":
-			player.learn(p.power, 1 if player.powers[1] == null else slot)
+			var lost: String = player.learn(p.power, 2 if slot == 1 else -1)
+			if lost != "": say("%s is forgotten" % D.POWERS[lost].name, Color.LIGHT_GRAY)
 			fx.sound("pickup", 1.3)
+		"forge":
+			fx.sound("block", 0.8)
+			set_mode("forge")
+			return
+		"chest":
+			player.gold -= p.cost
+			open_chest(p)
+			return
 		"ladder":
 			next_changes = p.changes
 			risky = p.changes.size() > base_changes()
-			boon_offer = D.roll_boons(luck())
+			boon_offer = D.roll_relics(luck() + 0.3)
 			fx.sound("level", 0.8)
 			save.write()
 			set_mode("boon")
 			return
+	player.gold -= p.cost
+	if p.group > 0:
+		for o in pickups.duplicate():
+			if o != p and o.group == p.group:
+				fx.burst(o.position + Vector3.UP, o.color, 8, 3.0)
+				drop_pickup(o)
+	drop_pickup(p)
+
+func drop_pickup(p) -> void:
 	pickups.erase(p)
 	p.queue_free()
+	if focus == p: focus = null
+
+func take_relic(id: String) -> void:
+	player.add_relic(id)
+	if id not in save.relics_seen: save.relics_seen.append(id)
+	if id == "phoenix": player.phoenix_left += 1
+	hud.toast(id)
+	fx.sound("pickup", 0.9 + 0.12 * D.RELICS[id].rarity)
+
+func open_chest(p) -> void:
+	pickups.erase(p)
 	focus = null
+	if p.rank == 0 and p.cost > 0 and randf() < 0.12:
+		fx.sound("crit", 0.6)
+		say("The chest has teeth!", Color.TOMATO)
+		var e = spawn_enemy("mimic", p.position + Vector3.UP * 0.1)
+		e.set_meta("loot", true)
+		p.queue_free()
+		return
+	p.opened()
+	p.cost = 0
+	for c in p.get_children():
+		if c is Label3D: c.queue_free()
+	fx.sound("level", 1.2)
+	fx.burst(p.position + Vector3.UP, p.color, 20, 7.0)
+	var f := floor_number
+	var loot: Array = [
+		[["relic", D.roll_relic(luck())]] if p.rank == 0 and randf() < 0.6 else [["item", D.make_item(f, luck() + 0.2)]],
+		[["relic", D.roll_relic(luck() + 0.6, 1)], ["item", D.make_item(f, luck() + 0.5, "", 1)]],
+		[["relic", D.roll_relic(luck() + 1.0, 2)], ["item", D.make_item(f, luck() + 0.8, "", 2)], ["rune", D.RUNES.keys().pick_random()]]][p.rank]
+	for i in loot.size():
+		var n = add_pickup(loot[i][0], loot[i][1], p.position + Vector3((i - (loot.size() - 1) / 2.0) * 1.7, 0, -1.6))
+		n.rise = 0.5
+
+func pray(p) -> void:
+	match p.id:
+		"blood":
+			var toll: float = player.max_hp * 0.35
+			if player.hp <= toll:
+				fx.sound("deny")
+				say("You have too little blood to give", Color.TOMATO)
+				return
+			player.hp -= toll
+			offer(D.roll_relics(luck() + 0.8).map(func(x): return ["relic", x]), p.position + Vector3(0, 0, 2.6))
+			fx.sound("hurt")
+			drop_pickup(p)
+			return
+		"mirror":
+			if player.relics.is_empty() or player.gold < p.cost:
+				fx.sound("deny")
+				say("You need %d gold and a relic to copy" % p.cost, Color.TOMATO)
+				return
+			player.gold -= p.cost
+			take_relic(player.relics.keys().pick_random())
+		"chance":
+			if player.gold < p.cost:
+				fx.sound("deny")
+				say("You need %d gold" % p.cost, Color.TOMATO)
+				return
+			player.gold -= p.cost
+			if randf() < 0.55:
+				take_relic(D.roll_relic(luck() + 0.4))
+			else:
+				say("The shrine keeps your gold", Color.LIGHT_GRAY)
+				fx.sound("deny", 0.8)
+	p.cost = int(p.cost * 1.5)
+	for c in p.get_children():
+		if c is Label3D: c.text = "%d gold" % p.cost
+	fx.burst(p.position + Vector3.UP * 2, p.color, 16, 5.0)
 
 func scrap(i: int) -> void:
 	player.gold += D.scrap_value(player.bag[i])
 	player.bag.remove_at(i)
 	fx.sound("block")
 
-func take_boon(i: int) -> void:
-	player.boons.append(boon_offer[i])
+func scrap_common() -> void:
+	## Everything common or uncommon that is not better than what you wear.
+	for i in range(player.bag.size() - 1, -1, -1):
+		var it: Dictionary = player.bag[i]
+		if it.rarity <= 1 and D.item_worth(it) <= D.item_worth(player.rival(it)): scrap(i)
+
+# --- The forge ---
+
+func temper_price(it: Dictionary) -> int:
+	return int((22 + 4 * floor_number) * pow(1.4, it.plus) * (1.0 if it.slot == "weapon" else 0.6))
+
+func reforge_price(it: Dictionary) -> int:
+	return int(price_at_floor(18) * [1, 1.3, 1.8, 2.6, 4.0][it.rarity])
+
+func temper(it: Dictionary) -> bool:
+	return pay(temper_price(it), func(): it.plus += 1)
+
+func reforge(it: Dictionary) -> bool:
+	return pay(reforge_price(it), func(): D.roll_affixes(it))
+
+func pay(cost: int, run: Callable) -> bool:
+	if player.gold < cost:
+		fx.sound("deny")
+		return false
+	player.gold -= cost
+	run.call()
 	player.refresh()
+	player.redress()
+	fx.sound("parry", 0.7)
+	return true
+
+func to_fuse(rarity: int) -> Array:
+	## The three weakest things of a rarity in your bag, or nothing.
+	var list: Array = player.bag.filter(func(it): return it.rarity == rarity)
+	list.sort_custom(func(a, b): return D.item_worth(a) < D.item_worth(b))
+	return list.slice(0, 3) if list.size() >= 3 and rarity < 4 else []
+
+func fuse_items(rarity: int) -> Variant:
+	var parts := to_fuse(rarity)
+	if parts.is_empty(): return null
+	for it in parts: player.bag.remove_at(player.bag.find(it))
+	var made := D.make_item(floor_number, 0.0, parts.pick_random().slot, 0, "", rarity + 1)
+	player.bag.append(made)
+	fx.sound("level")
+	return made
+
+func fuse_relics(id: String) -> bool:
+	if id not in D.fusions_for(player.relics): return false
+	for x in D.RELICS[id].fused: player.add_relic(x, -1)
+	take_relic(id)
+	fx.sound("level", 0.8)
+	return true
+
+func take_boon(i: int) -> void:
+	take_relic(boon_offer[i])
 	climb()
 
 func climb() -> void:
@@ -404,11 +683,8 @@ func climb() -> void:
 	save.best_floor = maxi(save.best_floor, floor_number)
 	load_floor()
 
-func temper_cost() -> int:
-	return int(35 * pow(1.45, player.gear.weapon.plus))
-
 func price(what: String) -> int:
-	return {temper = temper_cost(), flask = 40 + 5 * floor_number, heal = 20 + 4 * floor_number}[what]
+	return {temper = temper_price(player.gear.weapon), flask = 40 + 5 * floor_number, heal = 20 + 4 * floor_number}[what]
 
 func buy(what: String) -> bool:
 	var cost := price(what)
@@ -458,14 +734,14 @@ func may_attack() -> bool:
 	var busy := 0
 	for e in enemies:
 		if e.state in ["windup", "lunge"] and e.attack not in e.KEEP_AWAY: busy += 1
-	return busy < 2 + int(floor_number / 5.0)
+	return busy < 2 + int(floor_number / 2.5)
 
-func spawn_enemy(kind: String, at: Vector3):
+func spawn_enemy(kind: String, at: Vector3, fierce := false):
 	var e = Enemy.new()
 	e.position = at
 	world.add_child(e)
 	var chance := 0.0 if floor_number < 3 else minf(0.35, 0.04 + 0.012 * floor_number)
-	e.setup(self, kind, randf() < chance and not D.ENEMIES[kind].get("boss", false) and kind != "wisp")
+	e.setup(self, kind, fierce or (randf() < chance and not D.ENEMIES[kind].get("boss", false) and kind != "wisp"))
 	enemies.append(e)
 	fx.burst(at + Vector3.UP * 0.3, Color(0.5, 0.4, 0.7), 10, 3.0)
 	return e
@@ -492,7 +768,7 @@ func hurt_enemy(e, power: float, kind: String, poise: float, element := "") -> v
 		if e.element == element: power *= 0.5
 		elif D.ELEMENTS[element].against == e.element: power *= 1.5
 	if e.exposed_left > 0.0: power *= 1.4
-	if e.state in ["stagger", "air"] and kind != "tick": power *= 1.35
+	if e.state in ["stagger", "air", "frozen"] and kind != "tick": power *= 1.35 + 0.35 * player.s("r_belt")
 	if e.brittle_left > 0.0 and poise >= 3.0:
 		power *= 3.0
 		e.brittle_left = 0.0
@@ -516,11 +792,13 @@ func hurt_enemy(e, power: float, kind: String, poise: float, element := "") -> v
 		"blade":
 			fx.sound("crit" if crit else "hit")
 			fx.burst(e.middle(), Color(1, 0.35, 0.25) if element == "" else color, 12 if crit else 7)
-			player.heal(minf(power, e.max_hp) * player.s("leech"))
+			player.drain(minf(power, e.max_hp) * player.s("leech"))
 			train("blade", 1.5)
 			if e.status.has("storm"): arc_from(e, power * 0.35)
 			if crit and player.s("wolf_crit") > 0 and randf() < 0.2:
 				summon("wolf", 1)
+			on_cut(e, power, crit)
+			if e.dead: return
 		"power": train("sorcery", 2.0)
 		"summon": train("calling", 1.0)
 	if e.hp <= 0.0:
@@ -528,6 +806,72 @@ func hurt_enemy(e, power: float, kind: String, poise: float, element := "") -> v
 		return
 	if poise > 0.0: e.lose_poise(poise)
 	if kind != "tick": e.apply_element(element)
+
+# --- Relic effects ---
+# Chances add up without a limit: 130% means one for certain and a 30% chance of a second.
+
+func roll_times(chance: float) -> int:
+	return int(chance) + int(randf() < fmod(chance, 1.0))
+
+func on_cut(e, power: float, crit: bool) -> void:
+	var p = player
+	var fate: float = 1.0 + p.s("r_fate")
+	for pair in [["r_foxfire", "fire"], ["r_icicle", "frost"], ["r_bell", "storm"], ["r_toad", "venom"]]:
+		if p.s(pair[0]) > 0 and not e.dead and randf() < 0.1 * p.s(pair[0]) * fate: e.apply_element(pair[1])
+	if p.s("r_twilight") > 0 and not e.dead:
+		twilight = not twilight
+		e.apply_element("fire" if twilight else "frost")
+	if p.s("r_talisman") > 0:
+		for i in mini(6, roll_times(0.08 * p.s("r_talisman") * fate)): homing("talisman", p.eye() + Vector3.UP * 0.4, power * 0.7)
+	if p.s("r_chain") > 0 and randf() < 0.2 * fate and not e.dead: lightning(e.middle(), power * 0.5, 2 + int(p.s("r_chain")), "echo", null, "storm")
+	if p.s("r_twin") > 0 and not e.dead:
+		for i in mini(4, roll_times(0.1 * p.s("r_twin") * fate)):
+			if not e.dead: hurt_enemy(e, power, "echo", 0.0)
+	if crit and p.s("r_dice") > 0:
+		for x in p.powers:
+			if x != null: x.wait -= 0.4 * p.s("r_dice")
+	if p.s("r_needle") > 0 and not e.dead and not e.boss and e.hp < e.max_hp * minf(0.4, 0.08 * p.s("r_needle")):
+		fx.number(e.middle(), "EXECUTED", Color(1, 0.3, 0.4), true)
+		kill_enemy(e, "echo")
+
+func homing(kind: String, at: Vector3, power: float) -> void:
+	shoot(player, kind, at, Vector3(randf_range(-1, 1), randf_range(0.2, 0.8), randf_range(-1, 1)).normalized(), power, "fire" if kind == "foxfire" else "")
+
+func on_dash(way: Vector3) -> void:
+	var p = player
+	if p.s("r_kunai") > 0:
+		var count := mini(15, int(3 * p.s("r_kunai")))
+		for i in count: shoot(p, "kunai", p.eye() - Vector3.UP * 0.3, way.rotated(Vector3.UP, (i - (count - 1) / 2.0) * 0.12), p.cut_power() * 0.5, "")
+	if p.s("r_tails") > 0:
+		for i in 9: shoot(p, "foxfire", p.eye(), Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 9) + Vector3.UP * 0.3, p.cut_power() * 0.5 * p.s("r_tails"), "fire")
+	if p.s("dash_blast") > 0:
+		var at: Vector3 = p.position
+		delayed.append({time = 0.2, run = func():
+			fx.sphere(at + Vector3.UP, 3.5 * p.area(), Color(1, 0.7, 0.3))
+			fx.sound("boom", 1.3)
+			blast(at, 3.5 * p.area(), p.cut_power() * 1.2, "echo", 3.0)})
+
+func on_kill(e, at: Vector3) -> void:
+	var p = player
+	var fate: float = 1.0 + p.s("r_fate")
+	if p.s("r_gourd") > 0:
+		fx.sphere(at + Vector3.UP, 3.2 * p.area(), Color(1, 0.6, 0.2))
+		fx.sound("boom", 1.4)
+		# A moment later, so that chains of explosions can be seen.
+		delayed.append({time = 0.08, run = func(): blast(at, 3.2 * p.area(), p.cut_power() * 0.7 * p.s("r_gourd"), "echo", 2.0)})
+	if p.s("r_firework") > 0:
+		for i in int(3 * p.s("r_firework")): homing("foxfire", at + Vector3.UP * 1.5, p.magic_power() * 0.8)
+	if p.s("r_lantern") > 0: p.heal(3.0 * p.s("r_lantern"))
+	if p.s("r_wolf") > 0 and randf() < 0.06 * p.s("r_wolf") * fate and summons.size() < 8: summon("wolf", 1, at)
+	if p.s("r_void") > 0 and randf() < 0.08 * p.s("r_void") * fate: zone("void", at, 5.0 * p.area(), 2.0, p.magic_power() * 0.5, "")
+
+func zone(kind: String, at: Vector3, size: float, seconds: float, power: float, element: String) -> void:
+	var z := Zone.new()
+	world.add_child(z)
+	z.setup(self, kind, at, size, seconds, power, element)
+
+func ground(at: Vector3) -> Vector3:
+	return Vector3(at.x, arena.ground_y(at), at.z)
 
 func arc_from(e, power: float) -> void:
 	## Shocked enemies pass part of each cut to the nearest other one.
@@ -547,7 +891,7 @@ func react(e, a: String, b: String) -> void:
 	var key := D.reaction_key(a, b)
 	var info: Dictionary = D.REACTIONS[key]
 	var at: Vector3 = e.position
-	var power: float = player.magic_power()
+	var power: float = player.magic_power() * (1.0 + 0.5 * player.s("r_prism"))
 	fx.number(e.middle() + Vector3.UP * 0.8, info.name, info.color, true)
 	fx.burst(e.middle(), info.color, 24, 8.0)
 	reactions_seen[key] = true
@@ -601,11 +945,16 @@ func kill_enemy(e, by: String) -> void:
 	if by == "power" and player.s("overflow") > 0:
 		for p in player.powers:
 			if p != null: p.wait = minf(p.wait, 0.4)
-	var at: Vector3 = Vector3(e.position.x, 0.05, e.position.z)
-	if e.elite or randf() < 0.07 * (1.0 + player.s("luck") * 0.5):
+	var at: Vector3 = ground(e.position) + Vector3.UP * 0.05
+	if arena.over_pit(at): at = ground(player.safe_spot) + Vector3.UP * 0.05
+	on_kill(e, at)
+	if e.has_meta("loot"):
+		add_pickup("relic", D.roll_relic(luck() + 1.0, 1), at)
+		add_pickup("item", D.make_item(floor_number, luck() + 0.8, "", 2), at + Vector3(1.6, 0, 0))
+	if e.elite or randf() < 0.06 * (1.0 + player.s("luck") * 0.5):
 		add_pickup("item", D.make_item(floor_number, luck(), "", 1 if e.elite else 0), at)
-	elif randf() < 0.14:
-		add_pickup("orb", null, at)
+	elif randf() < 0.05: add_pickup("relic", D.roll_relic(luck()), at)
+	elif randf() < 0.14: add_pickup("orb", null, at)
 	if player.s("kill_blast") > 0:
 		fx.sphere(e.middle(), 3.0, Color.ORANGE)
 		blast(at, 3.0, player.magic_power(), "echo", 1.0)
@@ -654,30 +1003,34 @@ func lightning(from: Vector3, power: float, count: int, kind: String, aim = null
 		at = best.middle()
 	for e in done: hurt_enemy(e, power, kind, 1.5, element)
 
-func shoot(from_body, kind: String, at: Vector3, way: Vector3, power: float, element: String) -> void:
+func shoot(from_body, kind: String, at: Vector3, way: Vector3, power: float, element: String, size := 1.0) -> void:
 	var shot = Shot.new()
 	world.add_child(shot)
 	shot.position = at
+	shot.size = size
 	shot.setup(self, from_body, kind, way, power, element)
 	shots.append(shot)
 
-func meteor(at: Vector3, power: float) -> void:
-	var rock := Fx.mesh(Fx.ball(0.9), Fx.glow(Color(1, 0.35, 0.1), 4.0), at + Vector3(4, 26, 0))
+func meteor(at: Vector3, power: float, element := "fire", size := 1.0, fall := 0.9) -> void:
+	var color: Color = D.ELEMENTS[element].color if element != "" else Color(1, 0.75, 0.95)
+	var rock := Node3D.new()
+	rock.position = at + Vector3(4, 26, 0)
+	rock.add_child(Fx.mesh(Fx.gem(0.9 * size, 2.0 * size), Fx.glow(color, 1.6)))
 	world.add_child(rock)
-	rock.create_tween().tween_property(rock, "position", at, 0.9).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
-	delayed.append({time = 0.9, run = func():
+	rock.create_tween().tween_property(rock, "position", at, fall).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	delayed.append({time = fall, run = func():
 		rock.queue_free()
-		fx.sphere(at, 5.0, Color(1, 0.4, 0.1), 0.5)
-		fx.sound("boom", 0.8)
-		player.add_shake(0.14)
-		blast(at, 5.0, power, "power", 5.0, "fire")})
+		fx.sphere(at, 5.0 * size, color, 0.5)
+		fx.sound("boom", 0.8 if size > 0.8 else 1.5)
+		if size > 0.8: player.add_shake(0.14)
+		blast(at, 5.0 * size, power, "power", 5.0 * minf(1.0, size), element)})
 
 func shockwave(at: Vector3, power: float) -> void:
 	var w = Shockwave.new()
 	w.game = self
 	w.power = power
 	world.add_child(w)
-	w.position = Vector3(at.x, 0, at.z)
+	w.position = ground(at)
 	fx.sound("boom", 0.8)
 
 func summon(kind: String, level: int, at = null) -> void:

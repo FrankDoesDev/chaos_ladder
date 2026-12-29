@@ -3,6 +3,8 @@ extends CharacterBody3D
 
 const D := preload("res://scripts/data.gd")
 const Fx := preload("res://scripts/fx.gd")
+const Look := preload("res://scripts/look.gd")
+const Doll := preload("res://scripts/doll.gd")
 
 # --- Movement feel: change these first ---
 const RUN := 8.4
@@ -22,10 +24,10 @@ const PARRY_TIME := 0.2
 const CHARGE_TIME := 0.5      # hold attack this long for a charged cut
 const STAMINA_BACK := 34.0
 const IMBUE_TIME := 12.0
-const BAG_SIZE := 20
+const BAG_SIZE := 30
 
 # Sword poses: position, rotation in degrees. The blade points along -Z.
-const REST := [Vector3(0.42, -0.4, -0.72), Vector3(58, 6, 0)]
+const REST := [Vector3(0.42, -0.4, -0.72), Vector3(58, 6, -62)]  # rolled, so that the flat of the blade shows
 const GUARD := [Vector3(0.28, -0.2, -0.6), Vector3(18, 72, 0)]
 const CHARGE := [Vector3(0.4, -0.05, -0.4), Vector3(105, -25, 0)]
 const PLUNGE := [Vector3(0.05, -0.3, -0.5), Vector3(-80, 0, 0)]
@@ -44,22 +46,31 @@ const MOVES := {
 		from = [Vector3(0.3, -0.25, -0.2), Vector3(4, 4, 0)], to = [Vector3(0.05, -0.2, -1.15), Vector3(2, 2, 0)]},
 	riser = {power = 1.3, reach = 1.15, arc = 0.8, poise = 3.0, time = 1.1, tilt = -1.35, back = false, launch = 8.5,
 		from = [Vector3(0.1, -0.5, -0.5), Vector3(-55, -10, 0)], to = [Vector3(0.05, 0.05, -0.5), Vector3(105, 6, 0)]},
+	stab = {power = 1.0, reach = 1.1, arc = 0.8, poise = 1.0, time = 1.0, tilt = 0.0, back = true,
+		from = [Vector3(0.35, -0.3, -0.25), Vector3(6, 6, 0)], to = [Vector3(0.08, -0.22, -1.05), Vector3(2, 0, 0)]},
+	spin = {power = 1.35, reach = 1.05, arc = 9.0, poise = 3.0, time = 1.2, tilt = 0.1, back = true, turn = true,
+		from = [Vector3(0.5, -0.2, -0.4), Vector3(5, -95, 0)], to = [Vector3(-0.45, -0.3, -0.45), Vector3(0, 120, 0)]},
 }
-const CHAIN := ["right", "left", "down"]
 
 var game
 var head: Node3D
 var camera: Camera3D
 var arm: Node3D
+var off_arm: Node3D       # what your left hand holds
+var doll
+var third := false        # seen from behind
+var orbiters: Node3D
 var blade_material: StandardMaterial3D
 var blade_light: OmniLight3D
 
 var class_id := ""
 var stats := {}
-var gear := {}        # slot: item
+var gear := {}        # slot: item, see D.SLOTS
 var bag := []         # items carried but not worn
-var boons := []
-var powers := [null, null]  # {id, level, wait}
+var relics := {}      # id: how many
+var runes := []       # ids not yet in a power
+var set_count := {}
+var powers := [null, null, null, null]  # {id, level, wait, runes}
 var hp := 100.0
 var max_hp := 100.0
 var mana := 60.0
@@ -86,7 +97,13 @@ var parry_left := 0.0
 var parry_wait := 0.0
 var riposte_left := 0.0
 var hurt_safe := 0.0
-var phoenix_ready := true
+var phoenix_left := 0
+var halo_wait := 0.0
+var drain_left := 0.0     # how much life steal may still heal, refills each second
+var cry_left := 0.0       # War Cry
+var orbit_beat := 0.0
+var safe_spot := Vector3.ZERO
+var safe_wait := 0.0
 var pose_from := REST
 
 var dashes := 2.0     # fractions are recharge progress
@@ -115,7 +132,9 @@ func setup(new_game, id: String) -> void:
 	class_id = id
 	collision_layer = 2
 	collision_mask = 1 | 4
-	platform_floor_layers = 1  # never ride on other fighters
+	platform_floor_layers = 1
+	wall_min_slide_angle = 0.0  # never stop dead against a wall  # never ride on other fighters
+	floor_block_on_wall = false
 	platform_wall_layers = 0
 	var shape := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
@@ -136,8 +155,17 @@ func setup(new_game, id: String) -> void:
 	lamp.light_energy = 0.7
 	lamp.light_color = Color(1, 0.9, 0.75)
 	head.add_child(lamp)
+	Fx.add_ink(camera)
 	arm = Node3D.new()
 	camera.add_child(arm)
+	off_arm = Node3D.new()
+	camera.add_child(off_arm)
+	doll = Doll.new()
+	doll.visible = false
+	add_child(doll)
+	orbiters = Node3D.new()
+	orbiters.position.y = 1.0
+	add_child(orbiters)
 	blade_light = OmniLight3D.new()
 	blade_light.omni_range = 6
 	blade_light.light_energy = 0.0
@@ -145,13 +173,13 @@ func setup(new_game, id: String) -> void:
 	camera.add_child(blade_light)
 	var c: Dictionary = D.CLASSES[id]
 	gear.weapon = D.make_item(1, 0.0, "weapon", 0, c.weapon, 0)
-	powers[0] = {id = c.power, level = 1, wait = 0.0}
+	powers[0] = {id = c.power, level = 1, wait = 0.0, runes = []}
 	refresh()
 	hp = max_hp
 	mana = max_mana
 	flasks = 3 + int(s("flasks"))
 	dashes = max_dashes()
-	build_sword()
+	redress()
 
 # --- Stats ---
 
@@ -161,18 +189,47 @@ func s(key: String) -> float:
 func refresh() -> void:
 	stats = {}
 	game.save.add_mods(stats)
-	var sources: Array = [D.CLASSES[class_id].mods]
-	for slot in gear: sources.append(gear[slot].mods)
-	for b in boons: sources.append(b.mods)
-	for c in game.changes: sources.append(D.CHANGES[c].mods)
-	for mods in sources:
-		for k in mods:
-			stats[k] = stats.get(k, 0.0) + mods[k]
+	add_up(D.CLASSES[class_id].mods, 1.0)
+	set_count = {}
+	for slot in gear:
+		var it: Dictionary = gear[slot]
+		for k in it.mods:  # tempering also raises what armor and jewels give
+			var grown: bool = D.STATS.has(k)
+			stats[k] = stats.get(k, 0.0) + it.mods[k] * (1.0 + 0.08 * it.plus if grown else 1.0)
+		if it.style != "": set_count[it.style] = set_count.get(it.style, 0) + 1
+	for id in set_count:
+		if set_count[id] >= 2: add_up(D.SETS[id].two, 1.0)
+		if set_count[id] >= 4: add_up(D.SETS[id].four, 1.0)
+	for id in relics: add_up(D.RELICS[id].mods, relics[id])
+	for c in game.changes: add_up(D.CHANGES[c].mods, 1.0)
+	if cry_left > 0.0: add_up({damage = 0.4, speed = 0.4, move = 0.15}, 1.0)
 	var part := hp / max_hp
 	max_hp = maxf(20.0, (100.0 + s("health")) * (1.0 + s("health_pct")))
 	hp = minf(max_hp, part * max_hp)
 	max_mana = 60.0 + s("mana")
 	mana = minf(mana, max_mana)
+	arrange_orbit()
+
+func add_up(mods: Dictionary, times: float) -> void:
+	for k in mods: stats[k] = stats.get(k, 0.0) + mods[k] * times
+
+func add_relic(id: String, count := 1) -> void:
+	relics[id] = relics.get(id, 0) + count
+	if relics[id] <= 0: relics.erase(id)
+	refresh()
+	if doll.visible: redress()
+
+func drain(amount: float) -> void:
+	## Life steal gives at most a tenth of your health each second.
+	amount = minf(amount, drain_left)
+	drain_left -= amount
+	heal(amount)
+
+func area() -> float:
+	return 1.0 + s("area")
+
+func cut_reach() -> float:
+	return weapon().reach * (1.0 + 0.3 * s("area") + 0.35 * s("giant_blade"))
 
 func weapon() -> Dictionary:
 	return D.WEAPONS[gear.weapon.type]
@@ -181,57 +238,102 @@ func weapon_damage() -> float:
 	return gear.weapon.damage * (1.0 + 0.08 * gear.weapon.plus)
 
 func cut_power() -> float:
-	return weapon_damage() * (1.0 + s("damage"))
+	return weapon_damage() * (1.0 + s("damage") + might()) * (1.5 if s("air_king") > 0 and air_time > 0.1 else 1.0)
+
+func might() -> float:
+	## Damage from relics and legends that depends on the moment.
+	var extra: float = s("r_star") * 0.004 * game.kills + 0.6 * s("glass_heart")
+	if hp < max_hp * 0.5: extra += 0.3 * s("r_mask")
+	if s("gold_blade") > 0: extra += minf(1.0, gold * 0.0005)
+	return extra
 
 func magic_power() -> float:
 	# Based on item level rather than weapon type, so slow swords gain no edge.
-	return 14.0 * D.item_growth(gear.weapon.level) * D.RARITIES[gear.weapon.rarity].power * (1.0 + 0.08 * gear.weapon.plus) * (1.0 + s("spell") + s("damage") * 0.4)
+	return 14.0 * D.item_growth(gear.weapon.level) * D.RARITIES[gear.weapon.rarity].power * (1.0 + 0.08 * gear.weapon.plus) * (1.0 + s("spell") + (s("damage") + might()) * 0.4)
+
+func slot_for(item: Dictionary) -> String:
+	## Where an item would go. A second ring fills the free finger, or replaces the weaker one.
+	if item.slot != "ring" or not gear.has("ring"): return item.slot
+	if not gear.has("ring2"): return "ring2"
+	return "ring" if D.item_worth(gear.ring) < D.item_worth(gear.ring2) else "ring2"
+
+func rival(item: Dictionary) -> Variant:
+	## What this item would replace, or null.
+	if item in gear.values(): return item
+	return gear.get(slot_for(item))
 
 func equip(item: Dictionary) -> Variant:
 	## Wears an item. Returns what was worn before.
-	var old = gear.get(item.slot)
-	gear[item.slot] = item
+	var slot := slot_for(item)
+	var old = gear.get(slot)
+	gear[slot] = item
+	if item.style != "": game.save.found_style(item.style)
 	refresh()
-	if item.slot == "weapon":
-		build_sword()
+	redress()
 	return old
 
+func take_off(slot: String) -> bool:
+	if slot == "weapon" or not gear.has(slot) or bag.size() >= BAG_SIZE: return false
+	bag.append(gear[slot])
+	gear.erase(slot)
+	refresh()
+	redress()
+	return true
+
 func equip_from_bag(i: int) -> void:
-	var old = equip(bag[i])
-	if old == null: bag.remove_at(i)
-	else: bag[i] = old
+	var item: Dictionary = bag[i]
+	bag.remove_at(i)
+	var old = equip(item)
+	if old != null: bag.insert(i, old)
 
 func max_dashes() -> float:
 	return 2.0 + s("more_dash")
 
-func build_sword() -> void:
-	for c in arm.get_children():
-		c.queue_free()
-	var w := weapon()
-	var tint: Color = D.RARITIES[gear.weapon.rarity].color
-	var long: float = 1.05 * w.size
-	var wide: float = {rapier = 0.025, katana = 0.045, longsword = 0.06, greatsword = 0.11}[gear.weapon.type]
-	blade_material = StandardMaterial3D.new()
-	blade_material.albedo_color = Color(0.82, 0.86, 0.92)
-	blade_material.metallic = 0.7
-	blade_material.roughness = 0.25
-	blade_material.emission_enabled = true
-	blade_material.emission = tint
-	blade_material.emission_energy_multiplier = 0.03 + 0.1 * gear.weapon.rarity
-	var dark := Fx.stone(Color(0.2, 0.13, 0.1))
-	var parts := [
-		Fx.mesh(Fx.box(Vector3(0.018, wide, long)), blade_material, Vector3(0, 0, -long / 2 - 0.1)),
-		Fx.mesh(Fx.box(Vector3(0.05, 0.24 * w.size, 0.045)), Fx.glow(tint.darkened(0.55), 0.25), Vector3(0, 0, -0.09)),
-		Fx.mesh(Fx.box(Vector3(0.036, 0.042, 0.24)), dark, Vector3(0, 0, 0.05)),
-	]
-	var tip := PrismMesh.new()
-	tip.size = Vector3(wide, wide * 2.2, 0.018)
-	var tip_mesh := Fx.mesh(tip, blade_material, Vector3(0, 0, -long - 0.1 - wide * 1.1))
-	tip_mesh.basis = Basis(Vector3.UP, Vector3.FORWARD, Vector3.LEFT)  # point forward
-	parts.append(tip_mesh)
-	for p in parts:
-		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		arm.add_child(p)
+func redress() -> void:
+	## Rebuilds everything you can see of yourself.
+	for c in arm.get_children() + off_arm.get_children(): c.queue_free()
+	blade_material = Look.blade_skin(gear.weapon)
+	var held := Look.weapon(gear.weapon, blade_material)
+	held.scale = Vector3.ONE * (1.4 if s("giant_blade") > 0 else 1.0)
+	arm.add_child(held)
+	var look: Dictionary = game.save.look
+	var g: Array = Doll.worn(gear, look, "gloves")
+	for i in 2:
+		var hand: Node3D = Look.glove(g[0], g[1], g[2]) if g else Node3D.new()
+		if not g:
+			Look.part(hand, "ball", Vector3(0.05, 0.06, 0.05), Vector3.ZERO, Doll.SKIN[look.skin])
+			Look.part(hand, "tube", Vector3(0.05, 0.3, 0.07), Vector3(0, 0.2, 0), Color(0.93, 0.93, 0.97))
+		hand.scale = Vector3.ONE * 0.62
+		hand.rotation = Vector3(1.9, 0, 0)
+		hand.position = Vector3(0, -0.01, 0.06)
+		(arm if i == 0 else off_arm).add_child(hand)
+	if gear.weapon.type == "daggers":
+		off_arm.add_child(Look.weapon(gear.weapon, blade_material))
+	elif gear.has("offhand"):
+		var off := Look.offhand(gear.offhand)
+		off.scale = Vector3.ONE * 0.6
+		off.position = Vector3(0, 0.12, -0.05)
+		off_arm.add_child(off)
+	for part in arm.find_children("*", "MeshInstance3D", true, false) + off_arm.find_children("*", "MeshInstance3D", true, false):
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	doll.dress(gear, look, relics)
+
+func set_view(behind: bool) -> void:
+	third = behind
+	doll.visible = third
+	off_arm.visible = not third
+	arm.reparent(head if third else camera, false)
+	if third: redress()
+
+func arrange_orbit() -> void:
+	var count := mini(12, int(s("r_orbit") + 2 * s("orbit_two")))
+	if orbiters.get_child_count() == count: return
+	for c in orbiters.get_children(): c.free()
+	for i in count:
+		var holder := Node3D.new()
+		holder.rotation.y = TAU * i / count
+		orbiters.add_child(holder)
+		holder.add_child(Look.board(Look.pts([0, 0.5, 0.1, 0.1, 0.03, -0.2, -0.03, -0.2, -0.1, 0.1]), 0.05, Color(0.6, 0.95, 1), Vector3(0, 0, -2.0), Vector3(PI / 2, PI / 2, 0), 0.5))
 
 # --- Input ---
 
@@ -275,10 +377,17 @@ func read_buttons() -> void:
 	if Input.is_action_just_pressed("guard"): press_guard()
 	if Input.is_action_just_pressed("power_1"): cast(0)
 	if Input.is_action_just_pressed("power_2"): cast(1)
+	if Input.is_action_just_pressed("power_3"): cast(2)
+	if Input.is_action_just_pressed("power_4"): cast(3)
+	if Input.is_action_just_pressed("view"): set_view(not third)
 	if Input.is_action_just_pressed("flask"): drink()
 
 func aim() -> Vector3:
-	return -camera.global_basis.z
+	var ahead := -camera.global_basis.z
+	if not third: return ahead
+	# From behind, aim at whatever is under the crosshair.
+	var hit: Dictionary = game.ray(camera.global_position + ahead * 3.4, camera.global_position + ahead * 40.0)
+	return ((hit.position if hit else camera.global_position + ahead * 40.0) - eye()).normalized()
 
 func flat_aim() -> Vector3:
 	return -global_basis.z
@@ -346,6 +455,7 @@ func try_jump() -> void:
 			velocity.x = way.x
 			velocity.z = way.z
 		game.fx.sound("dash", 1.4)
+		game.fx.burst(position, Color.WHITE, 8, 3.0)
 	else:
 		return
 	jump_early = 0.0
@@ -362,6 +472,7 @@ func dash() -> void:
 	if act in ["cut", "charge"]:
 		act = "ready"
 	game.fx.sound("dash")
+	game.on_dash(dash_dir)
 
 func slide() -> void:
 	## On the ground: slide. In the air: plunge.
@@ -408,17 +519,32 @@ func move(dt: float) -> void:
 	velocity.z -= pull.z
 	pull = pull.lerp(Vector3.ZERO, minf(1.0, 12.0 * dt))
 	if is_on_floor():
-		if air_time > 0.2: dip = clampf(-falling * 0.012, 0.0, 0.25)
+		if air_time > 0.2:
+			dip = clampf(-falling * 0.012, 0.0, 0.25)
+			if s("r_geta") > 0 and act != "plunge":
+				game.fx.sphere(position, 3.0 * area(), Color(1, 0.7, 0.3))
+				game.blast(position, 3.0 * area(), cut_power() * 0.6 * s("r_geta"), "echo", 2.0)
 		air_time = 0.0
 		last_wall = Vector3.ZERO
-		air_jumps = 1 + int(s("triple_jump"))
+		air_jumps = 1 + int(s("triple_jump") + s("air_jump"))
 		if act == "plunge": land_plunge()
 		bob += Vector2(velocity.x, velocity.z).length() * dt * (0.0 if slide_left > 0.0 else 1.0)
 	else:
 		air_time += dt
 	try_jump()
-	if position.y < -10:
-		position = Vector3(0, 1, 0)
+	safe_wait -= dt
+	if is_on_floor() and safe_wait <= 0.0 and game.arena.solid_ground(position, 1.0):
+		safe_spot = position
+		safe_wait = 0.3
+	if position.y < game.arena.ground_y(safe_spot) - 9.0:  # fell into a chasm
+		position = safe_spot + Vector3.UP * 0.5
+		velocity = Vector3.ZERO
+		act = "ready"
+		slide_left = 0.0
+		hp = maxf(1.0, hp - max_hp * 0.12)
+		hurt_safe = 1.0
+		game.hud.hurt = 1.0
+		game.fx.sound("hurt")
 
 # --- Every tick ---
 
@@ -441,6 +567,18 @@ func _physics_process(dt: float) -> void:
 		stamina = minf(100.0, stamina + STAMINA_BACK * dt)
 	for p in powers:
 		if p != null: p.wait -= dt
+	halo_wait -= dt
+	drain_left = minf(max_hp * 0.1, drain_left + max_hp * 0.1 * dt)
+	if s("regen") > 0.0: heal(s("regen") * dt)
+	if cry_left > 0.0:
+		cry_left -= dt
+		if cry_left <= 0.0: refresh()
+	if orbiters.get_child_count() > 0:
+		orbiters.rotation.y += dt * 4.5
+		orbit_beat -= dt
+		if orbit_beat <= 0.0:
+			orbit_beat = 0.4
+			game.blast(position, 2.7, cut_power() * 0.22 * orbiters.get_child_count(), "echo", 0.3)
 	if blade_element != "":
 		blade_time -= dt
 		if blade_time <= 0.0: blade_element = ""
@@ -484,8 +622,9 @@ func start_cut(forced := "") -> void:
 	elif dash_after > 0.0: move_name = "thrust"
 	elif slide_left > 0.0: move_name = "riser"
 	else:
-		chain = (chain + 1) % 3 if chain_time > 0.0 else 0
-		move_name = CHAIN[chain]
+		var order: Array = weapon().chain
+		chain = (chain + 1) % order.size() if chain_time > 0.0 else 0
+		move_name = order[chain]
 	var m: Dictionary = MOVES[move_name]
 	if move_name == "riser":
 		slide_left = 0.0
@@ -501,9 +640,13 @@ func start_cut(forced := "") -> void:
 	step_in(m)
 	var color := blade_color()
 	get_tree().create_timer(cut_length * 0.22, false).timeout.connect(func():
-		if is_instance_valid(camera): game.fx.slash(camera, m.tilt, deg_to_rad(weapon().arc * m.arc), weapon().reach * m.reach, color, m.back))
+		if is_instance_valid(camera): game.fx.slash(head if third else camera, m.tilt, minf(PI, deg_to_rad(weapon().arc * m.arc)), cut_reach() * m.reach, color, m.back))
 	if move_name == "charged" and s("sword_light") > 0:
 		game.shoot(self, "wave", eye(), aim(), cut_power() * 1.5, blade_element)
+	elif s("rune_wave") > 0 and chain == weapon().chain.size() - 1 and move_name == weapon().chain[-1]:
+		game.shoot(self, "wave", eye(), aim(), cut_power() * 1.3, blade_element)
+	elif s("all_wave") > 0:
+		game.shoot(self, "wave", eye(), aim(), cut_power() * 0.5, blade_element)
 
 func step_in(m: Dictionary) -> void:
 	## Close a small gap to the enemy you are looking at.
@@ -512,9 +655,9 @@ func step_in(m: Dictionary) -> void:
 		var gap: Vector3 = e.position - position
 		gap.y = 0
 		var far: float = gap.length() - e.radius
-		if far > weapon().reach * m.reach * 0.7 and far < weapon().reach * m.reach + 2.5 and far < best and flat_aim().angle_to(gap) < 0.5 and game.clear_path(eye(), e.middle()):
+		if far > cut_reach() * m.reach * 0.7 and far < cut_reach() * m.reach + 2.5 and far < best and flat_aim().angle_to(gap) < 0.5 and game.clear_path(eye(), e.middle()):
 			best = far
-			pull = gap.normalized() * minf(12.0, (far - weapon().reach * m.reach * 0.6) * 12.0)
+			pull = gap.normalized() * minf(12.0, (far - cut_reach() * m.reach * 0.6) * 12.0)
 
 func in_reach(at: Vector3, size: float, reach: float, arc: float) -> bool:
 	var gap := at - position
@@ -524,9 +667,9 @@ func in_reach(at: Vector3, size: float, reach: float, arc: float) -> bool:
 
 func sweep() -> void:
 	var m: Dictionary = MOVES[move_name]
-	var reach: float = weapon().reach * m.reach
+	var reach: float = cut_reach() * m.reach
 	var arc: float = weapon().arc * m.arc
-	if move_name == "down" and s("whirl") > 0: arc = 181.0
+	if arc > 180.0 or (move_name == "down" and s("whirl") > 0): arc = 181.0
 	for shot in game.shots.duplicate():
 		if shot.hostile and shot.can_reflect() and shot not in cut_hits and in_reach(shot.position, 0.4, reach + 0.4, maxf(arc, 50.0)) and absf(shot.position.y - eye().y) < 1.8:
 			cut_hits.append(shot)
@@ -550,7 +693,7 @@ func sweep() -> void:
 			power *= 2.0
 			riposte_left = 0.0
 		cuts_landed += 1
-		var strong: bool = m.poise >= 3.0
+		var strong: bool = m.poise >= 3.0 or s("heavy") > 0
 		mana = minf(max_mana, mana + 2.0 + s("cut_mana"))
 		add_shake(0.05 if strong else 0.025)
 		game.rumble(0.3, 0.5 if strong else 0.0, 0.12 if strong else 0.06)
@@ -558,7 +701,7 @@ func sweep() -> void:
 		if not is_on_floor() and velocity.y < 2.0:
 			velocity.y = 2.0  # cutting keeps you in the air
 		if m.has("launch"): e.launch(m.launch)
-		game.hurt_enemy(e, power, "blade", m.poise, blade_element)
+		game.hurt_enemy(e, power, "blade", maxf(3.0, m.poise) if strong else m.poise, blade_element)
 		if s("echo_cut") > 0 and not e.dead:
 			game.hurt_enemy(e, power * 0.4, "echo", 0.0, blade_element)
 		if s("storm_third") > 0 and cuts_landed % 3 == 0:
@@ -567,7 +710,7 @@ func sweep() -> void:
 func land_plunge() -> void:
 	act = "ready"
 	var big := s("big_plunge") > 0
-	var reach := 6.5 if big else 3.4
+	var reach := (6.5 if big else 3.4) * area()
 	add_shake(0.12)
 	dip = 0.3
 	game.fx.sound("boom")
@@ -619,7 +762,14 @@ func take_hit(amount: float, from: Vector3, can_parry: bool, attacker = null) ->
 	if can_parry and facing and parry_left > 0.0:
 		parry(attacker)
 		return "parried"
+	if s("r_halo") > 0 and halo_wait <= 0.0:
+		halo_wait = 15.0 / (1.0 + 0.4 * (s("r_halo") - 1.0))
+		hurt_safe = 0.5
+		game.fx.sound("block", 1.5)
+		game.fx.number(eye() + aim() * 2, "HALO", Color(1, 0.9, 0.5), true)
+		return "safe"
 	var armor := maxf(0.0, s("armor"))
+	amount *= 1.25 if s("glass_heart") > 0 else 1.0
 	amount *= 1.0 - armor / (armor + 60.0 + 12.0 * game.floor_number)
 	if can_parry and facing and guarding and stamina > 0.0:
 		stamina = maxf(0.0, stamina - 25.0)
@@ -637,8 +787,8 @@ func take_hit(amount: float, from: Vector3, can_parry: bool, attacker = null) ->
 	if act == "charge":
 		act = "ready"
 	if hp <= 0.0:
-		if s("phoenix") > 0 and phoenix_ready:
-			phoenix_ready = false
+		if phoenix_left > 0:
+			phoenix_left -= 1
 			hp = max_hp * 0.4
 			hurt_safe = 1.5
 			game.say("The phoenix burns. You stand back up.", Color.ORANGE)
@@ -666,72 +816,180 @@ func parry(attacker) -> void:
 	if attacker != null and is_instance_valid(attacker):
 		attacker.parried()
 	if s("parry_nova") > 0:
-		nova(magic_power() * 1.0, 5.0)
+		nova(magic_power() * 1.0, 5.0 * area(), "frost")
+	for i in int(3 * s("r_mirror")):
+		game.shoot(self, "talisman", eye() + aim() * 0.6, aim().rotated(Vector3.UP, randf_range(-1.2, 1.2)), cut_power() * 0.6, "")
 
 # --- Powers ---
 
 func power_cost(p: Dictionary) -> float:
-	return D.POWERS[p.id].cost * (2.0 if s("w_silence") > 0 else 1.0)
+	return D.POWERS[p.id].cost * (2.0 if s("w_silence") > 0 else 1.0) * pow(0.4, p.runes.count("frugal"))
+
+func power_wait(p: Dictionary) -> float:
+	return D.POWERS[p.id].cooldown * (1.0 - s("cooldown") / (0.6 + s("cooldown")) * 0.85) * pow(0.65, p.runes.count("swift"))
+
+func power_element(p: Dictionary) -> String:
+	for id in p.runes:
+		if D.RUNES[id].has("element"): return id
+	return D.POWERS[p.id].get("element", "")
 
 func cast(slot: int) -> bool:
 	var p = powers[slot]
 	if p == null or p.wait > 0.0 or mana < power_cost(p):
 		game.fx.sound("deny")
 		return false
-	mana -= power_cost(p)
-	p.wait = D.POWERS[p.id].cooldown * (1.0 - minf(0.7, s("cooldown")))
-	var power: float = magic_power() * (1.0 + 0.35 * (p.level - 1))
-	var color: Color = D.POWERS[p.id].color
-	game.fx.sound("cast")
-	var element: String = D.POWERS[p.id].get("element", "")
+	if s("free_cast") > 0 and randf() < 0.25: p.wait = 0.2
+	else:
+		mana -= power_cost(p)
+		p.wait = power_wait(p)
+	var element := power_element(p)
+	var size: float = area() * (1.0 + 0.5 * p.runes.count("giant"))
+	var power: float = magic_power() * (1.0 + 0.35 * (p.level - 1)) * (1.0 + 0.2 * p.runes.count("giant"))
+	for id in p.runes:
+		if D.RUNES[id].has("element"): power *= 1.15
 	if s("cast_imbue") > 0: imbue(element)
+	heal(max_hp * 0.04 * p.runes.count("thirst"))
+	var times: int = 1 + p.runes.count("twin")
+	if times > 1: power *= 0.65
+	for i in times: later(i * 0.16, p, power, size, element)
+	for i in p.runes.count("echo"): later(1.0 + i * 0.5, p, power * 0.5, size, element)
+	var again: float = 0.2 * s("r_shadow") * (1.0 + s("r_fate"))
+	for i in game.roll_times(again): later(0.35 + i * 0.2, p, power, size, element)
+	return true
+
+func later(seconds: float, p: Dictionary, power: float, size: float, element: String) -> void:
+	if seconds <= 0.0: release(p, power, size, element)
+	else: game.delayed.append({time = seconds, run = func(): release(p, power, size, element)})
+
+func release(p: Dictionary, power: float, size: float, element: String) -> void:
+	## What each power does. Runes and relics have already set its strength, size and element.
+	var color: Color = D.ELEMENTS[element].color if element != "" else D.POWERS[p.id].color
+	var hand := eye() + aim() * 0.6 - Vector3.UP * 0.2
+	game.fx.sound("cast")
 	match p.id:
-		"blade_wave": game.shoot(self, "wave", eye(), aim(), power * 1.8, blade_element)
-		"firebolt": game.shoot(self, "fire", eye() + aim() * 0.5, aim(), power * 2.2, "fire")
-		"frost_nova": nova(power * 1.3, 7.0)
-		"chain_lightning":
-			game.lightning(eye() - Vector3.UP * 0.3, power * 1.7, 6, "power", aim(), "storm")
-		"blink_strike": blink(power * 2.0)
-		"meteor": game.meteor(aim_point(30.0), power * 5.0)
+		"blade_wave": game.shoot(self, "wave", eye(), aim(), power * 1.8, element if element != "" else blade_element, size)
+		"firebolt": game.shoot(self, "fire", hand, aim(), power * 2.2, element, size)
+		"ice_lance": game.shoot(self, "lance", hand, aim(), power * 2.1, element, size)
+		"frost_nova": nova(power * 1.3, 7.0 * size, element)
+		"chain_lightning": game.lightning(hand, power * 1.7, int(6 * size), "power", aim(), element)
+		"blink_strike": blink(power * 2.0, element)
+		"meteor": game.meteor(aim_point(30.0), power * 5.0, element, size)
+		"star_fall":
+			var at := aim_point(26.0)
+			for i in 12: game.delayed.append({time = i * 0.11, run = func(): game.meteor(at + Vector3(randf_range(-4, 4), 0, randf_range(-4, 4)) * size, power * 0.9, element, 0.42 * size, 0.45)})
 		"mend":
 			heal(max_hp * (0.25 + 0.05 * (p.level - 1)))
 			game.fx.sphere(position + Vector3.UP, 2.0, color)
+		"venom_cloud": game.zone("cloud", aim_point(18.0), 3.6 * size, 6.0, power * 0.45, element)
+		"thunder_drop":
+			var at := aim_point(24.0)
+			game.fx.bolt(at + Vector3.UP * 14, at, color)
+			game.fx.sphere(at, 2.8 * size, color)
+			game.fx.sound("zap", 0.7)
+			game.blast(at, 2.8 * size, power * 2.7, "power", 3.0, element)
+		"sword_rain": game.zone("swords", aim_point(20.0), 4.0 * size, 3.0, power * 0.75, element)
+		"void_orb": game.zone("void", aim_point(16.0), 6.0 * size, 2.6, power * 0.5, element)
+		"petal_storm": game.zone("petals", position, 3.4 * size, 6.0, power * 0.55, element)
+		"gale":
+			game.fx.sphere(eye() + aim() * 3, 3.5 * size, color)
+			for e in cone(9.0 * size, 0.85):
+				game.hurt_enemy(e, power * 1.1, "power", 3.0, element)
+				if not e.dead: e.launch(9.0)
+		"dragon_breath":
+			for i in 5: game.delayed.append({time = i * 0.12, run = func():
+				for j in 3: game.fx.burst(eye() + aim() * (2.0 + j * 2.0), color, 10, 5.0)
+				for e in cone(8.5 * size, 0.6): game.hurt_enemy(e, power * 0.6, "power", 0.6, element)})
+		"light_beam":
+			var hit: Dictionary = game.ray(eye(), eye() + aim() * 40.0)
+			var end: Vector3 = hit.position if hit else eye() + aim() * 40.0
+			game.fx.beam(hand, end, color, 0.4 * size)
+			for e in game.enemies.duplicate():
+				var near := Geometry3D.get_closest_point_to_segment(e.middle(), eye(), end)
+				if near.distance_to(e.middle()) < e.radius + 0.9 * size: game.hurt_enemy(e, power * 3.2, "power", 3.0, element)
+		"thousand_cuts":
+			for i in 8: game.delayed.append({time = i * 0.09, run = func():
+				game.fx.slash(head, randf() * PI, PI, 5.0 * size, color, i % 2 == 0)
+				game.fx.sound("swing", 1.4)
+				game.blast(position, 5.5 * size, power * 0.55, "power", 0.5, element if element != "" else blade_element)})
+		"earth_spikes":
+			var way := flat_aim()
+			var from := position
+			for i in 7: game.delayed.append({time = i * 0.07, run = func():
+				var at: Vector3 = from + way * (2.0 + i * 1.8)
+				at.y = game.arena.ground_y(at)
+				game.fx.spike(at, color, size)
+				game.fx.sound("block", 0.7)
+				for e in game.blast(at, 1.6 * size, power * 0.9, "power", 3.0, element):
+					if not e.dead: e.launch(7.0)})
+		"time_stop":
+			game.fx.sphere(position + Vector3.UP, 14.0, color, 0.8)
+			game.fx.sound("ice", 0.5)
+			for e in game.enemies: e.freeze((1.2 if e.boss else 3.0) * size)
+		"war_cry":
+			cry_left = 8.0 * size
+			game.fx.sphere(position + Vector3.UP, 4.0, color)
+			refresh()
 		"spirit_wolf":
 			for i in (2 if s("wolf_pair") > 0 else 1): game.summon("wolf", p.level)
 		"blade_spirits":
 			for i in 3: game.summon("blade", p.level)
 		"stone_golem": game.summon("golem", p.level)
-	return true
+
+func cone(reach: float, half: float) -> Array:
+	return game.enemies.filter(func(e):
+		var gap: Vector3 = e.middle() - eye()
+		return gap.length() < reach + e.radius and aim().angle_to(gap) < half and game.clear_path(eye(), e.middle()))
 
 func aim_point(reach: float) -> Vector3:
 	var hit: Dictionary = game.ray(eye(), eye() + aim() * reach)
 	var at: Vector3 = hit.position if hit else eye() + aim() * reach
-	return Vector3(at.x, 0, at.z)
+	at -= aim() * 0.3
+	return Vector3(at.x, game.arena.ground_y(at), at.z)
 
-func nova(power: float, reach: float) -> void:
+func nova(power: float, reach: float, element: String) -> void:
 	game.fx.sound("ice")
-	game.fx.sphere(position + Vector3.UP, reach, Color(0.5, 0.8, 1), 0.5)
-	game.blast(position, reach, power, "power", 2.0, "frost")
+	game.fx.sphere(position + Vector3.UP, reach, D.ELEMENTS[element].color if element != "" else Color.WHITE, 0.5)
+	game.blast(position, reach, power, "power", 2.0, element)
 
-func blink(power: float) -> void:
+func blink(power: float, element: String) -> void:
 	var from := position
 	var way := flat_aim()
 	var hit: Dictionary = game.ray(eye(), eye() + way * 9.5)
 	var far: float = maxf(0.0, (eye().distance_to(hit.position) if hit else 9.5) - 0.7)
+	while far > 0.5 and game.arena.over_pit(from + way * far): far -= 0.5
 	position += way * far
 	hurt_safe = 0.3
 	game.fx.bolt(from + Vector3.UP, position + Vector3.UP, Color(0.7, 0.4, 1))
 	for e in game.enemies.duplicate():
 		var near := Geometry3D.get_closest_point_to_segment(e.position, from, position)
 		if near.distance_to(e.position) < 1.8 + e.radius:
-			game.hurt_enemy(e, power, "power", 3.0, blade_element)
+			game.hurt_enemy(e, power, "power", 3.0, element if element != "" else blade_element)
 
-func learn(id: String, slot: int) -> void:
+func learn(id: String, slot := -1) -> String:
+	## Returns the id of the power it replaced, if any.
 	for p in powers:
 		if p != null and p.id == id:
 			p.level += 1
-			return
-	powers[slot] = {id = id, level = 1, wait = 0.0}
+			return ""
+	if slot < 0:
+		slot = powers.find(null)
+		if slot < 0: slot = 3
+	var old = powers[slot]
+	if old != null: runes.append_array(old.runes)
+	powers[slot] = {id = id, level = 1, wait = 0.0, runes = []}
+	return old.id if old != null else ""
+
+func socket(slot: int, rune: String) -> bool:
+	var p = powers[slot]
+	if p == null or p.runes.size() >= 2 or rune not in runes: return false
+	runes.erase(rune)
+	p.runes.append(rune)
+	return true
+
+func unsocket(slot: int) -> void:
+	if powers[slot] != null:
+		runes.append_array(powers[slot].runes)
+		powers[slot].runes = []
 
 # --- View ---
 
@@ -756,10 +1014,16 @@ func pose_sword(dt: float) -> void:
 	var sway := Vector3(sin(bob * 0.7) * 0.014, absf(cos(bob * 0.7)) * 0.016 - clampf(velocity.y, -10, 10) * 0.004, 0)
 	arm.position = arm.position.lerp(goal[0] + sway, w)
 	arm.rotation_degrees = arm.rotation_degrees.lerp(goal[1], w)
-	var shine: float = 0.03 + 0.1 * gear.weapon.rarity
-	if blade_element != "": shine = 1.6 if blade_time > 2.0 or fmod(blade_time, 0.4) > 0.2 else 0.5
+	off_arm.position = off_arm.position.lerp((Vector3(-0.16, -0.24, -0.6) if act == "guard" else Vector3(-0.44, -0.44, -0.72)) + Vector3(-sway.x, sway.y, 0), minf(1.0, 12.0 * dt))
+	off_arm.rotation_degrees = Vector3(50, -14, 0) if gear.weapon.type == "daggers" else Vector3(8, 18, 6)
+	if third:
+		doll.pose(dt, self)
+		doll.reach_for(doll.torso.to_local(arm.global_position))
+	var shine: float = 0.03 + 0.05 * gear.weapon.rarity
+	if blade_element != "": shine = 0.7 if blade_time > 2.0 or fmod(blade_time, 0.4) > 0.2 else 0.5
 	if act == "charge" and act_time >= CHARGE_TIME: shine += 2.5
 	blade_material.emission = blade_color()
+	blade_material.albedo_color = blade_material.albedo_color.lerp(blade_color().lightened(0.35) if blade_element != "" else Color.from_hsv(gear.weapon.hue, 0.14 + 0.06 * gear.weapon.rarity, 0.98), minf(1.0, 8.0 * dt))
 	blade_material.emission_energy_multiplier = shine
 	blade_light.light_color = blade_color()
 	blade_light.light_energy = 1.4 if blade_element != "" else 0.0
@@ -767,7 +1031,12 @@ func pose_sword(dt: float) -> void:
 	dip = lerpf(dip, 0.0, minf(1.0, 9.0 * dt))
 	kick = kick.lerp(Vector2.ZERO, minf(1.0, 9.0 * dt))
 	head.position.y = lerpf(head.position.y, 0.85 if slide_left > 0.0 else 1.62, minf(1.0, 14.0 * dt))
-	camera.position.y = -dip
+	camera.position = Vector3(0, -dip, 0)
+	if third:  # over the shoulder, closer when a wall is behind you
+		var back := head.global_basis * Vector3(0.75, 0.45, 3.6)
+		var hit: Dictionary = game.ray(eye(), eye() + back)
+		var room: float = 1.0 if hit.is_empty() else maxf(0.1, eye().distance_to(hit.position) / back.length() - 0.08)
+		camera.position = Vector3(0.75, 0.45 - dip, 3.6) * room
 	var lean := -wish.x * 0.018 + (0.06 if slide_left > 0.0 else 0.0)
 	camera.rotation = Vector3(kick.y + randf_range(-shake, shake) * 0.3, kick.x + randf_range(-shake, shake) * 0.3, lerpf(camera.rotation.z, lean, minf(1.0, 10.0 * dt)))
 	var fast := Vector2(velocity.x, velocity.z).length()

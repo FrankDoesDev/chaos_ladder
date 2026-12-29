@@ -5,9 +5,12 @@ const D := preload("res://scripts/data.gd")
 const Ui := preload("res://scripts/ui.gd")
 const Slab := preload("res://scripts/slab.gd")
 const Plate := preload("res://scripts/plate.gd")
+const Doll := preload("res://scripts/doll.gd")
+const Fx := preload("res://scripts/fx.gd")
+const Look := preload("res://scripts/look.gd")
 
-const HUB_TABS := [["climb", "Climb", "climb"], ["arts", "Arts", "blade"], ["altar", "Altar", "echoes"]]
-const RUN_TABS := [["bag", "Inventory", "backpack"], ["grimoire", "Grimoire", "tome"], ["arts", "Arts", "blade"], ["options", "Options", "settings"]]
+const HUB_TABS := [["climb", "Climb", "climb"], ["relics", "Relics", "relics"], ["wardrobe", "Wardrobe", "wardrobe"], ["arts", "Arts", "blade"], ["altar", "Altar", "echoes"]]
+const RUN_TABS := [["bag", "Gear", "backpack"], ["relics", "Relics", "relics"], ["grimoire", "Grimoire", "tome"], ["map", "Map", "map"], ["wardrobe", "Wardrobe", "wardrobe"], ["arts", "Arts", "blade"], ["options", "Options", "settings"]]
 const TECHNIQUE_ART := {whirl = "blade_spirits", riposte = "parry", triple_jump = "low_gravity", big_plunge = "meteor", split_return = "guard",
 	more_dash = "move", overflow = "cooldown", wolf_pair = "spirit_wolf", sword_light = "blade_wave"}
 const CLASS_TINT := {swordsman = Color(0.95, 0.75, 0.45), spellblade = Color(0.6, 0.7, 1.0), caller = Color(0.45, 0.9, 0.8), vanguard = Color(0.95, 0.5, 0.4)}
@@ -22,11 +25,19 @@ var tab := {hub = "climb", sheet = "bag"}
 var picked := "swordsman"
 var start_at = null      # what a controller selects first
 var hot = null           # the slab under the pointer or selection
+var doll = null          # the character preview
+var rune_slot := 0       # grimoire: which power runes go into
+var forge_item = null    # forge: the piece being worked on
 
 func _ready() -> void:
 	Ui.setup()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+func _process(dt: float) -> void:
+	if is_instance_valid(doll) and doll != null:
+		doll.pose(dt, null)
+		doll.rotation.y += dt * 0.45
 
 # --- Navigation ---
 
@@ -76,6 +87,7 @@ func show_page(mode: String, fresh := false) -> void:
 	page_mode = mode
 	page_ready = mode != "dead"
 	hot = null
+	doll = null
 	start_at = null
 	if page != null:
 		remove_child(page)
@@ -99,8 +111,9 @@ func show_page(mode: String, fresh := false) -> void:
 	match mode:
 		"hub", "sheet":
 			tab_bar()
-			first = {climb = climb_page, arts = arts_page, altar = altar_page, bag = bag_page, grimoire = grimoire_page, options = options_page}[tab[mode]].call()
+			first = {climb = climb_page, arts = arts_page, altar = altar_page, relics = relics_page, map = map_page, wardrobe = wardrobe_page, bag = bag_page, grimoire = grimoire_page, options = options_page}[tab[mode]].call()
 		"boon": first = boon_page()
+		"forge": first = forge_page()
 		"dead": first = dead_page()
 	if mode == "dead":
 		# A moment's wait, so that a panicked jump does not skip this page.
@@ -169,8 +182,8 @@ func hints(list: Array) -> void:
 
 func tab_bar() -> void:
 	var list := tabs()
-	var wide := 190.0
-	var x := 640 - (list.size() * (wide + 12) - 12) / 2
+	var wide := 150.0 if list.size() > 5 else 176.0
+	var x := 640 - (list.size() * (wide + 8) - 8) / 2
 	var y := 100.0 if page_mode == "hub" else 28.0
 	if page_mode == "hub":
 		paint(Rect2(0, 0, 1280, 90), func(c):
@@ -181,7 +194,7 @@ func tab_bar() -> void:
 		Ui.keycap(c, Vector2(1280 - x + 20, 22), game.hud.names.power_2))
 	for i in list.size():
 		var t: Array = list[i]
-		var b := slab("tab", Rect2(x + i * (wide + 12), y, wide, 44), {title = t[1], art = t[2], picked = tab[page_mode] == t[0]},
+		var b := slab("tab", Rect2(x + i * (wide + 8), y, wide, 44), {title = t[1], art = t[2], picked = tab[page_mode] == t[0]},
 			func(): tab[page_mode] = t[0]; show_page(page_mode, true))
 		b.focus_mode = Control.FOCUS_NONE  # controllers use the shoulder buttons
 
@@ -272,35 +285,71 @@ func arts_page() -> Control:
 
 # --- During a climb ---
 
+func preview(r: Rect2, gear: Dictionary, relics := {}) -> void:
+	## Your character, turning slowly, in what you wear.
+	var box := SubViewportContainer.new()
+	box.stretch = true
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.position = r.position
+	box.size = r.size
+	stage.add_child(box)
+	var view := SubViewport.new()
+	view.own_world_3d = true
+	view.msaa_3d = Viewport.MSAA_4X
+	box.add_child(view)
+	var cam := Ui.Thumbs.add_studio(view, Vector3(0, 1.0, 4.4), 32)
+	cam.environment.background_color = Color(0.13, 0.11, 0.2)
+	Fx.add_ink(cam)
+	Look.part(view.get_child(0), "tube", Vector3(1.0, 0.12, 0.9), Vector3(0, -1.06, -4.4), Color(0.4, 0.34, 0.58))
+	doll = Doll.new()
+	view.add_child(doll)
+	doll.dress(gear, game.save.look, relics)
+	doll.rotation.y = PI + 0.4
+	if gear.has("weapon"):
+		var w := Look.weapon(gear.weapon, Look.blade_skin(gear.weapon))
+		w.position = Vector3(0, -0.5, 0)
+		w.rotation = Vector3(-0.35, 0, 0)
+		doll.right_arm.add_child(w)
+
 func bag_page() -> Control:
 	var p = game.player
-	panel(Rect2(60, 90, 330, 580), "Worn")
-	var slots := ["weapon", "helm", "chest", "boots", "ring"]
-	for i in slots.size():
-		var item = p.gear.get(slots[i])
-		var r := Rect2(84, 156 + i * 78, 68, 68)
-		if item == null:
-			slab("slot", r, {art = "longsword" if i == 0 else slots[i], empty = true})
-		else:
-			slab("slot", r, slot_props(item, false))
-		paint(Rect2(164, r.position.y, 214, 68), func(c):
-			if item == null:
-				Ui.text(c, Vector2(0, 40), slots[i].capitalize() + ": empty", 16, Ui.DIM)
-			else:
-				Ui.text(c, Vector2(0, 30), game.hud.item_name(item), 18, D.RARITIES[item.rarity].color, Ui.bold, 0, 210)
-				Ui.text(c, Vector2(0, 52), "%s %s" % [D.RARITIES[item.rarity].name, slots[i]], 14, Ui.DIM))
-	paint(Rect2(60, 548, 330, 116), func(c):
-		Ui.divider(c, Vector2(165, 8), 130)
+	panel(Rect2(40, 84, 440, 588), "")
+	preview(Rect2(124, 102, 272, 400), p.gear)
+	var first: Button = null
+	for i in D.SLOTS.size():
+		var name: String = D.SLOTS[i]
+		var item = p.gear.get(name)
+		var r := Rect2(58 if i < 5 else 402, 104 + (i % 5) * 80, 60, 60)
+		if item == null: slab("slot", r, {art = "@item/%s/%s/%s/0/0.6/1" % [name.trim_suffix("2"), "shield" if name == "offhand" else name, "holy" if name in D.STYLED else ""], empty = true})
+		else: slab("slot", r, slot_props(item, false), func():
+			if p.take_off(name): game.fx.sound("swing")
+			else: game.fx.sound("deny")
+			again())
+		paint(Rect2(r.position + Vector2(-10, 60), Vector2(80, 18)), func(c): Ui.text(c, Vector2(40, 13), D.SLOT_NAMES[name], 12, Ui.DIM, null, 1))
+	paint(Rect2(40, 508, 440, 160), func(c):
 		var rows := [["damage", "Cut", p.cut_power()], ["spell", "Power", p.magic_power()], ["health", "Health", p.max_hp], ["armor", "Armor", p.s("armor")]]
 		for i in 4:
-			var at := Vector2(26 + (i % 2) * 150, 26 + int(i / 2.0) * 42)
-			Ui.picture(c, rows[i][0], Rect2(at, Vector2(28, 28)), Ui.BRIGHT)
-			Ui.text(c, at + Vector2(36, 21), rows[i][1], 16, Ui.DIM)
-			Ui.text(c, at + Vector2(128, 21), "%.0f" % rows[i][2], 19, Ui.PARCHMENT, Ui.bold, 2))
-	panel(Rect2(410, 90, 460, 580), "Bag   %d / %d" % [p.bag.size(), p.BAG_SIZE])
-	var first: Button = null
+			var at := Vector2(18 + i * 104, 0)
+			Ui.picture(c, rows[i][0], Rect2(at, Vector2(24, 24)), Ui.BRIGHT)
+			Ui.text(c, at + Vector2(30, 19), "%.0f" % rows[i][2], 18, Ui.PARCHMENT, Ui.bold)
+		Ui.divider(c, Vector2(220, 38), 190)
+		var y := 48.0
+		var worn: Array = p.set_count.keys()
+		worn.sort_custom(func(a, b): return p.set_count[a] > p.set_count[b])
+		for id in worn.slice(0, 2):
+			var info: Dictionary = D.SETS[id]
+			var n: int = p.set_count[id]
+			Ui.diamond(c, Vector2(26, y + 9), 7, info.main, info.accent)
+			Ui.text(c, Vector2(42, y + 15), "%s  %d of 5" % [info.name, n], 17, info.accent.lightened(0.2), Ui.bold)
+			Ui.text(c, Vector2(42, y + 32), "2: " + ", ".join(D.describe(info.two)), 14, Ui.PARCHMENT if n >= 2 else Color(Ui.DIM, 0.6), null, 0, 390)
+			Ui.text(c, Vector2(42, y + 48), "4: " + info.words[0], 14, Ui.PARCHMENT if n >= 4 else Color(Ui.DIM, 0.6), null, 0, 390)
+			y += 58
+		if worn.is_empty(): Ui.text(c, Vector2(220, 90), "Wear 2 or 4 pieces of a set for a bonus", 15, Ui.DIM, null, 1))
+	panel(Rect2(496, 84, 424, 588), "Bag   %d / %d" % [p.bag.size(), p.BAG_SIZE])
 	for i in p.BAG_SIZE:
-		var r := Rect2(434 + (i % 5) * 84, 160 + int(i / 5.0) * 84, 76, 76)
+		var r := Rect2(514 + (i % 5) * 79, 142 + int(i / 5.0) * 72, 72, 66)
+		r.size.x = 66
+		r.position.x += 3
 		var b: Button
 		if i < p.bag.size():
 			b = slab("slot", r, slot_props(p.bag[i], true), func(): p.equip_from_bag(i); game.fx.sound("pickup"); again())
@@ -308,44 +357,203 @@ func bag_page() -> Control:
 		else:
 			b = slab("slot", r, {empty = true})
 		if first == null: first = b
-	paint(Rect2(410, 500, 460, 160), func(c):
-		Ui.divider(c, Vector2(230, 14), 190)
-		Ui.picture(c, "golden", Rect2(150, 34, 34, 34), Ui.BRIGHT)
-		Ui.text(c, Vector2(194, 60), "%d gold" % p.gold, 23, Ui.BRIGHT, Ui.bold)
-		Ui.wrap(c, Vector2(40, 88), "A green arrow marks something likely stronger than what you wear." if p.bag else "Your bag is empty. Loot from chests and fallen enemies lands here.", 380, 16, Ui.DIM, true))
-	panel(Rect2(890, 90, 330, 580), "Details")
-	paint(Rect2(890, 90, 330, 580), func(c):
-		var item = hot.info if is_instance_valid(hot) and hot != null else null
-		if not item is Dictionary:
-			Ui.wrap(c, Vector2(40, 250), "Select an item to see what it does.", 250, 18, Ui.DIM, true)
-			return
-		var y := item_sheet(c, item, 74, 330)
-		var worn = p.gear.get(item.slot)
-		if worn != null and worn != item:
-			Ui.divider(c, Vector2(165, y + 12), 130)
-			Ui.text(c, Vector2(165, y + 42), "Compared with what you wear", 15, Ui.DIM, null, 1)
-			y += 52
-			for row in compare(item, worn):
-				Ui.text(c, Vector2(40, y + 18), row[0], 16)
-				Ui.text(c, Vector2(290, y + 18), row[1], 17, Ui.GOOD if row[2] else Color(1, 0.45, 0.4), Ui.bold, 2)
-				y += 22)
+	paint(Rect2(496, 578, 424, 90), func(c):
+		Ui.picture(c, "golden", Rect2(26, 14, 28, 28), Ui.BRIGHT)
+		Ui.text(c, Vector2(62, 37), "%d gold" % p.gold, 21, Ui.BRIGHT, Ui.bold)
+		Ui.text(c, Vector2(212, 78), "A green arrow marks something likely stronger" if p.bag else "Loot you find lands here", 14, Ui.DIM, null, 1))
+	slab("button", Rect2(710, 588, 192, 38), {title = "Scrap the weak"}, func(): game.scrap_common(); again(), not p.bag.is_empty())
+	details(Rect2(936, 84, 304, 588), "Select something to see what it does.")
 	var n: Dictionary = game.hud.names
-	hints([[n.confirm, "Wear"], [n.scrap, "Scrap for gold"], [n.sheet, "Back to the climb"]])
+	hints([[n.confirm, "Wear or take off"], [n.scrap, "Scrap for gold"], [n.sheet, "Back to the climb"]])
+	return first
+
+func details(r: Rect2, idle: String) -> void:
+	## A panel about whatever is selected: gear, a relic or a rune.
+	panel(r, "Details")
+	paint(r, func(c):
+		var what = hot.info if is_instance_valid(hot) and hot != null else null
+		if what is Dictionary and what.has("slot"): gear_details(c, what, r.size.x)
+		elif what is String and D.RELICS.has(what): relic_details(c, what, r.size.x)
+		elif what is String and what.begins_with("rune:"):
+			var ru: Dictionary = D.RUNES[what.substr(5)]
+			Ui.medallion(c, Vector2(r.size.x / 2, 118), 40, what.substr(5), ru.color)
+			Ui.text(c, Vector2(r.size.x / 2, 190), ru.name, 21, ru.color, Ui.cinzel, 1)
+			Ui.wrap(c, Vector2(24, 206), ru.text, r.size.x - 48, 17, Ui.PARCHMENT, true)
+		else: Ui.wrap(c, Vector2(30, 200), idle, r.size.x - 60, 18, Ui.DIM, true))
+
+func gear_details(c: CanvasItem, item: Dictionary, wide: float) -> void:
+	var y := item_sheet(c, item, 58, wide)
+	var worn = game.player.rival(item) if game.player != null else null
+	if worn == null or worn == item: return
+	Ui.divider(c, Vector2(wide / 2, y + 10), 120)
+	Ui.text(c, Vector2(wide / 2, y + 36), "Compared with what you wear", 14, Ui.DIM, null, 1)
+	y += 42
+	for row in compare(item, worn):
+		if y > 560: break
+		Ui.text(c, Vector2(28, y + 18), row[0], 15)
+		Ui.text(c, Vector2(wide - 28, y + 18), row[1], 16, Ui.GOOD if row[2] else Color(1, 0.45, 0.4), Ui.bold, 2)
+		y += 20
+
+func relic_details(c: CanvasItem, id: String, wide: float) -> void:
+	var info: Dictionary = D.RELICS[id]
+	var tier: Dictionary = D.RARITIES[info.rarity]
+	var known: bool = id in game.save.relics_seen
+	Ui.picture(c, "@relic/" + id, Rect2(wide / 2 - 56, 72, 112, 112), Ui.PARCHMENT if known else Color(0.13, 0.1, 0.18))
+	Ui.text(c, Vector2(wide / 2, 232), info.name if known else "Not found yet", 21, tier.color, Ui.cinzel, 1, wide - 40)
+	Ui.gems(c, Vector2(wide / 2, 250), info.rarity, tier.color)
+	var y := 268.0
+	if known: y += Ui.wrap(c, Vector2(24, y), info.text, wide - 48, 18, Ui.PARCHMENT, true) + 14
+	var have: int = game.player.relics.get(id, 0) if game.player != null else 0
+	if have > 0:
+		Ui.text(c, Vector2(wide / 2, y + 14), "You carry %d" % have + (". They add up." if have > 1 else ""), 17, Ui.BRIGHT, Ui.bold, 1)
+		y += 32
+	if info.has("fused"):
+		Ui.divider(c, Vector2(wide / 2, y + 6), 110)
+		Ui.text(c, Vector2(wide / 2, y + 32), "Made at a forge from", 15, Ui.DIM, null, 1)
+		for i in 2: Ui.text(c, Vector2(wide / 2, y + 54 + i * 22), D.RELICS[info.fused[i]].name, 17, Ui.PARCHMENT, Ui.bold, 1)
+	elif known:
+		for f in D.RELICS:
+			if id in D.RELICS[f].get("fused", []):
+				var other: String = D.RELICS[f].fused[1 - D.RELICS[f].fused.find(id)]
+				Ui.divider(c, Vector2(wide / 2, y + 6), 110)
+				Ui.wrap(c, Vector2(24, y + 18), "Joins with %s at a forge into %s" % [D.RELICS[other].name, D.RELICS[f].name if f in game.save.relics_seen else "something new"], wide - 48, 16, D.RARITIES[4].color, true)
+				break
+
+func relics_page() -> Control:
+	var top := 158.0 if page_mode == "hub" else 84.0
+	var owned: Dictionary = game.player.relics if game.player != null and page_mode == "sheet" else {}
+	var total := 0
+	for id in owned: total += owned[id]
+	var seen: int = game.save.relics_seen.size()
+	panel(Rect2(40, top, 880, 508), "Relics   %d carried" % total if page_mode == "sheet" else "Relics   %d of %d found" % [seen, D.RELICS.size()])
+	var ids: Array = D.RELICS.keys()
+	var first: Button = null
+	var best: Button = null
+	for i in ids.size():
+		var id: String = ids[i]
+		var have: int = owned.get(id, 0)
+		var known: bool = id in game.save.relics_seen
+		var tint: Color = D.RARITIES[D.RELICS[id].rarity].color
+		var lit := have > 0 or page_mode == "hub"
+		var b := slab("slot", Rect2(62 + (i % 11) * 76.6, top + 66 + int(i / 11.0) * 84, 70, 70), {art = "@relic/" + id, tint = tint if lit and known else tint.darkened(0.6), dark = not known, info = id,
+			rarity = D.RELICS[id].rarity, level_text = "x%d" % have if have > 0 else ""})
+		if first == null: first = b
+		if best == null and have > 0: best = b
+	details(Rect2(936, top, 304, 508), "Select a relic. Copies of the same relic add up without a limit.")
+	if page_mode == "sheet": hints([[game.hud.names.sheet, "Back to the climb"], ["Dark shapes", "Relics you have never found"]])
+	return best if best != null else first
+
+func map_page() -> Control:
+	var a = game.arena
+	panel(Rect2(40, 84, 880, 588), "Floor %d, %s" % [game.floor_number, game.region_info().name])
+	paint(Rect2(60, 144, 840, 510), func(c): draw_map(c, Rect2(0, 0, 840, 510), 1.0))
+	panel(Rect2(936, 84, 304, 588), "Doors")
+	paint(Rect2(936, 84, 304, 588), func(c):
+		var rows := [["fight", "Fight, then pick a relic"], ["elite", "A fierce foe, fine gear"], ["treasure", "Chests"], ["forge", "Forge: temper, fuse, reforge"], ["shop", "Shop"], ["shrine", "Shrines: gamble or bleed"], ["exit", "The way up"], ["boss", "Boss"]]
+		for i in rows.size():
+			var k: Array = a.KIND[rows[i][0]]
+			Ui.medallion(c, Vector2(42, 88 + i * 46), 15, k[1], k[0], k[0])
+			Ui.text(c, Vector2(70, 94 + i * 46), rows[i][1], 16, Ui.PARCHMENT, null, 0, 220)
+		if game.changes.is_empty(): return
+		Ui.divider(c, Vector2(152, 446), 120)
+		for i in game.changes.size():
+			var ch: Dictionary = D.CHANGES[game.changes[i]]
+			Ui.picture(c, game.changes[i], Rect2(24, 458 + i * 40, 28, 28), Color(1, 0.8, 0.55))
+			Ui.text(c, Vector2(62, 470 + i * 40), ch.name, 16, Color(1, 0.8, 0.55), Ui.bold)
+			Ui.text(c, Vector2(62, 487 + i * 40), ch.text, 13, Ui.DIM, null, 0, 230))
+	hints([[game.hud.names.map, "Open the map at any time"], [game.hud.names.sheet, "Back to the climb"]])
+	return null
+
+func draw_map(c: CanvasItem, r: Rect2, zoom: float) -> void:
+	## Rooms you have been in, and what lies behind their doors. Also the small map while playing.
+	var a = game.arena
+	var small := zoom < 1.0
+	var low := Vector2(INF, INF)
+	var high := -low
+	for t in a.tiles:
+		low = low.min(Vector2(t))
+		high = high.max(Vector2(t) + Vector2.ONE)
+	var px: float = minf(r.size.x / (high.x - low.x), r.size.y / (high.y - low.y)) if not small else 5.0
+	var here: Vector2 = Vector2(game.player.position.x, game.player.position.z) / a.TILE
+	var origin: Vector2 = r.get_center() - (here if small else (low + high) / 2) * px
+	var near := {}
+	for m in a.rooms:
+		if m.seen:
+			near[m.id] = true
+			for l in m.links: near[l] = near.get(l, false)
+	for t in a.tiles:
+		var info: Dictionary = a.tiles[t]
+		var color := Color(0.62, 0.58, 0.75)
+		if info.room >= 0:
+			var m: Dictionary = a.rooms[info.room]
+			if not m.seen: continue
+			color = a.KIND[m.kind][0].lerp(Color(0.45, 0.42, 0.6), 0.55)
+			if m.kind in a.FIGHTS and m.state == "done": color = Color(0.45, 0.42, 0.6)
+		elif not (a.rooms[info.hall.a].seen or a.rooms[info.hall.b].seen): continue
+		else: color = Color(0.36, 0.33, 0.48)
+		if info.pit: color = Color(0.08, 0.06, 0.14)
+		var cell := Rect2(origin + Vector2(t) * px, Vector2.ONE * (px + 0.6))
+		if small and not r.encloses(cell): continue
+		c.draw_rect(cell, color)
+	for id in near:
+		var m: Dictionary = a.rooms[id]
+		var at: Vector2 = origin + (Vector2(m.box.position) + Vector2(m.box.size) / 2.0) * px
+		if small and not r.grow(-9).has_point(at): continue
+		var k: Array = a.KIND[m.kind]
+		if small: Ui.picture(c, k[1], Rect2(at - Vector2(8, 8), Vector2(16, 16)), Color(k[0], 0.4 if m.state == "done" else 1.0))
+		else: Ui.medallion(c, at, 17, k[1], k[0], k[0] if m.state != "done" else Ui.DIM)
+	var way := Vector2(-sin(game.player.rotation.y), -cos(game.player.rotation.y))
+	var me: Vector2 = origin + here * px
+	var s := 6.0 if small else 11.0
+	for g in [s + 2.5, s]: c.draw_colored_polygon(PackedVector2Array([me + way * g * 1.5, me + way.orthogonal() * g * 0.8 - way * g * 0.7, me - way.orthogonal() * g * 0.8 - way * g * 0.7]), Ui.INK if g > s else Color.WHITE)
+
+func wardrobe_page() -> Control:
+	var top := 158.0 if page_mode == "hub" else 84.0
+	var look: Dictionary = game.save.look
+	var gear: Dictionary = game.player.gear if game.player != null and page_mode == "sheet" else {}
+	panel(Rect2(70, top, 380, 508), "")
+	preview(Rect2(86, top + 16, 348, 476), gear)
+	panel(Rect2(470, top, 740, 508), "Wardrobe")
+	paint(Rect2(470, top, 740, 90), func(c): Ui.text(c, Vector2(370, 78), "Show any armor look you have ever worn. Your real gear keeps its strength.", 15, Ui.DIM, null, 1))
+	var known := D.SETS.keys().filter(func(x): return x in game.save.styles)
+	var looks := [""] + known + ["hidden"]
+	var rows := [["hair", "Hair", range(Doll.HAIR_STYLES.size()), Doll.HAIR_STYLES], ["hair_color", "Hair color", range(Doll.HAIR.size()), Doll.HAIR], ["eyes", "Eyes", range(Doll.EYES.size()), Doll.EYES],
+		["skin", "Skin", range(Doll.SKIN.size()), Doll.SKIN], ["main", "Main dye", range(Doll.DYES.size()), Doll.DYES], ["accent", "Trim dye", range(Doll.DYES.size()), Doll.DYES]]
+	for slot in D.STYLED: rows.append([slot, D.SLOT_NAMES[slot], looks, looks.map(func(x): return {"": "As worn", "hidden": "Hidden"}.get(x, D.SETS[x].name if D.SETS.has(x) else ""))])
+	var first: Button = null
+	for i in rows.size():
+		var row: Array = rows[i]
+		var at := Vector2(496 + (0 if i < 6 else 356), top + 100 + (i if i < 6 else i - 6) * 66)
+		var now: int = maxi(0, row[2].find(look[row[0]]))
+		var step := func(by: int) -> void:
+			look[row[0]] = row[2][posmod(now + by, row[2].size())]
+			game.fx.sound("swing", 1.6)
+			if game.player != null: game.player.redress()
+			again()
+		var b := slab("button", Rect2(at + Vector2(116, 0), Vector2(204, 46)), {title = row[3][now] if row[3][now] is String else ""}, func(): step.call(1))
+		b.alt = func(): step.call(-1)
+		if first == null: first = b
+		paint(Rect2(at, Vector2(330, 46)), func(c):
+			Ui.text(c, Vector2(104, 30), row[1], 17, Ui.PARCHMENT, null, 2)
+			var v = row[3][now]
+			if v is Color: Ui.fill(c, Rect2(136, 12, 164, 22), 6, v, v.darkened(0.15))
+			elif v == null: Ui.text(c, Vector2(218, 29), "Own colors", 17, Ui.PARCHMENT, Ui.cinzel, 1))
+	hints([[game.hud.names.confirm, "Next"], [game.hud.names.scrap, "Previous"]] + ([[game.hud.names.sheet, "Back to the climb"]] if page_mode == "sheet" else []))
 	return first
 
 func slot_props(item: Dictionary, in_bag: bool) -> Dictionary:
 	return {art = D.item_icon(item), tint = D.RARITIES[item.rarity].color, rarity = item.rarity, info = item, level_text = "+%d" % item.plus if item.plus > 0 else "",
-		better = in_bag and D.item_worth(item) > D.item_worth(game.player.gear.get(item.slot)) * 1.02}
+		better = in_bag and D.item_worth(item) > D.item_worth(game.player.rival(item)) * 1.02}
 
 func item_sheet(c: CanvasItem, item: Dictionary, y: float, wide: float) -> float:
 	var tier: Dictionary = D.RARITIES[item.rarity]
-	Ui.medallion(c, Vector2(wide / 2, y + 44), 40, D.item_icon(item), tier.color.lightened(0.15), tier.color)
+	Ui.picture(c, D.item_icon(item), Rect2(wide / 2 - 38, y + 8, 76, 76))
 	Ui.text(c, Vector2(wide / 2, y + 116), game.hud.item_name(item), 21, tier.color, Ui.cinzel, 1, wide - 40)
 	Ui.gems(c, Vector2(wide / 2, y + 134), item.rarity, tier.color)
-	Ui.text(c, Vector2(wide / 2, y + 160), "%s %s from floor %d" % [tier.name, D.WEAPONS[item.type].name.to_lower() if item.slot == "weapon" else item.slot, item.level], 15, Ui.DIM, null, 1)
-	y += 176
+	Ui.text(c, Vector2(wide / 2, y + 156), "%s, %s, level %d" % [tier.name, D.WEAPONS[item.type].name.to_lower() if item.slot == "weapon" else D.SLOT_NAMES[item.slot].to_lower(), item.level], 15, Ui.DIM, null, 1)
+	y += 166
 	for l in game.hud.item_lines(item):
-		y += Ui.wrap(c, Vector2(40, y), l, wide - 80, 17, Ui.PARCHMENT if l != item.unique else Color(1, 0.75, 0.35)) + 3
+		y += Ui.wrap(c, Vector2(26, y), l, wide - 52, 16, Ui.PARCHMENT if l != item.unique else Color(1, 0.75, 0.35)) + 3
 	return y
 
 func compare(a: Dictionary, b: Dictionary) -> Array:
@@ -357,67 +565,69 @@ func compare(a: Dictionary, b: Dictionary) -> Array:
 	for k in D.STATS:
 		var d: float = a.mods.get(k, 0.0) - b.mods.get(k, 0.0)
 		if absf(d) > 0.004: out.append([D.STATS[k][0], ("%+.0f%%" % (d * 100)) if D.STATS[k][1] else "%+.0f" % d, d > 0])
-	return out.slice(0, 8)
+	return out.slice(0, 9)
 
 func grimoire_page() -> Control:
 	var p = game.player
-	panel(Rect2(60, 90, 370, 580), "Powers")
-	for i in 2:
+	var n: Dictionary = game.hud.names
+	panel(Rect2(40, 84, 560, 588), "Powers")
+	var first: Button = null
+	for i in 4:
 		var power = p.powers[i]
-		var r := Rect2(80, 156 + i * 128, 330, 116)
-		paint(r, func(c):
-			Ui.fill(c, Rect2(Vector2.ZERO, r.size), 9, Ui.WELL, Ui.WELL)
+		var y := 146 + i * 130
+		var b := slab("row", Rect2(58, y, 524, 118), {art = power.id if power != null else "tome", tint = D.POWERS[power.id].color if power != null else Ui.DIM, picked = i == rune_slot},
+			func(): rune_slot = i; game.fx.sound("swing", 1.5); again())
+		b.alt = func(): p.unsocket(i); game.fx.sound("swing"); again()
+		if first == null or i == rune_slot: first = b
+		paint(Rect2(58, y, 524, 118), func(c):
+			if i == rune_slot: Ui.outline(c, Rect2(4, 4, 516, 110), 9, Ui.BRIGHT, 2)
+			Ui.keycap(c, Vector2(458, 24), [n.power_1, n.power_2, n.power_3, n.power_4][i].replace("D-pad ", "Pad "), 13)
 			if power == null:
-				Ui.text(c, Vector2(165, 64), "Empty. Find a tome.", 17, Ui.DIM, null, 1)
+				Ui.text(c, Vector2(112, 66), "Empty. Find a tome.", 17, Ui.DIM)
 				return
 			var info: Dictionary = D.POWERS[power.id]
-			Ui.medallion(c, Vector2(50, 58), 32, power.id, info.color)
-			Ui.text(c, Vector2(98, 32), info.name, 18, info.color, Ui.cinzel, 0, 170)
-			Ui.wrap(c, Vector2(98, 38), info.text, 220, 15)
-			Ui.text(c, Vector2(98, 102), "Level %d   %d mana   %.0fs" % [power.level, info.cost, info.cooldown], 14, Ui.DIM)
-			Ui.keycap(c, Vector2(292 - (12 if game.hud.pad else 0), 24), [game.hud.names.power_1, game.hud.names.power_2][i]))
-	paint(Rect2(60, 420, 370, 250), func(c):
-		Ui.text(c, Vector2(185, 22), "This floor", 19, Ui.BRIGHT, Ui.cinzel, 1)
-		Ui.divider(c, Vector2(185, 36), 140)
-		if game.changes.is_empty(): Ui.text(c, Vector2(185, 74), "The tower is quiet here.", 16, Ui.DIM, null, 1)
-		for i in game.changes.size():
-			var ch: Dictionary = D.CHANGES[game.changes[i]]
-			Ui.picture(c, game.changes[i], Rect2(24, 52 + i * 46, 32, 32), Color(1, 0.8, 0.55))
-			Ui.text(c, Vector2(68, 66 + i * 46), ch.name, 17, Ui.PARCHMENT, Ui.bold)
-			Ui.text(c, Vector2(68, 84 + i * 46), ch.text, 14, Ui.DIM, null, 0, 280))
-	panel(Rect2(450, 90, 330, 580), "Boons   %d" % p.boons.size())
-	var seen := {}
-	for b in p.boons:
-		if not seen.has(b.name): seen[b.name] = {count = 0, best = 0, mods = {}, art = b.mods.keys()[0]}
-		var e: Dictionary = seen[b.name]
-		e.count += 1
-		e.best = maxi(e.best, b.rarity)
-		for k in b.mods: e.mods[k] = e.mods.get(k, 0.0) + b.mods[k]
-	paint(Rect2(450, 90, 330, 580), func(c):
-		if seen.is_empty(): Ui.wrap(c, Vector2(40, 250), "You choose a boon each time you ascend.", 250, 18, Ui.DIM, true)
-		var i := 0
-		for n in seen:
-			var e: Dictionary = seen[n]
-			var tint: Color = D.RARITIES[e.best].color
-			Ui.picture(c, e.art, Rect2(22, 66 + i * 36, 26, 26), tint)
-			Ui.text(c, Vector2(58, 78 + i * 36), n + (" x%d" % e.count if e.count > 1 else ""), 15, tint, Ui.bold)
-			Ui.text(c, Vector2(58, 94 + i * 36), ", ".join(D.describe(e.mods)), 13, Ui.PARCHMENT, null, 0, 250)
-			i += 1)
-	panel(Rect2(800, 90, 420, 580), "Elements")
-	paint(Rect2(800, 90, 420, 580), func(c):
-		Ui.wrap(c, Vector2(30, 60), "Return a bolt or cut a brazier to charge your blade. Two different elements on one enemy react:", 360, 16, Ui.PARCHMENT, true)
+			Ui.text(c, Vector2(108, 30), "%s   %s" % [info.name, "I".repeat(power.level) if power.level < 4 else str(power.level)], 18, info.color, Ui.cinzel, 0, 340)
+			Ui.wrap(c, Vector2(108, 36), info.text, 330, 14)
+			Ui.text(c, Vector2(108, 104), "%.0f mana   %.1f seconds" % [p.power_cost(power), p.power_wait(power)], 14, Ui.DIM)
+			for j in 2:
+				var at := Vector2(442 + j * 44, 80)
+				if j < power.runes.size(): Ui.medallion(c, at, 16, power.runes[j], D.RUNES[power.runes[j]].color)
+				else:
+					Ui.diamond(c, at, 13, Ui.WELL, Ui.GOLD))
+	panel(Rect2(616, 84, 304, 588), "Runes")
+	var kinds := D.RUNES.keys()
+	for i in kinds.size():
+		var id: String = kinds[i]
+		var have: int = p.runes.count(id)
+		var tint: Color = D.RUNES[id].color
+		slab("slot", Rect2(640 + (i % 3) * 88, 150 + int(i / 3.0) * 88, 80, 80), {art = "@rune/" + id, tint = tint if have > 0 else tint.darkened(0.6), info = "rune:" + id, level_text = "x%d" % have if have > 0 else "", dark = have == 0},
+			func():
+				if p.socket(rune_slot, id): game.fx.sound("level", 1.3)
+				else: game.fx.sound("deny")
+				again())
+	paint(Rect2(616, 510, 304, 160), func(c):
+		var what = hot.info if is_instance_valid(hot) and hot != null else null
+		Ui.divider(c, Vector2(152, 6), 120)
+		if what is String and what.begins_with("rune:"):
+			var ru: Dictionary = D.RUNES[what.substr(5)]
+			Ui.text(c, Vector2(152, 40), ru.name, 19, ru.color, Ui.cinzel, 1)
+			Ui.wrap(c, Vector2(20, 50), ru.text, 264, 16, Ui.PARCHMENT, true)
+		else: Ui.wrap(c, Vector2(20, 24), "Select a power, then a rune to place in it. Two fit in each. The other button takes them out again.", 264, 16, Ui.DIM, true))
+	panel(Rect2(936, 84, 304, 588), "Reactions")
+	paint(Rect2(936, 84, 304, 588), func(c):
+		Ui.wrap(c, Vector2(20, 58), "Two different elements on one enemy react. Relics, runes, returned bolts and braziers all bring elements.", 264, 15, Ui.PARCHMENT, true)
 		var i := 0
 		for key in D.REACTIONS:
 			var re: Dictionary = D.REACTIONS[key]
 			var pair: PackedStringArray = key.split("+")
-			var y := 128 + i * 72
-			Ui.fill(c, Rect2(20, y, 380, 64), 8, Ui.WELL, Ui.WELL)
-			for j in 2: Ui.picture(c, pair[j], Rect2(32 + j * 42, y + 16, 32, 32), D.ELEMENTS[pair[j]].color)
-			Ui.text(c, Vector2(126, y + 27), re.name, 17, re.color, Ui.cinzel)
-			Ui.text(c, Vector2(126, y + 49), re.text, 15, Ui.PARCHMENT, null, 0, 262)
+			var y := 138 + i * 73
+			Ui.fill(c, Rect2(14, y, 276, 66), 8, Ui.WELL, Ui.WELL)
+			for j in 2: Ui.picture(c, pair[j], Rect2(22 + j * 30, y + 6, 24, 24), D.ELEMENTS[pair[j]].color)
+			Ui.text(c, Vector2(88, y + 25), re.name, 17, re.color, Ui.cinzel)
+			Ui.wrap(c, Vector2(22, y + 33), re.text, 262, 13)
 			i += 1)
-	hints([[game.hud.names.sheet, "Back to the climb"]])
-	return null
+	hints([[n.confirm, "Select or place"], [n.scrap, "Take runes out"], [n.sheet, "Back to the climb"]])
+	return first
 
 func options_page() -> Control:
 	var n: Dictionary = game.hud.names
@@ -425,10 +635,10 @@ func options_page() -> Control:
 	paint(Rect2(140, 90, 560, 580), func(c):
 		var rows := [[n.attack, "Cut. Keep holding for a charged cut"], [n.guard, "Guard. Tap just in time to parry"], [n.jump, "Jump, jump again in the air, kick off walls"],
 			[n.dash, "Dash. Cut during it to thrust"], [n.slide, "Slide. Cut during it to throw enemies up"], [n.slide, "In the air: plunge"],
-			[n.power_1 + "  " + n.power_2, "Powers"], [n.flask, "Healing flask"], [n.interact, "Take, climb"], [n.interact_2, "Wear at once"]]
+			[n.power_1 + "  " + n.power_2 + "  " + n.power_3.replace("D-pad ", "") + "  " + n.power_4.replace("D-pad ", ""), "Powers"], [n.flask, "Healing flask"], [n.interact, "Take, open, climb"], [n.interact_2, "Wear at once"], [n.map, "Map"], [n.view, "See yourself from behind, or not"]]
 		for i in rows.size():
-			Ui.keycap(c, Vector2(34, 84 + i * 46), rows[i][0], 16)
-			Ui.text(c, Vector2(180, 90 + i * 46), rows[i][1], 18, Ui.PARCHMENT, null, 0, 350))
+			Ui.keycap(c, Vector2(34, 80 + i * 41), rows[i][0], 15)
+			Ui.text(c, Vector2(190, 86 + i * 41), rows[i][1], 18, Ui.PARCHMENT, null, 0, 350))
 	panel(Rect2(740, 90, 400, 580), "Options")
 	var first := speed_slider(Vector2(780, 170), "Mouse speed", "sensitivity")
 	speed_slider(Vector2(780, 250), "Stick speed", "stick_speed")
@@ -467,35 +677,76 @@ func speed_slider(at: Vector2, words: String, setting: String) -> Control:
 
 func boon_page() -> Control:
 	var p = game.player
-	heading("Ascend", "The tower offers one gift before floor %d" % (game.floor_number + 1))
+	heading("Ascend", "The tower offers a relic before floor %d" % (game.floor_number + 1))
 	var first: Button = null
 	for i in game.boon_offer.size():
-		var b: Dictionary = game.boon_offer[i]
-		var r: Dictionary = D.RARITIES[b.rarity]
-		var card := slab("card", Rect2(225 + i * 288, 140, 254, 290), {title = b.name, sub = r.name, rarity = b.rarity, tint = r.color, art = b.mods.keys()[0], lines = Array(D.describe(b.mods))}, func(): game.take_boon(i))
-		if first == null: first = card
-	paint(Rect2(0, 440, 1280, 60), func(c):
-		if game.next_changes.is_empty(): return
-		var wide := 0.0
-		for id in game.next_changes: wide += Ui.width_of(D.CHANGES[id].name, 17, Ui.bold) + 60
-		var x := 640 - wide / 2
-		for id in game.next_changes:
-			Ui.picture(c, id, Rect2(x, 14, 28, 28), Color(1, 0.8, 0.55))
-			Ui.text(c, Vector2(x + 36, 34), D.CHANGES[id].name, 17, Color(1, 0.8, 0.55), Ui.bold)
-			x += Ui.width_of(D.CHANGES[id].name, 17, Ui.bold) + 60)
-	panel(Rect2(60, 500, 1160, 170), "The Forge")
-	paint(Rect2(60, 500, 1160, 60), func(c):
-		Ui.picture(c, "golden", Rect2(1010, 16, 28, 28), Ui.BRIGHT)
-		Ui.text(c, Vector2(1046, 38), str(p.gold), 23, Ui.BRIGHT, Ui.bold))
-	var w: Dictionary = p.gear.weapon
-	var next: float = p.cut_power() * (1.0 + 0.08 * (w.plus + 1)) / (1.0 + 0.08 * w.plus)
-	var wares := [["temper", "Temper weapon", "Cut damage %.0f to %.0f" % [p.cut_power(), next], "temper", true],
-		["flask", "Healing flask", "You carry %d" % p.flasks, "flask", true],
-		["heal", "Rest", "Health %d of %d" % [ceili(p.hp), p.max_hp], "health", p.hp < p.max_hp]]
-	for i in 3:
-		var g: Array = wares[i]
-		slab("row", Rect2(84 + i * 376, 566, 360, 84), {title = g[1], sub = g[2], art = g[3], tint = Ui.BRIGHT, cost = str(game.price(g[0])), cost_art = "golden"},
-			func(): game.buy(g[0]); again(), g[4] and p.gold >= game.price(g[0]))
+		var id: String = game.boon_offer[i]
+		var info: Dictionary = D.RELICS[id]
+		var tier: Dictionary = D.RARITIES[info.rarity]
+		var have: int = p.relics.get(id, 0)
+		var rows := [info.text]
+		if have > 0: rows.append("You carry %d already" % have)
+		var b := slab("card", Rect2(225 + i * 288, 150, 254, 320), {title = info.name, sub = tier.name, rarity = info.rarity, tint = tier.color, art = "@relic/" + id, lines = rows, info = id}, func(): game.take_boon(i))
+		if first == null: first = b
+	paint(Rect2(0, 500, 1280, 150), func(c):
+		if game.next_changes.is_empty():
+			Ui.text(c, Vector2(640, 40), "The next floor is quiet", 19, Ui.DIM, null, 1)
+			return
+		Ui.text(c, Vector2(640, 24), "On the next floor", 19, Ui.DIM, null, 1)
+		for i in game.next_changes.size():
+			var ch: Dictionary = D.CHANGES[game.next_changes[i]]
+			Ui.picture(c, game.next_changes[i], Rect2(380, 40 + i * 36, 28, 28), Color(1, 0.8, 0.55))
+			Ui.text(c, Vector2(420, 61 + i * 36), ch.name, 18, Color(1, 0.8, 0.55), Ui.bold)
+			Ui.text(c, Vector2(600, 61 + i * 36), ch.text, 17))
+	return first
+
+func forge_page() -> Control:
+	var p = game.player
+	heading("The Forge", "Temper, reforge and fuse what you found")
+	paint(Rect2(1010, 40, 220, 40), func(c):
+		Ui.picture(c, "golden", Rect2(0, 4, 28, 28), Ui.BRIGHT)
+		Ui.text(c, Vector2(38, 27), "%d gold" % p.gold, 23, Ui.BRIGHT, Ui.bold))
+	if forge_item == null or not (forge_item in p.gear.values() or forge_item in p.bag): forge_item = p.gear.weapon
+	panel(Rect2(40, 126, 250, 546), "What you wear")
+	var first: Button = null
+	var worn := D.SLOTS.filter(func(x): return p.gear.has(x))
+	for i in worn.size():
+		var it: Dictionary = p.gear[worn[i]]
+		var props := slot_props(it, false)
+		props.picked = it == forge_item
+		var b := slab("slot", Rect2(66 + (i % 2) * 104, 188 + int(i / 2.0) * 94, 86, 86), props, func(): forge_item = it; game.fx.sound("swing", 1.5); again())
+		if first == null or it == forge_item: first = b
+	panel(Rect2(306, 126, 330, 546), "Work on", D.RARITIES[forge_item.rarity].color)
+	paint(Rect2(306, 126, 330, 390), func(c): item_sheet(c, forge_item, 54, 330))
+	var temper: int = game.temper_price(forge_item)
+	var reforge: int = game.reforge_price(forge_item)
+	slab("row", Rect2(322, 506, 298, 72), {title = "Temper", sub = "+8% to all it gives", art = "temper", tint = Ui.BRIGHT, cost = str(temper), cost_art = "golden"},
+		func(): game.temper(forge_item); again(), p.gold >= temper)
+	slab("row", Rect2(322, 588, 298, 72), {title = "Reforge", sub = "Roll its bonuses anew", art = "scrap", tint = Ui.BRIGHT, cost = str(reforge), cost_art = "golden"},
+		func(): game.reforge(forge_item); again(), p.gold >= reforge and forge_item.rarity > 0)
+	panel(Rect2(652, 126, 280, 546), "Fuse gear")
+	paint(Rect2(652, 126, 280, 100), func(c): Ui.wrap(c, Vector2(20, 58), "Three of a kind of rarity from your bag become one of the next. The weakest go first.", 240, 15, Ui.DIM, true))
+	for i in 4:
+		var tier: Dictionary = D.RARITIES[i]
+		var have: int = p.bag.filter(func(it): return it.rarity == i).size()
+		slab("row", Rect2(668, 256 + i * 100, 248, 86), {title = D.RARITIES[i + 1].name, sub = "%d of 3 %s" % [mini(have, 3), tier.name.to_lower()], art = "fuse", tint = D.RARITIES[i + 1].color},
+			func():
+				var made = game.fuse_items(i)
+				if made != null: forge_item = made
+				again(), have >= 3)
+	panel(Rect2(948, 126, 292, 546), "Fuse relics")
+	var all := D.RELICS.keys().filter(func(id): return D.RELICS[id].has("fused"))
+	for i in all.size():
+		var id: String = all[i]
+		var can: bool = id in D.fusions_for(p.relics)
+		var parts: Array = D.RELICS[id].fused
+		var y := 180 + i * 48
+		var b := slab("button", Rect2(962, y, 264, 42), {}, func(): game.fuse_relics(id); again(), can)
+		b.info = id
+		paint(Rect2(962, y, 264, 42), func(c):
+			for j in 2: Ui.picture(c, "@relic/" + parts[j], Rect2(12 + j * 38, 8, 26, 26), Color(1, 1, 1, 1.0 if p.relics.get(parts[j], 0) > 0 else 0.25))
+			Ui.text(c, Vector2(94, 27), D.RELICS[id].name if can or id in game.save.relics_seen else "Unknown", 16, D.RARITIES[4].color if can else Ui.DIM, Ui.bold, 0, 160))
+	hints([[game.hud.names.confirm, "Select"], [game.hud.names.sheet, "Back to the climb"]])
 	return first
 
 func dead_page() -> Control:

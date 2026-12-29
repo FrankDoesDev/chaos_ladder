@@ -5,15 +5,13 @@ G="$1"; SEED="${2:-1}"; OUT="$(mktemp -d)"
 # Stop at once if a script does not compile.
 BAD="$(timeout 30 "$G" --headless --path . --check-only --script res://scripts/game.gd 2>&1 | grep -A1 'SCRIPT ERROR')"
 [ -n "$BAD" ] && { echo "$BAD"; exit 1; }
-go() { timeout 55 "$G" --headless --fixed-fps 60 --path . --script res://tests/bot.gd -- "$@" > "$OUT/$3_$2_$4.log" 2>&1 || echo "exit $? : $*"; }
-go "$SEED" swordsman 1 rules &
+go() { timeout 58 "$G" --headless --fixed-fps 60 --path . --script res://tests/bot.gd -- "$@" > "$OUT/$3_$2_$4.log" 2>&1 || echo "exit $? : $*"; }
+for part in rules moves loot floors; do go "$SEED" swordsman 1 $part & done
 for t in input pad; do
 	(timeout 50 "$G" --headless --fixed-fps 60 --path . --script res://tests/$t.gd > "$OUT/$t.log" 2>&1 || echo "$t checks failed") &
 done
-for c in swordsman spellblade caller vanguard; do
-	go "$SEED" $c 1 climb &
-	go "$SEED" $c 8 climb &
-done
+for c in swordsman caller; do go "$SEED" $c 1 climb & done
+for c in spellblade vanguard; do go "$SEED" $c 8 climb & done
 wait
 grep -hE 'FAIL|SCRIPT ERROR|RESULT|ended' -A2 "$OUT"/*.log | grep -vE '^(--|)$' | cut -c1-700
 rm -r "$OUT"

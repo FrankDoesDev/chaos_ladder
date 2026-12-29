@@ -4,27 +4,39 @@ extends Control
 const D := preload("res://scripts/data.gd")
 const Ui := preload("res://scripts/ui.gd")
 
+class SmallMap extends Control:
+	var paint: Callable
+	func _draw() -> void: paint.call(self)
+
 const KEYS := {attack = "Left click", guard = "Right click", jump = "Space", dash = "Shift", slide = "Ctrl", power_1 = "Q", power_2 = "E",
-	flask = "R", interact = "F", interact_2 = "G", sheet = "Tab", move = "WASD", confirm = "Click", scrap = "Right click"}
+	flask = "R", interact = "F", interact_2 = "G", power_3 = "X", power_4 = "C", view = "V", map = "M", sheet = "Tab", move = "WASD", confirm = "Click", scrap = "Right click"}
 const XBOX := {attack = "RT", guard = "LT", jump = "A", dash = "B", slide = "L3", power_1 = "LB", power_2 = "RB",
-	flask = "Y", interact = "X", interact_2 = "D-pad up", sheet = "Menu", move = "Left stick", confirm = "A", scrap = "X"}
+	flask = "Y", interact = "X", interact_2 = "D-pad up", power_3 = "D-pad left", power_4 = "D-pad right", view = "R3", map = "D-pad down", sheet = "Menu", move = "Left stick", confirm = "A", scrap = "X"}
 const PLAYSTATION := {attack = "R2", guard = "L2", jump = "Cross", dash = "Circle", slide = "L3", power_1 = "L1", power_2 = "R1",
-	flask = "Triangle", interact = "Square", interact_2 = "D-pad up", sheet = "Options", move = "Left stick", confirm = "Cross", scrap = "Square"}
+	flask = "Triangle", interact = "Square", interact_2 = "D-pad up", power_3 = "D-pad left", power_4 = "D-pad right", view = "R3", map = "D-pad down", sheet = "Options", move = "Left stick", confirm = "Cross", scrap = "Square"}
 
 var game
 var hurt := 0.0
 var lines := []      # {words, color, life}
+var toasts := []     # {id, life}: relics just found
 var title := []      # big, middle, small
 var title_life := 0.0
 var shown_hp := 1.0  # trails behind, so that losses are visible
 var pad := false     # a controller was used last
 var pad_device := 0
 var names := KEYS
+var small_map: SmallMap  # its own surface, as painting it is slow
+var map_wait := 0.0
 
 func _ready() -> void:
 	Ui.setup()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	small_map = SmallMap.new()
+	small_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	small_map.size = Vector2(154, 154)
+	small_map.paint = func(c): if game.player != null: game.menus.draw_map(c, Rect2(Vector2.ZERO, small_map.size), 0.5)
+	add_child(small_map)
 
 func is_pad_event(event: InputEvent) -> bool:
 	return (event is InputEventJoypadButton and event.pressed) or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.5)
@@ -47,12 +59,24 @@ func _process(dt: float) -> void:
 	title_life -= dt
 	for l in lines: l.life -= dt
 	lines = lines.filter(func(l): return l.life > 0.0)
+	if toasts:
+		toasts[0].life -= dt * (2.0 if toasts.size() > 2 else 1.0)
+		if toasts[0].life <= 0.0: toasts.pop_front()
 	if game.player != null: shown_hp = maxf(game.player.hp / game.player.max_hp, move_toward(shown_hp, 0.0, 0.35 * dt))
+	small_map.visible = game.player != null and game.mode == "play"
+	small_map.position = Vector2(size.x - 186, 26)
+	map_wait -= dt
+	if map_wait <= 0.0 and small_map.visible:
+		map_wait = 0.1
+		small_map.queue_redraw()
 	queue_redraw()
 
 func say(words: String, color: Color) -> void:
 	lines.append({words = words, color = color, life = 4.5})
 	if lines.size() > 5: lines.pop_front()
+
+func toast(id: String) -> void:
+	toasts.append({id = id, life = 3.2})
 
 func banner(big: String, middle: String, small: String) -> void:
 	title = [big, middle, small]
@@ -70,15 +94,21 @@ func _draw() -> void:
 	vitals(p)
 	powers(p)
 	floor_corner(p)
+	relic_strip(p)
 	if game.boss != null:
 		Ui.text(self, Vector2(c.x, 40), game.boss.title, 25, Ui.BRIGHT, Ui.cinzel, 1)
 		Ui.gauge(self, Rect2(c.x - 270, 54, 540, 15), game.boss.hp / game.boss.max_hp, Color(0.8, 0.13, 0.17))
 		for x in [-278, 278]: Ui.diamond(self, Vector2(c.x + x, 61.5), 11, Ui.GOLD)
 		statuses(game.boss, Vector2(c.x, 92), 24)
 	for i in lines.size():
-		Ui.text(self, Vector2(size.x - 28, 118 + i * 25), lines[i].words, 17, Color(lines[i].color, minf(1.0, lines[i].life)), Ui.bold, 2)
+		Ui.text(self, Vector2(size.x - 28, 268 + i * 25), lines[i].words, 17, Color(lines[i].color, minf(1.0, lines[i].life)), Ui.bold, 2)
 	if title_life > 0.0:
 		var a := minf(1.0, title_life)
+		for i in 2:
+			var half := Vector2(420, 62)
+			var mid := Vector2(c.x, c.y - 180)
+			var side := 1 if i else -1
+			draw_polygon(PackedVector2Array([mid - Vector2(0, half.y), mid + Vector2(side * half.x, -half.y), mid + Vector2(side * half.x, half.y), mid + Vector2(0, half.y)]), PackedColorArray([Color(0.05, 0.03, 0.09, 0.78 * a), Color(0.05, 0.03, 0.09, 0), Color(0.05, 0.03, 0.09, 0), Color(0.05, 0.03, 0.09, 0.78 * a)]))
 		Ui.text(self, Vector2(c.x, c.y - 208), title[0], 46, Color(Ui.BRIGHT, a), Ui.cinzel, 1)
 		if a > 0.6: Ui.divider(self, Vector2(c.x, c.y - 190), 240)
 		Ui.text(self, Vector2(c.x, c.y - 158), title[1], 23, Color(Ui.PARCHMENT, a), Ui.cinzel, 1)
@@ -149,19 +179,46 @@ func square(at: Vector2, wide: float, art: String, color: Color, key: String, us
 	Ui.keycap(self, Vector2(at.x + wide / 2 - w / 2, at.y + wide + 2), key)
 
 func powers(p) -> void:
-	var at := Vector2(size.x - 270, size.y - 106)
-	for i in 2:
+	var at := Vector2(size.x - 404, size.y - 102)
+	for i in 4:
 		var power = p.powers[i]
-		var key: String = [names.power_1, names.power_2][i]
+		var key: String = [names.power_1, names.power_2, names.power_3, names.power_4][i].replace("D-pad ", "Pad ")
+		var spot := at + Vector2(i * 76, 0)
 		if power == null:
-			square(at + Vector2(i * 84, 0), 72, "", Color.WHITE, key, false, 0.0)
+			square(spot, 66, "", Color.WHITE, key, false, 0.0)
 			continue
 		var info: Dictionary = D.POWERS[power.id]
-		square(at + Vector2(i * 84, 0), 72, power.id, info.color, key, power.wait <= 0.0 and p.mana >= p.power_cost(power), power.wait / info.cooldown)
-		if power.wait > 0.0: Ui.text(self, at + Vector2(i * 84 + 36, 44), "%.0f" % ceilf(power.wait), 25, Ui.PARCHMENT, Ui.bold, 1)
-		if power.level > 1: Ui.text(self, at + Vector2(i * 84 + 66, 18), str(power.level), 16, Ui.BRIGHT, Ui.bold, 2)
-	square(at + Vector2(176, 10), 62, "flask", Color(1, 0.45, 0.45), names.flask, p.flasks > 0, 0.0)
-	Ui.text(self, at + Vector2(232, 30), str(p.flasks), 19, Ui.PARCHMENT, Ui.bold, 2)
+		square(spot, 66, power.id, info.color, key, power.wait <= 0.0 and p.mana >= p.power_cost(power), power.wait / p.power_wait(power))
+		if power.wait > 0.0: Ui.text(self, spot + Vector2(33, 41), "%.0f" % ceilf(power.wait), 23, Ui.PARCHMENT, Ui.bold, 1)
+		if power.level > 1: Ui.text(self, spot + Vector2(60, 17), str(power.level), 15, Ui.BRIGHT, Ui.bold, 2)
+		for j in power.runes.size(): Ui.diamond(self, spot + Vector2(10 + j * 13, 57), 4.5, D.RUNES[power.runes[j]].color)
+	square(at + Vector2(318, 6), 58, "flask", Color(1, 0.45, 0.45), names.flask, p.flasks > 0, 0.0)
+	Ui.text(self, at + Vector2(370, 24), str(p.flasks), 18, Ui.PARCHMENT, Ui.bold, 2)
+
+func relic_strip(p) -> void:
+	## Everything you carry, along the top, in the order you found it.
+	var ids: Array = p.relics.keys()
+	var px := 40.0 if ids.size() <= 16 else 30.0
+	var per := int((size.x - 700.0) / px)
+	var top := 14.0 if game.boss == null else 112.0
+	for i in ids.size():
+		var row := int(i / float(per))
+		var n := mini(per, ids.size() - row * per)
+		var at := Vector2(size.x / 2 + ((i % per) - n / 2.0) * px, top + row * px)
+		Ui.picture(self, "@relic/" + ids[i], Rect2(at + Vector2.ONE * px * 0.14, Vector2.ONE * px * 0.72))
+		if p.relics[ids[i]] > 1: Ui.text(self, at + Vector2(px, px), str(p.relics[ids[i]]), int(px * 0.4), Ui.BRIGHT, Ui.bold, 2)
+	if toasts:
+		var t: Dictionary = toasts[0]
+		var info: Dictionary = D.RELICS[t.id]
+		var color: Color = D.RARITIES[info.rarity].color
+		var wide := maxf(300.0, maxf(Ui.width_of(info.name, 22, Ui.cinzel), Ui.width_of(info.text, 17)) + 120)
+		var slide := ease(clampf((3.2 - t.life) / 0.25, 0, 1), 0.3) * clampf(t.life / 0.2, 0, 1)
+		var r := Rect2(size.x / 2 - wide / 2, size.y - 250 + (1.0 - slide) * 40, wide, 82)
+		if slide < 0.05: return
+		Ui.panel(self, r, color)
+		Ui.picture(self, "@relic/" + t.id, Rect2(r.position + Vector2(22, 14), Vector2(54, 54)))
+		Ui.text(self, r.position + Vector2(94, 36), info.name + ("  x%d" % p.relics.get(t.id, 1) if p.relics.get(t.id, 1) > 1 else ""), 22, color, Ui.cinzel)
+		Ui.text(self, r.position + Vector2(94, 62), info.text, 17)
 
 func floor_corner(p) -> void:
 	var name: String = game.region_info().name
@@ -177,13 +234,16 @@ func floor_corner(p) -> void:
 		Ui.picture(self, game.changes[i], Rect2(34, 92 + i * 32, 26, 26), Color(1, 0.8, 0.55))
 		Ui.text(self, Vector2(70, 111 + i * 32), ch.name, 17, Color(1, 0.85, 0.65), Ui.bold)
 		if title_life > -4.0: Ui.text(self, Vector2(78 + Ui.width_of(ch.name, 17, Ui.bold), 111 + i * 32), ch.text, 15, Color(Ui.PARCHMENT, clampf(title_life + 4.0, 0, 1)))
-	Ui.picture(self, "golden", Rect2(size.x - 54, 24, 28, 28), Ui.BRIGHT)
-	Ui.text(self, Vector2(size.x - 64, 46), str(p.gold), 22, Ui.BRIGHT, Ui.bold, 2)
-	if not game.cleared and game.boss == null:
+	var map := Rect2(size.x - 194, 18, 170, 170)
+	Ui.fill(self, map, 14, Color(0.09, 0.085, 0.125, 0.75), Color(0.05, 0.047, 0.07, 0.8))
+	Ui.outline(self, map, 14, Ui.GOLD, 2)
+	Ui.picture(self, "golden", Rect2(size.x - 54, 196, 26, 26), Ui.BRIGHT)
+	Ui.text(self, Vector2(size.x - 64, 216), str(p.gold), 22, Ui.BRIGHT, Ui.bold, 2)
+	if game.room != null and game.boss == null:
 		var left: int = game.enemies.size()
-		for w in game.waves: left += w.size()
-		Ui.picture(self, "skull", Rect2(size.x - 54, 58, 28, 28), Color(1, 0.6, 0.55))
-		Ui.text(self, Vector2(size.x - 64, 80), str(left), 22, Ui.PARCHMENT, Ui.bold, 2)
+		for w in game.room.waves: left += w.size()
+		Ui.picture(self, "skull", Rect2(size.x - 54, 226, 26, 26), Color(1, 0.6, 0.55))
+		Ui.text(self, Vector2(size.x - 64, 246), str(left), 22, Ui.PARCHMENT, Ui.bold, 2)
 
 func enemy_bars(p) -> void:
 	for e in game.enemies:
@@ -208,7 +268,7 @@ func statuses(e, at: Vector2, px: float) -> void:
 func lesson() -> void:
 	## Shown on the first floor of the first two climbs.
 	var rows := [[names.attack, "Cut, hold to charge"], [names.guard, "Guard, tap to parry"], [names.dash, "Dash, cut to thrust"], [names.slide, "Slide, cut to launch"],
-		[names.power_1, "Power"], [names.sheet, "Inventory"]]
+		[names.power_1, "Power"], [names.sheet, "Gear, relics, runes"]]
 	var at := Vector2(24, size.y / 2 - 130)
 	Ui.fill(self, Rect2(at, Vector2(296, 244)), 12, Color(0.09, 0.085, 0.125, 0.8), Color(0.05, 0.047, 0.07, 0.85))
 	Ui.outline(self, Rect2(at, Vector2(296, 244)), 12, Color(Ui.GOLD, 0.7), 1)
@@ -234,23 +294,44 @@ func item_name(item: Dictionary) -> String:
 	return item.name + (" +%d" % item.plus if item.plus > 0 else "")
 
 func tooltip(t) -> void:
+	var p = game.player
+	var verb := "Buy for %d" % t.cost if t.cost > 0 else "Take"
 	match t.kind:
 		"item":
-			var worn = game.player.gear.get(t.item.slot)
+			var worn = p.rival(t.item)
 			var better: bool = D.item_worth(t.item) > D.item_worth(worn) * 1.02
-			var keys := [[names.interact, "Take"], [names.interact_2, "Wear now"]] if worn != null else [[names.interact, "Wear"]]
-			card(D.item_icon(t.item), item_name(t.item), "%s %s" % [D.RARITIES[t.item.rarity].name, t.item.slot] + ("   likely stronger" if better else ""), item_lines(t.item), t.color, keys)
+			var keys := [[names.interact, verb], [names.interact_2, "and wear" if t.cost > 0 else "Wear now"]] if worn != null else [[names.interact, verb + " and wear" if t.cost > 0 else "Wear"]]
+			var kind: String = D.WEAPONS[t.item.type].name.to_lower() if t.item.slot == "weapon" else D.SLOT_NAMES[t.item.slot].to_lower()
+			var sub := "%s, %s" % [D.RARITIES[t.item.rarity].name, kind]
+			if t.item.style != "": sub += ", %s set (%d worn)" % [D.SETS[t.item.style].name, p.set_count.get(t.item.style, 0)]
+			card(D.item_icon(t.item), item_name(t.item), sub, item_lines(t.item) + (["Likely stronger than yours"] if better else []), t.color, keys)
+		"relic":
+			var info: Dictionary = D.RELICS[t.id]
+			var rows := [info.text]
+			if p.relics.has(t.id): rows.append("You carry %d. They add up." % p.relics[t.id])
+			for f in D.RELICS:
+				if t.id in D.RELICS[f].get("fused", []) and p.relics.has(D.RELICS[f].fused[1 - D.RELICS[f].fused.find(t.id)]): rows.append("Can be fused with a relic you carry!")
+			card("@relic/" + t.id, info.name, D.RARITIES[info.rarity].name + " relic" + (", choose one" if t.group > 0 else ""), rows, t.color, [[names.interact, verb]])
+		"rune":
+			var info: Dictionary = D.RUNES[t.id]
+			card(t.id, info.name, "Rune for a power", [info.text], t.color, [[names.interact, verb]])
+		"flask": card("flask", "Healing Flask", "You carry %d" % p.flasks, ["Heals part of your health"], t.color, [[names.interact, verb]])
+		"chest": card("chest_box", ["Wooden Chest", "Silver Chest", "Golden Chest"][t.rank], ["Gear or a relic", "Fine gear and a relic", "Rare gear, a rare relic and a rune"][t.rank], [], t.color, [[names.interact, "Open for %d" % t.cost if t.cost > 0 else "Open"]])
+		"forge": card("temper", "The Forge", "Temper, reforge, fuse", ["Join three pieces of gear, or two matching relics"], t.color, [[names.interact, "Work"]])
+		"shrine":
+			var info: Array = {blood = ["Shrine of Blood", "Lose 35% of your health, choose a relic", "Bleed"], chance = ["Shrine of Chance", "A little over half the time it gives a relic", "Offer %d" % t.cost], mirror = ["Shrine of Mirrors", "Copies one of your relics at random", "Offer %d" % t.cost]}[t.id]
+			card("shrine", info[0], "Shrine", [info[1]], t.color, [[names.interact, info[2]]])
 		"tome":
 			var info: Dictionary = D.POWERS[t.power]
-			var has: Array = game.player.powers
-			var keys := [[names.interact, "Learn"]]
+			var has: Array = p.powers
+			var keys := [[names.interact, "Learn" if t.cost == 0 else verb]]
 			if has.any(func(x): return x != null and x.id == t.power): keys = [[names.interact, "Raise its level"]]
-			elif has[1] != null: keys = [[names.interact, "Replace " + D.POWERS[has[0].id].name], [names.interact_2, "Replace " + D.POWERS[has[1].id].name]]
+			elif has[3] != null: keys = [[names.interact, "Replace " + D.POWERS[has[3].id].name], [names.interact_2, "Replace " + D.POWERS[has[2].id].name]]
 			card(t.power, info.name, "Power", [info.text, "%d mana, %.0f seconds" % [info.cost, info.cooldown]], info.color, keys)
 		"ladder":
 			var rows: Array = t.changes.map(func(x): return [x, "%s: %s" % [D.CHANGES[x].name, D.CHANGES[x].text]])
 			var harder: bool = t.changes.size() > game.base_changes()
-			if harder: rows.append(["luck", "Better loot and boons"])
+			if harder: rows.append(["luck", "Better loot and relics"])
 			card("climb", "Floor %d" % (game.floor_number + 1), "The risky ladder" if harder else "The steady ladder", rows, t.color, [[names.interact, "Climb"]])
 
 func card(art: String, head: String, sub: String, rows: Array, color: Color, keys: Array) -> void:

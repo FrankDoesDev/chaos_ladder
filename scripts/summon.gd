@@ -19,6 +19,8 @@ var body: Node3D
 var time := randf() * 10.0
 
 func setup(new_game, new_kind: String, level: int) -> void:
+	wall_min_slide_angle = 0.0
+	floor_block_on_wall = false
 	game = new_game
 	kind = new_kind
 	info = KINDS[kind]
@@ -76,7 +78,7 @@ func _physics_process(dt: float) -> void:
 	var way := gap.normalized()
 	var go := Vector3.ZERO
 	if (foe != null and near > info.reach * 0.7) or (foe == null and gap.length() > 3.0):
-		go = game.arena.way_to(position, goal) * info.speed
+		go = game.arena.way_to(position, goal, self) * info.speed
 	elif foe != null and wait <= 0.0:
 		wait = info.every
 		body.position.z = -0.5
@@ -87,7 +89,7 @@ func _physics_process(dt: float) -> void:
 	velocity = Vector3(go.x, velocity.y - 17.0 * dt, go.z)
 	move_and_slide()
 	body.position = body.position.lerp(Vector3(0, sin(time * 9.0) * 0.07, 0), minf(1.0, 8.0 * dt))
-	if gap.length() > 45.0 or position.y < -8:
+	if gap.length() > 45.0 or position.y < game.arena.ground_y(game.player.position) - 9.0:
 		position = game.player.position
 
 func take_hit(amount: float, _from: Vector3, _can_parry: bool, _attacker = null) -> String:

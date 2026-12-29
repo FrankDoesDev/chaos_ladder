@@ -3,6 +3,7 @@ extends CharacterBody3D
 
 const D := preload("res://scripts/data.gd")
 const Fx := preload("res://scripts/fx.gd")
+const Look := preload("res://scripts/look.gd")
 const ORANGE := Color(1, 0.55, 0.1)
 const RED := Color(1, 0.08, 0.05)
 const RANGES := {swipe = 1.9, lunge = 6.5, slam = 3.0, bolt = 17.0, burst = 1.8, ring = 30.0, volley = 30.0, call = 30.0, doom = 24.0}
@@ -40,6 +41,7 @@ var shield := false
 var shield_mesh: Node3D
 var hurt_time := 0.0    # keeps the health bar up
 var lunge_hits := []
+var home_y := 0.0
 var knock := Vector3.ZERO
 var path_way := Vector3.ZERO
 var path_wait := 0.0
@@ -54,6 +56,7 @@ var flash := 0.0
 func setup(new_game, new_kind: String, is_elite: bool) -> void:
 	game = new_game
 	kind = new_kind
+	home_y = position.y
 	info = D.ENEMIES[kind]
 	elite = is_elite
 	boss = info.get("boss", false)
@@ -61,9 +64,9 @@ func setup(new_game, new_kind: String, is_elite: bool) -> void:
 	var size: float = clampf(1.0 + game.change("e_size"), 0.5, 2.2) * (1.25 if elite else 1.0)
 	radius = info.radius * size
 	height = info.height * size
-	max_hp = info.hp * pow(1.21, f - 1) * maxf(0.3, 1.0 + game.change("e_hp")) * (2.6 if elite else 1.0)
+	max_hp = info.hp * pow(1.28, f - 1) * pow(1.07, maxf(0, f - 8)) * maxf(0.3, 1.0 + game.change("e_hp")) * (2.6 if elite else 1.0)
 	hp = max_hp
-	damage = info.damage * pow(1.12, f - 1) * (1.0 + game.change("e_damage")) * (1.3 if elite else 1.0)
+	damage = info.damage * pow(1.14, f - 1) * pow(1.08, maxf(0, f - 6)) * (1.0 + game.change("e_damage")) * (1.3 if elite else 1.0)
 	haste = 1.0 + game.change("e_speed")
 	speed = info.speed * haste * randf_range(0.9, 1.1)
 	poise = info.poise * (2.0 if elite else 1.0)
@@ -72,7 +75,9 @@ func setup(new_game, new_kind: String, is_elite: bool) -> void:
 	title = ("Fierce " if elite else "") + (D.ELEMENTS[element].name + " " if element != "" and not boss else "") + info.name
 	collision_layer = 4
 	collision_mask = 1 | 2 | 4
-	platform_floor_layers = 1  # never ride on other fighters
+	platform_floor_layers = 1
+	wall_min_slide_angle = 0.0  # never stop dead against a wall  # never ride on other fighters
+	floor_block_on_wall = false
 	platform_wall_layers = 0
 	var shape := CollisionShape3D.new()
 	var cyl := CylinderShape3D.new()
@@ -97,6 +102,7 @@ func build(size: float) -> void:
 	var h := height
 	if kind == "wisp":
 		body.add_child(Fx.mesh(Fx.ball(r), Fx.glow(info.color, 2.5), Vector3(0, h * 0.75, 0)))
+	elif kind == "mimic": pass
 	elif kind == "skitter":
 		body.add_child(Fx.mesh(Fx.box(Vector3(r * 1.7, h * 0.4, r * 2.6)), skin, Vector3(0, h * 0.5, 0)))
 		for x in [-1, 1]:
@@ -132,6 +138,7 @@ func build(size: float) -> void:
 		shield_mesh = Fx.mesh(Fx.box(Vector3(r * 2.3, h * 0.68, 0.12)), Fx.stone(Color(0.55, 0.58, 0.65)), Vector3(-r * 0.15, h * 0.47, -r * 1.25))
 		shield_mesh.add_child(Fx.mesh(Fx.ball(0.16), Fx.glow(Color(0.9, 0.75, 0.4), 0.5), Vector3(0, 0.1, -0.06)))
 		body.add_child(shield_mesh)
+	adorn(r, h)
 	disc = Fx.mesh(Fx.tube(1.0, 0.03), Fx.glow(RED, 1.5, 0.35), Vector3(0, 0.05, 0))
 	disc.visible = false
 	add_child(disc)
@@ -140,6 +147,55 @@ func build(size: float) -> void:
 		crown.inner_radius = r * 0.55
 		crown.outer_radius = r * 0.72
 		body.add_child(Fx.mesh(crown, Fx.glow(Color(1, 0.8, 0.3), 3.0), Vector3(0, h * 1.03, 0)))
+
+func adorn(r: float, h: float) -> void:
+	## One bold shape for each kind, so that you know it from across a room.
+	var top := Node3D.new()
+	top.position.y = h * 0.9
+	body.add_child(top)
+	var main: Color = info.color
+	match kind:
+		"husk":  # straw hat
+			Look.part(top, "tube", Vector3(r * 1.5, r * 0.75, 0.0), Vector3(0, r * 0.6, 0), Color(0.95, 0.8, 0.45))
+			Look.part(top, "ring", Vector3(r * 0.55, 0, r * 0.75), Vector3(0, r * 0.35, 0), Look.RED)
+		"skitter":  # crab claws and a spiked shell
+			for i in 3: Look.part(body, "tube", Vector3(r * 0.3, r * 0.8, 0.0), Vector3(0, h * 0.85, (i - 1) * r * 0.8), Look.WHITE)
+			for x in [-1, 1]: body.add_child(Look.board(Look.crescent(r * 0.7, r * 0.4, -0.6, 2.2), 0.12, main.lightened(0.2), Vector3(x * r * 0.9, h * 0.5, -r * 1.6), Vector3(PI / 2, 0, 0)))
+		"hexer":  # witch hat
+			Look.part(top, "tube", Vector3(r * 1.5, 0.06, r * 1.4), Vector3(0, r * 0.35, 0), main.darkened(0.4))
+			Look.part(top, "tube", Vector3(r * 0.75, r * 1.9, 0.0), Vector3(0, r * 1.2, 0), main.darkened(0.4), Vector3(0.2, 0, 0.15))
+			Look.part(body, "tube", Vector3(r * 1.35, h * 0.35, r * 0.7), Vector3(0, h * 0.2, 0), main.darkened(0.2))
+		"brute":  # horns and a club
+			for x in [-1, 1]: Look.part(top, "tube", Vector3(r * 0.25, r * 1.1, 0.0), Vector3(x * r * 0.5, r * 0.6, 0), Look.WHITE, Vector3(0, 0, -x * 0.45))
+			Look.part(weapon_arm, "tube", Vector3(r * 0.45, h * 0.4, r * 0.28), Vector3(0, -h * 0.1, -h * 0.55), Look.WOOD, Vector3(PI / 2, 0, 0))
+			Look.part(body, "ring", Vector3(r * 0.7, 0, r * 1.05), Vector3(0, h * 0.35, 0), Look.GOLD)
+		"bulwark":
+			Look.part(top, "tube", Vector3(r * 0.65, r * 0.9, r * 0.55), Vector3(0, r * 0.1, 0), Look.STEEL)
+			Look.part(top, "box", Vector3(r * 0.12, r * 0.9, r * 1.3), Vector3(0, r * 0.65, 0), Look.RED)
+		"oracle":  # a great eye with rays
+			for i in 7: Look.part(top, "tube", Vector3(r * 0.13, r * 0.9, 0.0), Vector3(sin((i - 3) * 0.5), cos((i - 3) * 0.5), 0) * r * 1.0, Look.GOLD, Vector3(0, 0, -(i - 3) * 0.5))
+			Look.part(top, "ball", Vector3(r * 0.5, r * 0.32, r * 0.2), Vector3(0, 0, -r * 0.45), Look.WHITE)
+			Look.part(top, "ball", Vector3.ONE * r * 0.2, Vector3(0, 0, -r * 0.6), Look.RED, Vector3.ZERO, 1.0)
+			Look.part(body, "tube", Vector3(r * 1.4, h * 0.4, r * 0.7), Vector3(0, h * 0.22, 0), main)
+		"wisp":  # a small ghost flame
+			Look.part(body, "tube", Vector3(r * 0.9, r * 2.0, 0.0), Vector3(0, h * 0.75 + r * 1.1, 0), main.lightened(0.2), Vector3(0.3, 0, 0), 1.2)
+		"keeper":  # ladder rungs on its back
+			for i in 5: Look.part(body, "box", Vector3(r * 2.6, 0.16, 0.16), Vector3(0, h * 0.45 + i * r * 0.55, r * 0.95), Look.GOLD)
+			for x in [-1, 1]: Look.part(body, "box", Vector3(0.18, h * 0.85, 0.18), Vector3(x * r * 1.1, h * 0.72, r * 0.95), Look.GOLD)
+		"bellringer":
+			Look.part(body, "tube", Vector3(r * 1.7, h * 0.5, r * 0.8), Vector3(0, h * 0.3, 0), Look.GOLD)
+			for x in [-1, 1]: Look.part(body, "tube", Vector3(r * 0.5, r * 0.7, r * 0.25), Vector3(x * r * 1.3, h * 0.55, 0), Look.GOLD.darkened(0.2))
+		"mother":
+			for i in 8:
+				var a := (i - 3.5) * 0.38
+				body.add_child(Look.board(Look.pts([0, r * 2.2, r * 0.22, r * 0.5, 0, 0, -r * 0.22, r * 0.5]), 0.08, Look.STEEL, Vector3(sin(a) * r * 0.8, h * 0.6 + cos(a) * r * 0.5, r * 0.7), Vector3(0, 0, -a)))
+		"mimic":
+			var box := Look.box_chest(0, 0.7)
+			box.scale = Vector3.ONE * 1.2
+			box.rotation.y = 0.0
+			body.add_child(box)
+			for i in 6: Look.part(body, "tube", Vector3(0.09, 0.28, 0.0), Vector3(-0.5 + i * 0.2, 0.85, -0.45), Look.WHITE)
+			Look.part(body, "box", Vector3(0.4, 0.06, 0.9), Vector3(0, 0.72, -0.8), Look.RED, Vector3(-0.3, 0, 0))
 
 func middle() -> Vector3:
 	return position + Vector3(0, height * 0.6, 0)
@@ -221,8 +277,12 @@ func _physics_process(dt: float) -> void:
 	knock = knock.lerp(Vector3.ZERO, minf(1.0, 7.0 * dt))
 	velocity = Vector3(go.x + knock.x, velocity.y - 17.0 * dt, go.z + knock.z)
 	move_and_slide()
-	if position.y < -8 or Vector2(position.x, position.z).length() > game.arena.size + 2.0:
-		position = game.arena.free_spot(8.0, game.player.position)
+	if position.y < home_y - 9.0:  # thrown into a chasm
+		if boss: position = game.arena.free_spot(6.0, game.player.position)
+		else:
+			game.say("%s falls out of the tower" % title, Color.GOLD)
+			game.kill_enemy(self, "fall")
+			return
 	look(dt)
 
 func flat_gap(t) -> float:
@@ -236,7 +296,7 @@ func step_toward(at: Vector3, dt: float) -> Vector3:
 	path_wait -= dt
 	if path_wait <= 0.0:
 		path_wait = randf_range(0.12, 0.2)
-		path_way = game.arena.way_to(position, at)
+		path_way = game.arena.way_to(position, at, self)
 	return path_way
 
 func slam_size() -> float:
@@ -289,7 +349,7 @@ func strike(prey) -> void:
 		"ring":
 			game.shockwave(position, damage)
 		"call":
-			for i in 2: game.spawn_enemy("skitter", position + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2)))
+			for i in 2: game.spawn_enemy("skitter", game.arena.free_spot(0.0, position))
 
 func targets(prey) -> Array:
 	return [prey] if prey == game.player else [prey, game.player]

@@ -24,5 +24,5 @@ func _physics_process(dt: float) -> void:
 	var far := Vector2(p.position.x - position.x, p.position.z - position.z).length()
 	if not done and absf(far - size) < 0.5 and p.position.y - position.y < 0.55:
 		done = p.take_hit(power, position, false) != "safe"
-	if size > game.arena.size * 2.0:
+	if size > 34.0:
 		queue_free()

@@ -1,6 +1,6 @@
 extends SceneTree
 ## Checks the rules, then a bot climbs until it dies.
-## godot --headless --fixed-fps 60 --path . --script res://tests/bot.gd -- <seed> <class> <art level> <rules|climb>
+## godot --headless --fixed-fps 60 --path . --script res://tests/bot.gd -- <seed> <class> <art level> <rules|moves|loot|floors|climb>
 
 const Save := preload("res://scripts/save.gd")
 const D := preload("res://scripts/data.gd")
@@ -23,15 +23,15 @@ func check(ok: bool, what: String) -> void:
 func run() -> void:
 	var a := OS.get_cmdline_user_args()
 	seed(int(a[0]))
-	Save.path = "user://test_%s_%s_%s.json" % [a[0], a[1], a[2]]
+	Save.path = "user://test_%s.json" % "_".join(a)
 	if FileAccess.file_exists(Save.path): DirAccess.remove_absolute(Save.path)
 	game = load("res://main.tscn").instantiate()
 	root.add_child(game)
 	await physics_frame
 	seed(int(a[0]))
 	for art in game.save.arts: game.save.arts[art].level = int(a[2])
-	if a[3] == "rules": await rules()
-	else: await climb(a[1])
+	if a[3] == "climb": await climb(a[1])
+	else: await call(a[3])
 	DirAccess.remove_absolute(Save.path)
 	print("RESULT %s: %d passed, %d failed" % [" ".join(a), passes, fails])
 	quit(1 if fails > 0 or passes == 0 else 0)
@@ -46,16 +46,24 @@ func ticks(n: int) -> void:
 	for i in n: await physics_frame
 
 func quiet_floor() -> void:
-	game.waves = []
+	## An empty practice room.
+	if game.arena.rooms.size() > 1:
+		game.new_world(false, true)
+		game.arena.blocks = []
+	game.room = null
 	for e in game.enemies.duplicate(): e.free()
 	game.enemies = []
-	game.cleared = true
+	for x in game.pickups: x.queue_free()
+	game.pickups = []
+	game.delayed = []
+	p.cry_left = 0.0
 	p.position = Vector3(0, 0.05, 0)
 	p.rotation = Vector3.ZERO
 	p.hp = p.max_hp
 	p.hurt_safe = 0.0
 	p.stamina = 100.0
 	p.mana = p.max_mana
+	p.safe_spot = Vector3.ZERO
 
 func dummy(kind: String, at: Vector3):
 	var e = game.spawn_enemy(kind, at)
@@ -98,16 +106,18 @@ func rules() -> void:
 	await ticks(30)
 	for id in D.POWERS:
 		quiet_floor()
-		for i in 3: dummy("brute", Vector3(i - 1, 0, -4))
+		for i in 3: tough(Vector3(i - 1, 0, -4))  # they must live: some bonuses recharge powers on a kill
 		await ticks(2)
 		var total: float = game.enemies.reduce(func(s, x): return s + x.hp, 0.0)
-		p.powers[0] = {id = id, level = 1, wait = 0.0}
+		p.powers[0] = {id = id, level = 1, wait = 0.0, runes = []}
 		p.mana = 999; p.hp = p.max_hp * 0.5
-		if id == "meteor": p.head.rotation.x = -0.4
+		if id in ["meteor", "star_fall", "thunder_drop", "sword_rain", "venom_cloud", "void_orb"]: p.head.rotation.x = -0.4
 		check(p.cast(0), id + " casts")
 		await ticks(150)
 		p.head.rotation.x = 0
 		if id == "mend": check(p.hp > p.max_hp * 0.7, "mend heals")
+		elif id == "war_cry": check(p.cry_left > 0 and p.s("damage") >= 0.4, "war cry strengthens")
+		elif id == "time_stop": check(game.enemies.all(func(x): return x.state == "frozen"), "time stop freezes everyone")
 		else: check(game.enemies.reduce(func(s, x): return s + x.hp, 0.0) < total, id + " deals damage")
 		check(not p.cast(0) or D.POWERS[id].cooldown < 2.5, id + " has a cooldown")
 		for s in game.summons.duplicate(): game.lose_summon(s)
@@ -115,73 +125,360 @@ func rules() -> void:
 		game.changes = [c]
 		game.floor_number = 4
 		game.load_floor()
-		await ticks(150)
-		check(game.enemies.size() + game.waves.size() > 0 or game.cleared, c + " floor runs")
-	game.changes = ["swarm"]; game.plan_waves()
-	var many: int = game.waves.reduce(func(s, w): return s + w.size(), 0)
-	game.changes = ["giants"]; game.plan_waves()
-	check(many > game.waves.reduce(func(s, w): return s + w.size(), 0) * 2, "swarm brings far more than giants")
+		await enter("fight")
+		await ticks(90)
+		check(game.enemies.size() > 0, c + " floor runs")
+	var r: Dictionary = game.room
+	game.changes = ["swarm"]; game.plan_waves(r)
+	var many: int = r.waves.reduce(func(s, w): return s + w.size(), 0)
+	game.changes = ["giants"]; game.plan_waves(r)
+	check(many > r.waves.reduce(func(s, w): return s + w.size(), 0) * 2, "swarm brings far more than giants")
 	game.changes = []; p.refresh()
-	await moves()
-	await elements()
+
+func enter(kind: String) -> Dictionary:
+	## Stands in the middle of a room of this kind.
+	var list: Array = game.arena.rooms.filter(func(x): return x.kind == kind)
+	if list.is_empty(): return {}
+	for i in 60:  # clear of the doors
+		p.position = game.arena.free_spot(0.0, list[0].center, list[0])
+		if list[0].doors.all(func(d): return d.body.position.distance_to(p.position) > 4.5): break
+	p.hurt_safe = 99.0
+	await ticks(4)
+	return list[0]
+
+func finish() -> void:
+	## Wins the current room.
+	for i in 400:
+		if game.room == null: return
+		for e in game.enemies.duplicate(): game.kill_enemy(e, "none")
+		await ticks(1)
+
+func floors() -> void:
+	await begin("swordsman")
+	var kinds := {}
+	for i in 60:
+		game.floor_number = 1 + i
+		game.changes = []
+		game.load_floor()
+		await ticks(12)  # the paths are ready a few frames later
+		var a = game.arena
+		for m in a.rooms: kinds[m.kind] = true
+		var lost: Array = a.rooms.filter(func(m): return not reachable(a.rooms[0], m))
+		check(a.whole, "floor %d is whole" % (i + 1))
+		var cut := 0
+		for t in a.tiles: cut += int(a.tiles[t].get("cut", false))
+		check(cut < 8, "few corners of floor %d are cut off: %d tiles" % [i + 1, cut])
+		check(lost.is_empty(), "every room of floor %d can be walked to: %s" % [i + 1, lost.map(func(m): return [m.kind, m.shape, m.y])])
+		check(a.braziers.size() > 0, "floor %d has braziers" % (i + 1))
+		check(a.exit_room().kind == ("boss" if (i + 1) % 5 == 0 else "exit"), "floor %d has the right exit" % (i + 1))
+		var bad: Array = game.pickups.filter(func(x): return a.room_at(x.position) == null or a.over_pit(x.position))
+		check(bad.is_empty(), "nothing lies out of reach on floor %d" % (i + 1))
+	print("INFO  floors rebuilt: %d of 60" % game.rebuilds)
+	check(kinds.size() == 9, "all nine kinds of rooms appear: %s" % [kinds.keys()])
+	game.floor_number = 3; game.load_floor()
+	var stray = dummy("mimic", game.arena.rooms[0].center)
+	var r: Dictionary = await enter("fight")
+	check(game.arena.room_at(stray.position) == r, "a mimic left behind follows you into a fight")
+	check(game.room == r and r.doors.all(func(d): return d.locked), "a fight locks its doors")
+	await ticks(60); check(game.enemies.size() > 0, "and enemies come")
+	check(game.enemies.all(func(e): return game.arena.room_at(e.position) == r), "inside the room")
+	await finish()
+	check(game.room == null and r.state == "done" and not r.doors.any(func(d): return d.locked), "winning opens them")
+	var gifts: Array = game.pickups.filter(func(x): return x.group == game.next_group)
+	check(gifts.size() == 3 and gifts[0].kind == "relic", "with three relics to choose from")
+	game.use(gifts[1], 0)
+	check(p.relics.has(gifts[1].id) and not game.pickups.has(gifts[0]) and not game.pickups.has(gifts[2]), "taking one removes the others")
+	var pits: Array = []
+	for i in 12:
+		pits = game.arena.tiles.keys().filter(func(t): return game.arena.tiles[t].pit)
+		if pits: break
+		game.load_floor()
+	if check_that(not pits.is_empty(), "some rooms have chasms"):
+		var m: Dictionary = game.arena.rooms[game.arena.tiles[pits[0]].room]
+		m.state = "done"
+		p.position = game.arena.free_spot(0.0, m.center, m); p.velocity = Vector3.ZERO; p.hp = p.max_hp; await ticks(40)
+		var e = dummy("husk", game.arena.middle_of(pits[0], m.y + 1)); var n: int = game.kills
+		await ticks(120); check(not is_instance_valid(e) or e.dead, "enemies fall to their death"); check(game.kills == n + 1, "which counts as yours")
+		p.position = game.arena.middle_of(pits[0], m.y + 1); await ticks(150)
+		check(game.arena.solid_ground(p.position, 0.2) and p.hp < p.max_hp and p.hp > 0, "you climb back out, a little hurt")
+	for boss in [false, true]:
+		game.floor_number = 5 if boss else 7; game.changes = []; game.load_floor()
+		await enter("boss" if boss else "exit"); await ticks(50)
+		check((game.boss != null) == boss, "the boss waits only on boss floors")
+		await finish()
+		var ladders: Array = game.pickups.filter(func(x): return x.kind == "ladder")
+		check(ladders.size() == 2 and game.cleared, "two ladders after winning the last room")
+		check(ladders[1].changes.size() == ladders[0].changes.size() + 1, "the risky ladder has one more change")
+		if boss: continue
+		game.use(ladders[1], 0)
+		check(game.mode == "boon" and game.risky, "ladder leads to a gift")
+		var had: int = total_relics()
+		game.take_boon(0)
+		check(game.floor_number == 8 and game.playing() and total_relics() == had + 1, "climbing goes up one floor")
+
+func check_that(ok: bool, what: String) -> bool:
+	check(ok, what)
+	return ok
+
+func total_relics() -> int:
+	return p.relics.values().reduce(func(a, b): return a + b, 0)
+
+func reachable(from: Dictionary, to: Dictionary) -> bool:
+	var goal: Vector3 = to.center + (Vector3(0, 0, -9.5) if to.kind == "exit" else Vector3.ZERO)
+	var path := NavigationServer3D.map_get_path(game.get_world_3d().navigation_map, from.center, goal, true)
+	return not path.is_empty() and Vector2(path[-1].x - goal.x, path[-1].z - goal.z).length() < 2.5
+
+func loot() -> void:
+	await begin("swordsman")
+	await gear_checks()
+	await relic_checks()
+	await rune_checks()
+	await forge_checks()
+	await shop_checks()
 	await pages()
-	for u in D.UNIQUES: p.stats[u[0]] = 1.0
 	quiet_floor()
-	p.phoenix_ready = true
+	p.stats["phoenix"] = 1; p.phoenix_left = 1; p.hurt_safe = 0; p.stats.erase("r_halo")
 	check(p.take_hit(99999, Vector3(0, 0, -1), false) == "hit" and p.hp > 0 and game.playing(), "phoenix saves you once")
-	var item: Dictionary = D.make_item(5, 0.0, "chest", 3)
-	var before: float = p.s("armor")
-	p.equip(item)
-	check(p.s("armor") > before, "armor counts when worn")
-	game.floor_number = 7; game.changes = []
-	quiet_floor(); game.cleared = false
-	await ticks(3)
-	check(game.pickups.filter(func(x): return x.kind == "ladder").size() == 2, "two ladders after a clear")
-	var ladders: Array = game.pickups.filter(func(x): return x.kind == "ladder")
-	check(ladders[1].changes.size() == ladders[0].changes.size() + 1, "the risky ladder has one more change")
-	game.use(ladders[1], 0)
-	check(game.mode == "boon" and game.risky, "ladder leads to boons")
-	p.gold = 1000
-	var cut: float = p.cut_power()
-	check(game.buy("temper") and p.cut_power() > cut, "tempering raises damage")
-	game.take_boon(0)
-	check(game.floor_number == 8 and game.playing() and p.boons.size() == 1, "climbing goes up one floor")
-	p.hurt_safe = 0; p.phoenix_ready = false
+	p.hurt_safe = 0; p.stats.erase("r_halo")
 	var echoes: int = game.save.echoes
 	game.train("blade", 500.0)
 	p.take_hit(99999, Vector3.ZERO, false)
 	check(game.mode == "dead" and game.save.echoes > echoes, "death pays echoes")
 	var again = Save.new()
 	check(again.arts.blade.level == game.save.arts.blade.level and again.arts.blade.level > 1, "arts survive on disk")
+	check(again.relics_seen.size() == game.save.relics_seen.size() and again.styles.size() > 0, "so do finds")
 	var tally := [0, 0, 0, 0, 0]
 	for i in 5000: tally[D.roll_rarity(0.0)] += 1
 	check(tally[0] > tally[1] and tally[1] > tally[2] and tally[2] > tally[3] and tally[3] > tally[4] and tally[4] > 0, "rarities fall off: %s" % [tally])
+
+func bare() -> void:
+	## Nothing but a plain sword.
+	for s in p.gear.keys(): if s != "weapon": p.gear.erase(s)
+	p.gear.weapon = D.make_item(1, 0.0, "weapon", 0, "longsword", 0)
+	p.relics = {}; p.runes = []; p.bag = []
+	p.refresh(); p.hp = p.max_hp
+
+func gear_checks() -> void:
+	bare(); await fresh()
+	for slot in D.SLOTS:
+		var it: Dictionary = D.make_item(6, 1.0, slot.trim_suffix("2"), 2)
+		p.equip(it)
+		check(p.gear.get(slot) == it, slot + " can be worn")
+	check(D.ARMOR.size() * D.SETS.size() > 0 and p.gear.size() == 10, "ten slots")
+	for id in D.SETS:
+		bare()
+		var base: Dictionary = p.stats.duplicate()
+		for i in 4:
+			var it: Dictionary = D.make_item(6, 0.0, D.STYLED[i], 0)
+			it.style = id; it.mods = {}
+			p.equip(it)
+			if i == 1: check(D.SETS[id].two.keys().all(func(k): return p.s(k) > base.get(k, 0.0) + 0.001), id + " two-piece bonus")
+		check(D.SETS[id].four.keys().all(func(k): return p.s(k) > base.get(k, 0.0) + 0.001), id + " four-piece bonus")
+	bare()
+	for t in D.WEAPONS:
+		p.equip(D.make_item(6, 0.0, "weapon", 1, t))
+		await fresh()
+		var e = dummy("brute", Vector3(0, 0, -2.2)); e.hp = 9999; e.max_hp = 9999; await ticks(2)
+		var seen := {}
+		for i in p.weapon().chain.size():
+			await fresh_blow()
+			seen[p.move_name] = true
+			for j in 200:
+				await ticks(1)
+				if p.act == "ready": break
+		check(e.hp < 9999, t + " hits")
+		check(seen.size() == D.WEAPONS[t].chain.reduce(func(s, m): s[m] = true; return s, {}).size(), t + " uses its own moves: %s" % [seen.keys()])
+	bare()
+
+func fresh_blow() -> void:
+	p.press_attack(); p.holding = false
+	await ticks(2)
+
+func relic_checks() -> void:
+	bare()
+	for id in D.RELICS:  # every relic does something you can measure
+		var mods: Dictionary = D.RELICS[id].mods
+		var before: Dictionary = p.stats.duplicate()
+		p.add_relic(id); p.add_relic(id)
+		check(mods.keys().all(func(k): return absf(p.s(k) - before.get(k, 0.0) - 2.0 * mods[k]) < 0.001), id + " stacks")
+		p.relics = {}; p.refresh()
+	await fresh()
+	# Each trigger, with enough copies that chance plays no part.
+	for pair in [["foxfire", "fire"], ["icicle", "frost"], ["bell", "storm"], ["toad", "venom"]]:
+		await with({pair[0]: 12})
+		var e = tough(Vector3(0, 0, -2)); game.hurt_enemy(e, 10, "blade", 0.0)
+		check(e.status.has(pair[1]), pair[0] + " applies " + pair[1])
+	await with({talisman = 13})
+	var far = tough(Vector3(0, 0, -9)); var near = tough(Vector3(0, 0, -2))
+	await ticks(2); game.hurt_enemy(near, 10, "blade", 0.0); await ticks(150)
+	check(near.hp < 9989 or far.hp < 9999, "talismans seek enemies")
+	await with({storm_jar = 6})
+	near = tough(Vector3(0, 0, -2)); far = tough(Vector3(2, 0, -4))
+	for i in 40: game.hurt_enemy(near, 10, "blade", 0.0)
+	check(far.hp < 9999, "a storm jar chains lightning")
+	await with({gourd = 1})
+	near = dummy("husk", Vector3(0, 0, -3)); far = tough(Vector3(1.5, 0, -3)); game.kill_enemy(near, "blade"); await ticks(12)
+	check(far.hp < 9999, "a gourd makes the slain explode")
+	await with({kunai = 1}); far = tough(Vector3(0, 0, -8)); p.wish = Vector2(0, 1); p.dash(); await ticks(30)
+	check(far.hp < 9999, "dashing throws kunai")
+	await with({geta = 1}); far = tough(Vector3(1.5, 0, 0)); p.position.y = 2.5; await ticks(60)
+	check(far.hp < 9999, "geta shake the ground on landing")
+	await with({lantern = 1}); p.hp = 50; game.kill_enemy(dummy("husk", Vector3(0, 0, -3)), "blade")
+	check(p.hp > 52, "a lantern heals on a kill")
+	await with({mirror = 1}); far = tough(Vector3(0, 0, -5)); p.press_guard(); p.guarding = false
+	p.take_hit(5, far.position, true, far); await ticks(60); check(far.hp < 9999, "a mirror answers parries")
+	await with({halo = 1}); check(p.take_hit(30, Vector3(0, 0, -2), false) == "safe" and p.hp == p.max_hp, "a halo blocks a hit")
+	p.hurt_safe = 0; check(p.take_hit(5, Vector3(0, 0, -2), false) == "hit", "and then must recover")
+	await with({needle = 1}); near = tough(Vector3(0, 0, -2)); near.hp = 700; game.hurt_enemy(near, 10, "blade", 0.0)
+	check(near.dead, "a needle executes the weak")
+	await with({orbit = 2}); far = tough(Vector3(2, 0, 0)); await ticks(60); check(far.hp < 9999 and p.orbiters.get_child_count() >= 2, "orbiting blades cut")
+	await with({dragon = 1}); far = tough(Vector3(0, 0, -7)); game.dragon_wait = 0.1; await ticks(80); check(far.hp < 9999, "a dragon pearl drops meteors")
+	await with({void_heart = 13}); far = tough(Vector3(3, 0, -4)); game.kill_enemy(dummy("husk", Vector3(0, 0, -4)), "blade"); await ticks(150)
+	check(far.hp < 9999, "a void heart opens voids")
+	await with({whistle = 17}); game.kill_enemy(dummy("husk", Vector3(0, 0, -4)), "blade"); check(game.summons.size() > 0, "a whistle calls wolves")
+	for s in game.summons.duplicate(): game.lose_summon(s)
+	await with({twin_shadow = 5}); near = tough(Vector3(0, 0, -4)); p.powers[0] = {id = "chain_lightning", level = 1, wait = 0.0, runes = []}; p.cast(0)
+	var once: float = 9999 - near.hp; await ticks(40); check(9999 - near.hp > once * 1.5, "a twin shadow casts again")
+	await with({dice = 3}); p.stats.crit = 2.0; near = tough(Vector3(0, 0, -2)); p.powers[0].wait = 5.0; game.hurt_enemy(near, 10, "blade", 0.0); check(p.powers[0].wait < 4.0, "fate dice recharge powers")
+	await with({star = 5}); var weak: float = p.cut_power(); game.kills += 100; check(p.cut_power() > weak * 1.5, "a fallen star grows")
+	await with({mask = 2}); weak = p.cut_power(); p.hp = 10; check(p.cut_power() > weak * 1.4, "a mask rages at low health")
+	await with({festival = 1}); far = tough(Vector3(3, 0, -5)); game.kill_enemy(dummy("husk", Vector3(-3, 0, -5)), "blade"); await ticks(120); check(far.hp < 9999, "festival bombs launch fireworks")
+	await with({twilight = 1}); near = tough(Vector3(0, 0, -2)); var before: int = game.reactions_seen.size(); game.reactions_seen.clear()
+	game.hurt_enemy(near, 10, "blade", 0.0); game.hurt_enemy(near, 10, "blade", 0.0); check(game.reactions_seen.has("fire+frost"), "twilight reacts with itself"); 
+	# A build with everything, many times over, must stay stable.
+	var all := {}
+	for id in D.RELICS: all[id] = 5
+	await with(all)
+	for i in 14: tough(Vector3(sin(i) * 5, 0, cos(i) * 5)).hp = 900
+	var t0 := Time.get_ticks_msec()
+	for i in 240:
+		if p.act == "ready": p.press_attack(); p.holding = false
+		if i % 50 == 0: p.wish = Vector2(0, 1); p.dash()
+		await ticks(1)
+	var took := Time.get_ticks_msec() - t0
+	check(took < 4500, "five of every relic runs smoothly: %d ms for 240 frames" % took)
+	bare(); await fresh()
+
+func tough(at: Vector3):
+	var e = dummy("brute", at)
+	e.max_hp = 9999.0; e.hp = 9999.0; e.element = ""
+	return e
+
+func with(owned: Dictionary) -> void:
+	await fresh()
+	for s in game.summons.duplicate(): game.lose_summon(s)
+	p.relics = owned
+	p.halo_wait = 0.0
+	p.refresh()
+	p.hp = p.max_hp
+	await ticks(1)
+
+func rune_checks() -> void:
+	await with({})
+	p.powers[0] = {id = "frost_nova", level = 1, wait = 0.0, runes = []}
+	p.runes = ["swift", "fire", "giant"]
+	var wait: float = p.power_wait(p.powers[0])
+	check(p.socket(0, "swift") and p.socket(0, "fire") and not p.socket(0, "giant"), "two runes fit in a power")
+	check(p.power_wait(p.powers[0]) < wait * 0.7 and p.power_element(p.powers[0]) == "fire", "they change it")
+	var e = tough(Vector3(0, 0, -3)); p.mana = 99; p.cast(0); check(e.status.has("fire"), "a frost nova that burns")
+	p.unsocket(0); check(p.runes.size() == 3, "runes come out again")
+	for id in ["twin", "echo"]:
+		await with({}); p.stats.crit = -1.0; p.powers[0] = {id = "frost_nova", level = 1, wait = 0.0, runes = []}; p.mana = 99
+		e = tough(Vector3(0, 0, -3)); p.cast(0); await ticks(80); var once: float = 9999 - e.hp
+		await with({}); p.stats.crit = -1.0; p.powers[0].wait = 0.0; p.powers[0].runes = [id]; p.mana = 99
+		e = tough(Vector3(0, 0, -3)); p.cast(0); await ticks(80); check(9999 - e.hp > once * 1.15, id + " rune adds damage")
+	p.powers[0].runes = []; p.runes = []
+	for id in ["mend", "gale", "meteor"]: p.learn(id)
+	check(p.powers.all(func(x): return x != null) and p.learn("blink_strike") == "meteor", "four powers, and a fifth replaces the last")
+	check(p.learn("mend") == "" and p.powers.filter(func(x): return x.id == "mend")[0].level == 2, "a second tome raises the level")
+
+func forge_checks() -> void:
+	bare(); await fresh()
+	p.gold = 5000
+	var cut: float = p.cut_power()
+	check(game.temper(p.gear.weapon) and p.cut_power() > cut, "tempering raises damage")
+	p.equip(D.make_item(6, 0.0, "chest", 3)); var armor: float = p.s("armor")
+	game.temper(p.gear.chest); check(p.s("armor") > armor, "and armor")
+	var mods: Dictionary = p.gear.chest.mods.duplicate(); game.reforge(p.gear.chest)
+	check(p.gear.chest.mods != mods, "reforging changes the bonuses")
+	p.bag = []
+	for i in 3: p.bag.append(D.make_item(5, 0.0, "", 1, "", 1))
+	var made = game.fuse_items(1)
+	check(made != null and made.rarity == 2 and p.bag == [made], "three uncommon become one rare")
+	check(game.fuse_items(1) == null and p.bag.size() == 1, "and not without three")
+	for id in D.RELICS:
+		if not D.RELICS[id].has("fused"): continue
+		p.relics = {}
+		for x in D.RELICS[id].fused: p.add_relic(x)
+		check(game.fuse_relics(id) and p.relics == {id: 1}, id + " can be fused")
+	p.relics = {}; p.refresh()
+
+func shop_checks() -> void:
+	bare(); await fresh()
+	for rank in 3:
+		p.gold = 1000
+		var c = game.add_pickup("chest", rank, Vector3(0, 0, -3)); c.cost = 50 if rank else 0
+		var n: int = game.pickups.size(); game.use(c, 0)
+		check(game.pickups.size() >= n and p.gold == (950 if rank else 1000), "chest %d opens" % rank)
+	quiet_floor()
+	p.gold = 10
+	var ware = game.add_pickup("relic", "clover", Vector3(0, 0, -2)); ware.set_cost(50)
+	game.use(ware, 0); check(p.relics.is_empty() and game.pickups.has(ware), "no gold, no goods")
+	p.gold = 60; game.use(ware, 0); check(p.relics == {clover = 1} and p.gold == 10, "buying takes the gold")
+	var blood = game.add_pickup("shrine", "blood", Vector3(0, 0, -2)); p.hp = p.max_hp
+	game.use(blood, 0); check(p.hp < p.max_hp * 0.7 and game.pickups.size() == 3, "blood buys a choice of relics")
+	quiet_floor(); p.gold = 1000; var mirror = game.add_pickup("shrine", "mirror", Vector3(0, 0, -2)); mirror.set_cost(90)
+	game.use(mirror, 0); check(p.relics.clover == 2 and p.gold == 910, "mirrors copy a relic")
+	var luck = game.add_pickup("shrine", "chance", Vector3(0, 0, -2)); luck.set_cost(1)
+	var had := total_relics(); p.gold = 100000
+	for i in 12: game.use(luck, 0)
+	check(total_relics() > had and total_relics() < had + 12, "chance sometimes pays")
+	p.relics = {}; p.refresh()
 
 # --- The climb ---
 
 func climb(id: String) -> void:
 	await begin(id)
+	game.hud.visible = false
+	game.hud.set_process(false)  # nobody is watching
+	if OS.has_environment("START"):  # as strong as a usual climb is by this floor
+		var f := int(OS.get_environment("START"))
+		for i in f:
+			for j in 7: p.add_relic(D.roll_relic(0.4 + i * 0.03))
+			for j in 5:
+				var it: Dictionary = D.make_item(i + 1, 0.4)
+				if D.item_worth(it) > D.item_worth(p.rival(it)): p.equip(it)
+			if i % 2: p.learn(D.POWERS.keys().pick_random())
+		p.gear.weapon.plus = f
+		p.refresh(); p.hp = p.max_hp
+		game.floor_number = f; game.changes = game.roll_changes(game.base_changes()); game.load_floor()
 	var log_line := []
 	var last := 0
+	var low := 1.0
+	var hurt := 0.0
+	var was: float = p.hp
+	var sample := {}
 	var t0 := 0.0
 	var stuck := 0.0
-	while Time.get_ticks_msec() - started < 40000:
+	while Time.get_ticks_msec() - started < 50000:
 		await physics_frame
+		low = minf(low, p.hp / p.max_hp)
+		hurt += maxf(0.0, was - p.hp); was = p.hp
+		for e in game.enemies: if e.kind == "husk" and not e.elite: sample = {hit = e.damage, hp = e.max_hp}
 		if game.floor_number != last:
 			last = game.floor_number
 			stuck = game.run_time
 		match game.mode:
 			"dead": break
 			"boon":
-				log_line.append("F%d %ds hp%d%%" % [game.floor_number, game.run_time - t0, 100 * p.hp / p.max_hp])
+				log_line.append("F%d %ds low%d%% r%d, took %d of %d, husk hits %d has %d, cut %d" % [game.floor_number, game.run_time - t0, low * 100, total_relics(), hurt, p.max_hp, sample.get("hit", 0), sample.get("hp", 0), p.cut_power()])
+				low = 1.0; hurt = 0.0
 				t0 = game.run_time
 				if game.floor_number >= MAX_FLOOR: break
-				if p.hp < p.max_hp * 0.6: game.buy("heal")
-				while game.buy("temper"): pass
 				game.take_boon(0)
 			"play":
-				if game.run_time - stuck > 100.0:
-					check(false, "floor %d finishes within 100 seconds (%s)" % [last, game.enemies.map(func(e): return [e.kind, e.state, e.position])])
+				if game.run_time - stuck > 420.0:
+					check(false, "floor %d finishes within 7 minutes (%s, %s, %s)" % [last, game.enemies.map(func(e): return [e.kind, e.state, e.position]), game.room.kind if game.room != null else "walking", p.position])
 					break
 				play()
 		if game.mode == "dead": break
@@ -194,7 +491,7 @@ func face(at: Vector3) -> void:
 	p.head.rotation.x = clampf(atan2(gap.y, Vector2(gap.x, gap.z).length()), -1.2, 1.2)
 
 func walk(to: Vector3) -> void:
-	var way: Vector3 = game.arena.way_to(p.position, to)
+	var way: Vector3 = game.arena.way_to(p.position, to, p)
 	p.wish = Vector2(p.global_basis.x.dot(way), -p.global_basis.z.dot(way))
 
 func play() -> void:
@@ -202,16 +499,8 @@ func play() -> void:
 	p.holding = false
 	p.guarding = false
 	if p.hp < p.max_hp * 0.4: p.drink()
-	if game.cleared:
-		for it in game.pickups:
-			if it.kind == "item":
-				if D.item_worth(it.item) > D.item_worth(p.gear.get(it.item.slot)):
-					game.use(it, 1)
-					return
-			elif it.kind == "tome" and p.powers[1] == null:
-				game.use(it, 1)
-				return
-		game.use(game.pickups.filter(func(x): return x.kind == "ladder")[0], 0)
+	if game.room == null:
+		wander()
 		return
 	var foe = null
 	var near := 99.0
@@ -236,16 +525,98 @@ func play() -> void:
 	for c in game.world.get_children():
 		if c.has_method("touch") and c.hostile and c.position.distance_to(p.eye()) < 2.2 and randf() < 0.05: p.press_guard()
 		elif c.get("ring") != null and absf(c.position.distance_to(p.position) - c.size) < 1.6 and randf() < 0.12: p.jump()
+	if game.room.id != fight_id or game.floor_number != fight_floor or game.kills != fight_kills:
+		fight_id = game.room.id; fight_floor = game.floor_number; fight_kills = game.kills; fight_time = game.run_time
+	if OS.has_environment("TALK") and int((game.run_time - fight_time) * 60) % 1500 == 1499:
+		print("LONG FIGHT %.0fs in %s %s %s at %s act %s" % [game.run_time - fight_time, game.room.kind, game.room.shape, game.room.center, p.position, p.act])
+		for e in game.enemies: print("   %s %s hp %d/%d at %s vel %s gap %.1f clear %s way %s same room %s" % [e.kind, e.state, e.hp, e.max_hp, e.position, e.velocity, e.flat_gap(p), game.clear_path(p.eye(), e.middle()), NavigationServer3D.map_get_path(game.get_world_3d().navigation_map, p.position, e.position, true).slice(0, 3), game.arena.room_at(e.position) == game.room])
 	if foe == null:
 		return
 	face(foe.middle())
-	for i in 2:
+	for i in 4:
 		var power = p.powers[i]
 		if power != null and power.wait <= 0.0 and p.mana >= p.power_cost(power) and near < 7.0 and (power.id != "mend" or p.hp < p.max_hp * 0.6): p.cast(i)
 	if near > p.weapon().reach * 0.75 or not game.clear_path(p.eye(), foe.middle()): walk(foe.position)
 	elif p.act == "ready": p.press_attack(); p.holding = false
 
 # --- New movement, combat and pages ---
+
+var fight_id := -1
+var fight_floor := 0
+var fight_kills := 0
+var fight_time := 0.0
+var goal = null       # a pickup or a room the bot is walking to
+var goal_time := 0.0
+var mark := Vector3.ZERO   # where the bot was when it last got anywhere
+var mark_time := 0.0
+var given_up := []
+
+func wants(it) -> bool:
+	if it in given_up or it.cost > p.gold: return false
+	match it.kind:
+		"item": return D.item_worth(it.item) > D.item_worth(p.rival(it.item)) * 1.02
+		"relic", "chest": return true
+		"flask", "ladder": return true
+		"rune": return p.powers.any(func(x): return x != null and x.runes.size() < 2)
+		"tome": return p.powers.any(func(x): return x == null or x.id == it.power)
+		"forge": return p.gold >= 40
+		"shrine": return it.id == "blood" and p.hp > p.max_hp * 0.8
+	return false
+
+func wander() -> void:
+	## Between fights: collect what is useful, see every room, then climb.
+	var at := Vector3.ZERO
+	if goal is Object and (not is_instance_valid(goal) or goal not in game.pickups or not wants(goal)): goal = null
+	if goal is Dictionary and goal.get("visited", false): goal = null
+	if goal == null:
+		goal_time = game.run_time
+		var here = game.arena.room_at(p.position)
+		var best := 1e9
+		for it in game.pickups:
+			var m = game.arena.room_at(it.position)
+			if m != null and m.seen and it.kind != "ladder" and wants(it) and it.position.distance_to(p.position) < best:
+				best = it.position.distance_to(p.position); goal = it
+		if goal == null:
+			var far: Dictionary = game.arena.distances(here.id if here != null else 0)
+			for m in game.arena.rooms:
+				var d: float = far[m.id] + (100.0 if m.kind in ["exit", "boss"] else 0.0)
+				if not m.get("visited", false) and d < best: best = d; goal = m
+		if goal == null:
+			for it in game.pickups: if it.kind == "ladder": goal = it; break
+	if goal == null: return
+	if goal_time == game.run_time and OS.has_environment("TALK"): print("%.0fs -> %s hp%d r%d" % [game.run_time, goal.kind, p.hp, total_relics()])
+	at = goal.center if goal is Dictionary else goal.position
+	face(Vector3(at.x, p.eye().y, at.z))
+	walk(at)
+	if p.position.distance_to(mark) > 1.5: mark = p.position; mark_time = game.run_time
+	if OS.has_environment("TALK") and int((game.run_time - maxf(mark_time, goal_time)) * 60) == 240:
+		var path := NavigationServer3D.map_get_path(game.get_world_3d().navigation_map, p.position, at, true)
+		for m in game.arena.rooms: print("  ROOM ", [m.id, m.kind, m.shape, m.center, m.box, m.links], " path from here ", reachable({center = p.position}, m), " from start ", reachable(game.arena.rooms[0], m))
+		for h in game.arena.halls: print("  HALL ", [h.a, h.b, h.shift, h.from, h.to])
+		print("STUCK at %s going to %s, path %s" % [p.position, at, path.slice(0, 4)])
+		for i in p.get_slide_collision_count(): print("   touching ", p.get_slide_collision(i).get_normal(), " ", p.get_slide_collision(i).get_collider(), " ", p.get_slide_collision(i).get_collider_shape().position, p.get_slide_collision(i).get_collider_shape().shape)
+	if game.run_time - goal_time > 45.0:
+		if goal is Dictionary: check(false, "bot can reach the %s room (%s) from %s" % [goal.kind, goal.shape, p.position]); goal.visited = true
+		else: given_up.append(goal)
+		goal = null
+		return
+	var gap := Vector2(at.x - p.position.x, at.z - p.position.z).length()
+	if goal is Dictionary:
+		if gap < 5.0 or goal.state == "done": goal.visited = true
+	elif gap < 2.4:
+		var it = goal
+		goal = null
+		if it.kind == "forge":
+			while p.gold >= game.temper_price(p.gear.weapon) and game.temper(p.gear.weapon): pass
+			for id in D.fusions_for(p.relics): game.fuse_relics(id)
+			for id in p.runes.duplicate():
+				for i in 4: if p.socket(i, id): break
+			for i in 4: while game.fuse_items(i) != null: pass
+			given_up.append(it)
+			return
+		if it.kind == "tome" or it.kind != "item": game.use(it, 0)
+		else: game.use(it, 1)
+		game.scrap_common()
 
 func fresh() -> void:
 	quiet_floor()
@@ -260,7 +631,7 @@ func swing(n := 40) -> void:
 	await ticks(n)
 
 func moves() -> void:
-	game.changes = []; game.floor_number = 1; game.load_floor(); p.refresh()
+	await begin("swordsman")
 	await fresh()
 	p.jump(); await ticks(12)
 	var y: float = p.velocity.y
@@ -290,7 +661,7 @@ func moves() -> void:
 	e = dummy("husk", Vector3(0, 0, -3.6)); e.hp = 999; await ticks(2)
 	await swing(); check(e.hp < 999, "cuts step in to reach a close enemy")
 	await fresh()  # wall kick against the arena's edge
-	p.position = Vector3(0, 2.5, -game.arena.size + 0.5); p.air_time = 1.0; p.air_jumps = 0
+	p.position = Vector3(2, 2.5, -15.3); p.air_time = 1.0; p.air_jumps = 0
 	for i in 30:
 		p.wish = Vector2(0, 1); await ticks(1)
 		if p.is_on_wall_only(): break
@@ -324,6 +695,7 @@ func moves() -> void:
 	game.hurt_enemy(e, 20, "blade", 1.0); check(hp - e.hp < 6, "a shield stops light cuts")
 	game.hurt_enemy(e, 20, "blade", 3.0); check(not e.shield and e.state == "stagger", "a heavy cut breaks it")
 	await fresh()
+	await elements()
 
 func elements() -> void:
 	for key in D.REACTIONS:
@@ -350,10 +722,11 @@ func elements() -> void:
 	e.hp = 9999; game.hurt_enemy(e, 100, "echo", 0.0, "frost")
 	check(9999 - e.hp > own * 2, "the opposite element hits much harder")
 	await fresh()
-	game.load_floor(); await fresh()
-	check(game.arena.braziers.size() >= 2, "floors have braziers")
+	game.floor_number = 2; game.load_floor(); await ticks(3)
 	var b: Dictionary = game.arena.braziers[0]
-	p.position = b.at + Vector3(0, 0.05, 1.5); await ticks(2); await swing()
+	var m: Dictionary = game.arena.room_at(b.at); m.state = "done"
+	var side: Vector3 = (m.center - b.at) * Vector3(1, 0, 1)
+	p.position = b.at + side.normalized() * 1.6 + Vector3.UP * 0.05; p.rotation.y = atan2(side.x, side.z); await ticks(2); await swing()
 	check(p.blade_element == b.element and b.wait > 0, "cutting a brazier charges the blade")
 
 func pages() -> void:
@@ -362,21 +735,36 @@ func pages() -> void:
 		if full:
 			p.bag = []
 			for i in p.BAG_SIZE: p.bag.append(D.make_item(12, 4.0))
-			for i in 14: p.boons.append(D.roll_boons(3.0)[0])
-			for slot in ["helm", "chest", "boots", "ring"]: p.equip(D.make_item(12, 4.0, slot, 4))
-			p.powers[1] = {id = "meteor", level = 3, wait = 0.0}
+			for id in D.RELICS: p.add_relic(id, 3)
+			p.runes = ["twin", "fire"]
+			for slot in D.SLOTS: p.equip(D.make_item(12, 4.0, slot.trim_suffix("2"), 4))
+			p.powers[1] = {id = "meteor", level = 3, wait = 0.0, runes = ["giant"]}
 			game.changes = ["ice", "blood", "giants"]
 		for t in game.menus.RUN_TABS:
 			game.menus.tab.sheet = t[0]; game.set_mode("sheet"); await ticks(3)
 			check(game.menus.page != null and game.menus.page.get_child(0).get_child_count() > 6, "page " + t[0])
+		for mode in ["forge", "boon"]:
+			game.boon_offer = D.roll_relics(1.0); game.next_changes = ["ice"] if full else []
+			game.set_mode(mode); await ticks(3); check(game.menus.page.get_child(0).get_child_count() > 3, "page " + mode)
+	var titles := []
+	game.menus.tab.sheet = "wardrobe"; game.set_mode("sheet"); await ticks(2)
+	for b in game.menus.page_items():
+		if is_instance_valid(b) and b is Button and b.look == "button": titles.append(b.position)
+	for at in titles:
+		for b in game.menus.page_items(): if b is Button and b.look == "button" and b.position == at: b.pressed.emit(); break
+		await ticks(1)
+	check(game.save.look.hair == 1 and game.save.look.helm != "", "the wardrobe changes your look")
 	game.menus.tab.sheet = "bag"
 	game.set_mode("play")
+	p.set_view(true); await fresh(); var foe = tough(Vector3(0, 0, -2)); await ticks(2); await swing()
+	check(p.third and p.doll.visible and (not is_instance_valid(foe) or foe.hp < 9999), "you can fight seen from behind"); p.set_view(false)
 	var gold: int = p.gold
 	game.scrap(0); check(p.bag.size() == p.BAG_SIZE - 1 and p.gold > gold, "scrapping pays")
 	var item: Dictionary = p.bag[0]; p.equip_from_bag(0)
-	check(p.gear[item.slot] == item and p.bag.size() == p.BAG_SIZE - 1, "wearing swaps with the bag")
+	check(item in p.gear.values() and p.bag.size() == p.BAG_SIZE - 1, "wearing swaps with the bag")
 	p.bag.append(D.make_item(1, 0.0)); quiet_floor()
 	game.add_pickup("item", D.make_item(2, 0.0, "helm"), Vector3.ZERO)
 	var at: int = game.pickups.size(); game.use(game.pickups[-1], 0)
 	check(game.pickups.size() == at and p.bag.size() == p.BAG_SIZE, "a full bag refuses loot")
-	p.bag = []; p.boons = []; p.gear.erase("chest"); game.changes = []; p.refresh()
+	game.scrap_common(); check(p.bag.all(func(x): return x.rarity > 1 or D.item_worth(x) > D.item_worth(p.rival(x))), "scrapping the weak keeps the rest")
+	bare(); game.changes = []; p.refresh()

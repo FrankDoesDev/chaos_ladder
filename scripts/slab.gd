@@ -20,6 +20,9 @@ var level_text := ""
 var alt := Callable()    # second action: right click, or X on a controller
 var info = null          # what the details panel shows while this is hot
 var warm := 0.0
+var dark := false        # slot: something not found yet
+var waiting := true     # its photo is not taken yet
+var settle := 4         # a brand-new photo can draw white at first: paint it a few times
 
 func _ready() -> void:
 	flat = true
@@ -32,6 +35,10 @@ func _process(dt: float) -> void:
 	var goal := 1.0 if (is_hovered() or has_focus()) and not disabled else 0.0
 	if warm != goal:
 		warm = move_toward(warm, goal, dt * 7.0)
+		queue_redraw()
+	if waiting and art.begins_with("@"):
+		if Ui.Thumbs.ready_made.has(art): settle -= 1
+		waiting = settle > 0
 		queue_redraw()
 
 func _draw() -> void:
@@ -70,8 +77,8 @@ func paint_tab(r: Rect2, trim: Color) -> void:
 	Ui.fill(self, r, 9, Ui.STONE_TOP.lightened(0.12) if picked else Ui.INK.lerp(Ui.STONE_TOP, warm), Ui.STONE_LOW)
 	Ui.outline(self, r.grow(-1), 9, Ui.BRIGHT if picked else Color(trim, 0.6), 2)
 	var color := Ui.BRIGHT if picked else Ui.DIM.lerp(Ui.PARCHMENT, warm)
-	Ui.picture(self, art, Rect2(r.position + Vector2(12, 7), Vector2.ONE * (r.size.y - 14)), color)
-	Ui.text(self, Vector2(r.position.x + r.size.y + 6, r.get_center().y + 6), title, 17, color, Ui.cinzel)
+	Ui.picture(self, art, Rect2(r.position + Vector2(9, 9), Vector2.ONE * (r.size.y - 18)), color)
+	Ui.text(self, Vector2(r.position.x + r.size.y - 4, r.get_center().y + 6), title, 16, color, Ui.cinzel, 0, r.size.x - r.size.y - 4)
 	if picked: Ui.diamond(self, Vector2(r.get_center().x, r.end.y), 6, Ui.BRIGHT)
 
 func paint_card(r: Rect2, trim: Color) -> void:
@@ -100,8 +107,7 @@ func paint_card(r: Rect2, trim: Color) -> void:
 			Ui.text(self, Vector2(r.position.x + 58, y + 18), l[1], 16)
 			y += 32
 		else:
-			Ui.text(self, Vector2(x, y + 16), l, 19, Ui.PARCHMENT, Ui.bold, 1, r.size.x - 30)
-			y += 27
+			y += Ui.wrap(self, Vector2(r.position.x + 18, y), l, r.size.x - 36, 18, Ui.PARCHMENT, true) + 5
 
 func paint_slot(r: Rect2) -> void:
 	var edge := Color(0.34, 0.31, 0.36) if empty else tint
@@ -109,7 +115,7 @@ func paint_slot(r: Rect2) -> void:
 	Ui.outline(self, r, 7, Ui.INK, 5)
 	Ui.outline(self, r.grow(-1), 7, edge.lerp(Ui.BRIGHT, warm), 2)
 	if art != "":
-		Ui.picture(self, art, r.grow(-r.size.x * 0.17), Color(1, 1, 1, 0.1) if empty else tint.lightened(0.25))
+		Ui.picture(self, art, r.grow(-r.size.x * 0.17), Color(1, 1, 1, 0.1) if empty else (Color(0.13, 0.1, 0.18) if dark else tint.lightened(0.25)))
 	if empty:
 		return
 	if rarity > 0:
@@ -128,7 +134,7 @@ func paint_row(r: Rect2, trim: Color, off: float) -> void:
 	var m := minf(r.size.y * 0.36, 34)
 	Ui.medallion(self, Vector2(r.position.x + m + 16, mid), m, art, Color(tint, off), trim)
 	var x := r.position.x + m * 2 + 32
-	var room := r.size.x - (x - r.position.x) - 96
+	var room := r.size.x - (x - r.position.x) - (96 if cost != "" or level_text != "" else 14)
 	Ui.text(self, Vector2(x, mid - 6), title, 19, Color(Ui.PARCHMENT, maxf(off, 0.7)), Ui.cinzel, 0, room)
 	Ui.text(self, Vector2(x, mid + 17), sub, 15, Color(Ui.DIM if disabled else Ui.PARCHMENT, 0.9), null, 0, room)
 	if level_text != "":

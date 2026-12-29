@@ -11,6 +11,9 @@ var best_floor := 0
 var runs := 0
 var sensitivity := 1.0
 var stick_speed := 1.0
+var relics_seen := []
+var styles := []     # armor looks found, for the wardrobe
+var look := {hair = 0, hair_color = 0, eyes = 0, skin = 0, main = 0, accent = 0, helm = "", chest = "", gloves = "", boots = "", cape = ""}
 
 func _init() -> void:
 	for a in D.ARTS: arts[a] = {level = 1, xp = 0.0}
@@ -31,13 +34,24 @@ func _init() -> void:
 	runs = int(saved.get("runs", 0))
 	sensitivity = float(saved.get("sensitivity", 1.0))
 	stick_speed = float(saved.get("stick_speed", 1.0))
+	relics_seen = saved.get("relics_seen", []).filter(func(x): return D.RELICS.has(x))
+	styles = saved.get("styles", []).filter(func(x): return D.SETS.has(x))
+	var old_look: Dictionary = saved.get("look", {})
+	for k in look:
+		if not old_look.has(k): continue
+		if look[k] is int: look[k] = int(old_look[k])
+		elif old_look[k] in ["", "hidden"] or D.SETS.has(old_look[k]): look[k] = old_look[k]
+
+func found_style(id: String) -> void:
+	if id not in styles: styles.append(id)
 
 func write() -> void:
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
 		push_error("Could not save progress: %s" % error_string(FileAccess.get_open_error()))
 		return
-	f.store_string(JSON.stringify({arts = arts, hub = hub, echoes = echoes, best_floor = best_floor, runs = runs, sensitivity = sensitivity, stick_speed = stick_speed}, "\t"))
+	f.store_string(JSON.stringify({arts = arts, hub = hub, echoes = echoes, best_floor = best_floor, runs = runs, sensitivity = sensitivity, stick_speed = stick_speed,
+		relics_seen = relics_seen, styles = styles, look = look}, "\t"))
 
 static func xp_needed(level: int) -> float:
 	return 30.0 * pow(1.32, level - 1)
