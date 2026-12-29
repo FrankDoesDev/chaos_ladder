@@ -58,6 +58,7 @@ func setup(new_game, new_kind: String, content) -> void:
 			for i in 50:
 				add_child(Fx.mesh(Fx.box(Vector3(0.9, 0.06, 0.06)), wood, Vector3(0, 0.4 + i * 0.6, 0)))
 			var l := Label3D.new()
+			l.font = load("res://assets/fonts/Cinzel.ttf")
 			l.text = "\n".join(changes.map(func(c): return D.CHANGES[c].name)) if changes else "A quiet floor"
 			l.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 			l.font_size = 64

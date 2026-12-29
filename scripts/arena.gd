@@ -8,6 +8,7 @@ var size := 18.0
 var solids: StaticBody3D
 var blocks := []  # {at, radius}: keeps spawns out of walls
 var keep_clear := []
+var braziers := []  # {at, element, wait, flame}: cut one to charge your blade
 
 func build(floor_number: int, boss: bool, dark: bool) -> void:
 	var region: Dictionary = D.REGIONS[int((floor_number - 1) / 5.0) % D.REGIONS.size()]
@@ -88,7 +89,49 @@ func build(floor_number: int, boss: bool, dark: bool) -> void:
 					for z in [-0.5, -0.17, 0.17, 0.5]:
 						var at := Vector3(x * size, 0, z * size)
 						pillar(atan2(at.x, at.z), at.length(), 0.8, darker)
+	place_braziers(3)
 	bake_paths()
+
+func place_braziers(count: int) -> void:
+	var pool := D.ELEMENTS.keys()
+	pool.shuffle()
+	for attempt in 60:
+		if braziers.size() >= count:
+			return
+		var a := randf() * TAU
+		var at := Vector3(sin(a), 0, cos(a)) * randf_range(size * 0.35, size * 0.8)
+		if not is_clear(at, 0.6) or blocks.any(func(b): return b.at.distance_to(at) < b.radius + 2.4):
+			continue
+		var element: String = pool[braziers.size()]
+		var color: Color = D.ELEMENTS[element].color
+		var c := CylinderShape3D.new()
+		c.radius = 0.4
+		c.height = 1.1
+		add_solid(c, at + Vector3(0, 0.55, 0), 0)
+		var iron := Fx.stone(Color(0.16, 0.15, 0.17))
+		add_child(Fx.mesh(Fx.tube(0.14, 1.0, 0.1), iron, at + Vector3(0, 0.5, 0)))
+		add_child(Fx.mesh(Fx.tube(0.22, 0.3, 0.48), iron, at + Vector3(0, 1.05, 0)))
+		add_child(Fx.mesh(Fx.tube(0.4, 0.1), iron, at + Vector3(0, 0.05, 0)))
+		var flame := Node3D.new()
+		flame.position = at + Vector3(0, 1.2, 0)
+		add_child(flame)
+		flame.add_child(Fx.mesh(Fx.tube(0.32, 0.9, 0.0), Fx.glow(color, 3.0, 0.75), Vector3(0, 0.4, 0)))
+		flame.add_child(Fx.mesh(Fx.tube(0.18, 0.55, 0.0), Fx.glow(color.lightened(0.6), 4.0), Vector3(0, 0.25, 0)))
+		var light := OmniLight3D.new()
+		light.light_color = color
+		light.omni_range = 7
+		light.light_energy = 1.8
+		light.position.y = 0.6
+		flame.add_child(light)
+		braziers.append({at = at, element = element, wait = 0.0, flame = flame})
+		blocks.append({at = at, radius = 0.5})
+
+func _physics_process(dt: float) -> void:
+	for b in braziers:
+		b.wait -= dt
+		b.flame.visible = b.wait <= 0.0
+		var t: float = Time.get_ticks_msec() * 0.001 + b.at.x
+		b.flame.scale = Vector3(1.0 + sin(t * 9.0) * 0.06, 1.0 + sin(t * 13.0) * 0.14, 1.0 + cos(t * 11.0) * 0.06)
 
 func bake_paths() -> void:
 	var nav := NavigationMesh.new()

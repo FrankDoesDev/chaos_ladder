@@ -44,8 +44,8 @@ func mouse(button: MouseButton, down: bool, at := Vector2.ZERO) -> void:
 func press(words: String) -> bool:
 	## Clicks the visible button whose text starts with these words.
 	await ticks(3)
-	for b in game.hud.page.find_children("*", "Button", true, false):
-		if b.text.begins_with(words) and not b.disabled:
+	for b in game.menus.page.find_children("*", "Button", true, false):
+		if b.title.begins_with(words) and not b.disabled:
 			var at: Vector2 = b.get_global_rect().get_center()
 			var m := InputEventMouseMotion.new()
 			m.position = at
@@ -71,8 +71,10 @@ func run() -> void:
 	game = load("res://main.tscn").instantiate()
 	root.add_child(game)
 	await press("Spellblade")
-	check(game.hud.picked == "spellblade", "click a class")
-	await press("CLIMB")
+	check(game.menus.picked == "spellblade", "click a class")
+	for b in game.menus.page.find_children("*", "Button", true, false):
+		if b.look == "primary": b.title = "Go"  # the tab is called Climb too
+	await press("Go")
 	check(game.mode == "play" and game.player.class_id == "spellblade", "click CLIMB")
 	p = game.player
 	game.waves = []
@@ -94,7 +96,7 @@ func run() -> void:
 	await ticks(75)
 	check(p.act == "charge" and p.act_time > p.CHARGE_TIME, "holding charges")
 	mouse(MOUSE_BUTTON_LEFT, false); await ticks(2)
-	check(p.cut_heavy and p.act == "cut", "releasing makes a charged cut")
+	check(p.move_name == "charged" and p.act == "cut", "releasing makes a charged cut")
 	await ticks(60)
 	mouse(MOUSE_BUTTON_RIGHT, true); await ticks(2)
 	check(p.parry_left > 0 and p.act == "guard", "right click guards")
@@ -105,9 +107,11 @@ func run() -> void:
 	p.position = Vector3(0, 0.05, 2); p.rotation = Vector3.ZERO
 	game.add_pickup("item", game.D.make_item(3, 0.0, "helm", 2), Vector3(0, 0, 0))
 	await ticks(2)
-	await tap(KEY_F); check(p.gear.has("helm"), "F equips")
+	await tap(KEY_F); check(p.gear.has("helm"), "F wears an item when the slot is empty")
+	await more()
 	await tap(KEY_TAB); check(game.mode == "sheet", "Tab opens the character page")
-	await press("Keep climbing"); check(game.mode == "play", "and its button goes back")
+	check(game.menus.tab.sheet == "bag", "on the inventory")
+	await press("Options"); await press("Keep climbing"); check(game.mode == "play", "and its button goes back")
 	game.cleared = false; await ticks(3)
 	p.position = game.arena.ladder_spot(0) + Vector3(0, 0.05, 2); p.rotation = Vector3.ZERO
 	await ticks(2)
@@ -115,10 +119,54 @@ func run() -> void:
 	await press(game.boon_offer[1].name); check(game.floor_number == 2 and p.boons.size() == 1, "click a boon")
 	p.phoenix_ready = false
 	p.hurt_safe = 0; p.take_hit(99999, Vector3.ZERO, false)
-	await press("Back to the foot"); check(game.mode == "hub", "back to the hub after death")
+	await press("Foot of the ladder"); check(game.mode == "hub", "back to the hub after death")
 	game.save.echoes = 50
-	game.hud.show_page("hub")
+	game.menus.show_page("hub")
+	await press("Altar")
 	await press("Vitality"); check(game.save.hub.vitality == 1, "spend Echoes")
 	DirAccess.remove_absolute(Save.path)
 	print("RESULT input: %d passed, %d failed" % [passes, fails])
-	quit(1 if fails > 0 or passes < 19 else 0)
+	quit(1 if fails > 0 or passes < 28 else 0)
+
+func more() -> void:
+	await ticks(70)
+	key(KEY_W, true); await tap(KEY_CTRL)
+	check(p.slide_left > 0, "Ctrl slides"); key(KEY_W, false)
+	await ticks(60)
+	await tap(KEY_SPACE); await ticks(12); await tap(KEY_CTRL)
+	check(p.act == "plunge", "Ctrl in the air plunges")
+	await ticks(60)
+	p.position = Vector3(0, 0.05, 2); p.rotation = Vector3.ZERO; p.velocity = Vector3.ZERO
+	game.add_pickup("item", game.D.make_item(9, 0.0, "helm", 3), Vector3.ZERO); await ticks(2)
+	var worn = p.gear.helm
+	await tap(KEY_F); check(p.bag.size() == 1 and p.gear.helm == worn, "F puts loot in the bag")
+	game.add_pickup("item", game.D.make_item(9, 0.0, "helm", 3), Vector3.ZERO); await ticks(2)
+	await tap(KEY_G); check(p.bag.size() == 2 and p.gear.helm != worn, "G wears it at once")
+	await tap(KEY_TAB)
+	var first = p.bag[0]
+	await click(slots()[p.gear.size() + empty_worn()], MOUSE_BUTTON_LEFT)
+	check(p.gear.helm == first, "clicking an item in the bag wears it")
+	var gold: int = p.gold
+	await click(slots()[p.gear.size() + empty_worn()], MOUSE_BUTTON_RIGHT)
+	check(p.bag.size() == 1 and p.gold > gold, "right click scraps it for gold")
+	for words in ["Grimoire", "Arts", "Options"]:
+		await press(words)
+	check(game.menus.tab.sheet == "options", "tabs can be clicked")
+	await tap(KEY_E); check(game.menus.tab.sheet == "bag", "Q and E turn the pages")
+	await tap(KEY_TAB)
+
+func empty_worn() -> int:
+	return 5 - p.gear.size()
+
+func slots() -> Array:
+	return game.menus.page.find_children("*", "Button", true, false).filter(func(b): return b.look == "slot")
+
+func click(b, button: MouseButton) -> void:
+	var at: Vector2 = b.get_global_rect().get_center()
+	var m := InputEventMouseMotion.new()
+	m.position = at; m.global_position = at
+	root.push_input(m, true); await ticks(2)
+	for down in [true, false]:
+		var c := InputEventMouseButton.new()
+		c.button_index = button; c.pressed = down; c.position = at; c.global_position = at
+		root.push_input(c, true); await ticks(2)

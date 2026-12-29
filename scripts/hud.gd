@@ -1,96 +1,62 @@
 extends Control
-## Everything flat: bars, tooltips, and the menu pages.
+## What you see while fighting. Also knows which device you are holding.
 
 const D := preload("res://scripts/data.gd")
-const KEYS := {attack = "Left click", guard = "Right click", jump = "Space", dash = "Shift", power_1 = "Q", power_2 = "E",
-	flask = "R", interact = "F", interact_2 = "G", sheet = "Tab", move = "WASD"}
-const XBOX := {attack = "RT", guard = "LT", jump = "A", dash = "B", power_1 = "LB", power_2 = "RB",
-	flask = "Y", interact = "X", interact_2 = "D-pad up", sheet = "Menu", move = "Left stick"}
-const PLAYSTATION := {attack = "R2", guard = "L2", jump = "Cross", dash = "Circle", power_1 = "L1", power_2 = "R1",
-	flask = "Triangle", interact = "Square", interact_2 = "D-pad up", sheet = "Options", move = "Left stick"}
+const Ui := preload("res://scripts/ui.gd")
+
+const KEYS := {attack = "Left click", guard = "Right click", jump = "Space", dash = "Shift", slide = "Ctrl", power_1 = "Q", power_2 = "E",
+	flask = "R", interact = "F", interact_2 = "G", sheet = "Tab", move = "WASD", confirm = "Click", scrap = "Right click"}
+const XBOX := {attack = "RT", guard = "LT", jump = "A", dash = "B", slide = "L3", power_1 = "LB", power_2 = "RB",
+	flask = "Y", interact = "X", interact_2 = "D-pad up", sheet = "Menu", move = "Left stick", confirm = "A", scrap = "X"}
+const PLAYSTATION := {attack = "R2", guard = "L2", jump = "Cross", dash = "Circle", slide = "L3", power_1 = "L1", power_2 = "R1",
+	flask = "Triangle", interact = "Square", interact_2 = "D-pad up", sheet = "Options", move = "Left stick", confirm = "Cross", scrap = "Square"}
 
 var game
 var hurt := 0.0
 var lines := []      # {words, color, life}
 var title := []      # big, middle, small
 var title_life := 0.0
-var page: Control = null
-var picked := "swordsman"
-var font := ThemeDB.fallback_font
+var shown_hp := 1.0  # trails behind, so that losses are visible
 var pad := false     # a controller was used last
 var pad_device := 0
 var names := KEYS
-var page_mode := ""
-var page_ready := true  # false while a page ignores the controller
 
 func _ready() -> void:
+	Ui.setup()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+func is_pad_event(event: InputEvent) -> bool:
+	return (event is InputEventJoypadButton and event.pressed) or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.5)
+
+func _input(event: InputEvent) -> void:
+	# Follow whichever device was touched last.
+	var was := pad
+	if is_pad_event(event):
+		pad = true
+		pad_device = event.device
+		var joy := Input.get_joy_name(pad_device).to_lower()
+		names = PLAYSTATION if ["ps3", "ps4", "ps5", "sony", "dualshock", "dualsense", "playstation"].any(func(n): return n in joy) else XBOX
+	elif event is InputEventKey or event is InputEventMouseButton or (event is InputEventMouseMotion and event.relative.length() > 3.0):
+		pad = false
+		names = KEYS
+		if was and get_viewport().gui_get_focus_owner() != null: get_viewport().gui_release_focus()
 
 func _process(dt: float) -> void:
 	hurt = move_toward(hurt, 0.0, 2.2 * dt)
 	title_life -= dt
 	for l in lines: l.life -= dt
 	lines = lines.filter(func(l): return l.life > 0.0)
+	if game.player != null: shown_hp = maxf(game.player.hp / game.player.max_hp, move_toward(shown_hp, 0.0, 0.35 * dt))
 	queue_redraw()
 
-func _input(event: InputEvent) -> void:
-	# Follow whichever device was touched last.
-	var is_pad: bool = event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.5)
-	var is_desk: bool = event is InputEventKey or event is InputEventMouseButton or (event is InputEventMouseMotion and event.relative.length() > 3.0)
-	if is_pad:
-		pad_device = event.device
-		var joy := Input.get_joy_name(pad_device).to_lower()
-		names = PLAYSTATION if ["ps3", "ps4", "ps5", "sony", "dualshock", "dualsense", "playstation"].any(func(n): return n in joy) else XBOX
-	if is_pad and page != null and page_ready and get_viewport().gui_get_focus_owner() == null:
-		pad = true
-		focus_page(0)
-		get_viewport().set_input_as_handled()  # the first press only wakes the menu
-	elif is_pad:
-		pad = true
-	elif is_desk and pad:
-		pad = false
-		names = KEYS
-		if get_viewport().gui_get_focus_owner() != null:
-			get_viewport().gui_release_focus()
-
-func page_items() -> Array:
-	return page.find_children("*", "Control", true, false).filter(func(c): return c is Button or c is Slider)
-
-func focus_page(index: int) -> void:
-	var items := page_items()
-	# If that one is greyed out now, step back to one that works.
-	for i in range(clampi(index, 0, items.size() - 1), -1, -1):
-		if items[i].focus_mode == Control.FOCUS_ALL:
-			items[i].grab_focus()
-			return
-
-func help() -> String:
-	var n := names
-	return "%s move   %s jump   %s dash   %s cut (keep holding to charge)   %s guard, tap just in time to parry\n%s / %s powers   %s flask   %s take / climb   %s character      ORANGE attacks can be parried. RED ones cannot." % [
-		n.move, n.jump, n.dash, n.attack, n.guard, n.power_1, n.power_2, n.flask, n.interact, n.sheet]
-
 func say(words: String, color: Color) -> void:
-	lines.append({words = words, color = color, life = 5.0})
-	if lines.size() > 6: lines.pop_front()
+	lines.append({words = words, color = color, life = 4.5})
+	if lines.size() > 5: lines.pop_front()
 
 func banner(big: String, middle: String, small: String) -> void:
 	title = [big, middle, small]
 	title_life = 3.5
-
-# --- Drawing during play ---
-
-func write(at: Vector2, words: String, px := 16, color := Color.WHITE) -> void:
-	draw_string_outline(font, at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, px, 6, Color(0, 0, 0, 0.75 * color.a))
-	draw_string(font, at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, px, color)
-
-func centered(y: float, words: String, px: int, color := Color.WHITE, x := -1.0) -> void:
-	var w := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
-	write(Vector2((size.x / 2 if x < 0 else x) - w / 2, y), words, px, color)
-
-func bar(at: Vector2, dims: Vector2, part: float, color: Color) -> void:
-	draw_rect(Rect2(at - Vector2(2, 2), dims + Vector2(4, 4)), Color(0, 0, 0, 0.6))
-	draw_rect(Rect2(at, Vector2(dims.x * clampf(part, 0, 1), dims.y)), color)
 
 func _draw() -> void:
 	var p = game.player
@@ -98,66 +64,162 @@ func _draw() -> void:
 		return
 	var c := size / 2
 	if hurt > 0.0:
-		for i in 6:
-			draw_rect(Rect2(Vector2.ZERO, size).grow(-i * 14), Color(0.8, 0, 0, hurt * 0.28 * (1.0 - i / 6.0)), false, 28)
-	# Crosshair, charge and parry rings
-	draw_circle(c, 2.5, Color(1, 1, 1, 0.85))
+		for i in 6: draw_rect(Rect2(Vector2.ZERO, size).grow(-i * 14), Color(0.8, 0, 0, hurt * 0.28 * (1.0 - i / 6.0)), false, 28)
+	enemy_bars(p)
+	crosshair(p, c)
+	vitals(p)
+	powers(p)
+	floor_corner(p)
+	if game.boss != null:
+		Ui.text(self, Vector2(c.x, 40), game.boss.title, 25, Ui.BRIGHT, Ui.cinzel, 1)
+		Ui.gauge(self, Rect2(c.x - 270, 54, 540, 15), game.boss.hp / game.boss.max_hp, Color(0.8, 0.13, 0.17))
+		for x in [-278, 278]: Ui.diamond(self, Vector2(c.x + x, 61.5), 11, Ui.GOLD)
+		statuses(game.boss, Vector2(c.x, 92), 24)
+	for i in lines.size():
+		Ui.text(self, Vector2(size.x - 28, 118 + i * 25), lines[i].words, 17, Color(lines[i].color, minf(1.0, lines[i].life)), Ui.bold, 2)
+	if title_life > 0.0:
+		var a := minf(1.0, title_life)
+		Ui.text(self, Vector2(c.x, c.y - 208), title[0], 46, Color(Ui.BRIGHT, a), Ui.cinzel, 1)
+		if a > 0.6: Ui.divider(self, Vector2(c.x, c.y - 190), 240)
+		Ui.text(self, Vector2(c.x, c.y - 158), title[1], 23, Color(Ui.PARCHMENT, a), Ui.cinzel, 1)
+		Ui.text(self, Vector2(c.x, c.y - 132), title[2], 18, Color(Ui.DIM.lightened(0.3), a), null, 1)
+	if game.save.runs <= 2 and game.floor_number == 1 and title_life <= 0.0: lesson()
+	if game.focus != null: tooltip(game.focus)
+
+func crosshair(p, c: Vector2) -> void:
+	for a in 4:
+		var way := Vector2.from_angle(a * PI / 2 + PI / 4)
+		draw_line(c + way * 5, c + way * 10, Color(0, 0, 0, 0.6), 4)
+		draw_line(c + way * 5, c + way * 10, Color(1, 1, 1, 0.85), 2)
 	if p.act == "charge":
 		var t: float = minf(1.0, p.act_time / p.CHARGE_TIME)
-		draw_arc(c, 18, -PI / 2, -PI / 2 + TAU * t, 32, Color.GOLD if t >= 1.0 else Color(1, 1, 1, 0.6), 3)
-	if p.parry_left > 0.0:
-		draw_arc(c, 26, 0, TAU, 40, Color.GOLD, 3)
+		draw_arc(c, 20, -PI / 2, -PI / 2 + TAU * t, 32, Ui.BRIGHT if t >= 1.0 else Color(1, 1, 1, 0.6), 4, true)
+	if p.parry_left > 0.0: draw_arc(c, 28, 0, TAU, 40, Ui.BRIGHT, 3, true)
+	var full: int = int(p.max_dashes())
+	for i in full:
+		var at := c + Vector2((i - (full - 1) / 2.0) * 17, 44)
+		var part := clampf(p.dashes - i, 0, 1)
+		Ui.diamond(self, at, 5, Color(0.55, 0.85, 1) if part >= 1.0 else Color(0.2, 0.25, 0.32).lerp(Color(0.4, 0.55, 0.7), part))
 	# Attacks about to land from outside the view
 	for e in game.enemies:
 		if e.state in ["windup", "lunge"]:
 			var gap: Vector3 = p.to_local(e.position)
 			var angle := atan2(gap.x, -gap.z)
-			if absf(angle) > 0.75 and gap.length() < 14.0:
-				var a := angle - PI / 2
-				draw_arc(c, 120, a - 0.22, a + 0.22, 12, Color.RED if e.attack in e.UNPARRYABLE else Color.ORANGE, 7)
+			if absf(angle) > 0.75 and gap.length() < 14.0: threat(c, angle, Color(1, 0.15, 0.12) if e.attack in e.UNPARRYABLE else Color(1, 0.6, 0.15))
+	for s in game.shots:
+		if s.hostile:
+			var gap: Vector3 = p.to_local(s.position)
+			var angle := atan2(gap.x, -gap.z)
+			if absf(angle) > 0.8 and gap.length() < 9.0: threat(c, angle, s.color)
 
-	var y := size.y - 44
-	bar(Vector2(30, y), Vector2(300, 20), p.hp / p.max_hp, Color(0.85, 0.2, 0.2))
-	write(Vector2(38, y + 16), "%d / %d" % [ceili(p.hp), int(p.max_hp)], 15)
-	bar(Vector2(30, y - 18), Vector2(230, 9), p.mana / p.max_mana, Color(0.3, 0.55, 1))
-	bar(Vector2(30, y - 32), Vector2(230, 6), p.stamina / 100.0, Color(0.95, 0.85, 0.35))
-	write(Vector2(30, y - 44), "%s  Flasks %d        Gold %d" % [names.flask, p.flasks, p.gold], 16)
+func threat(c: Vector2, angle: float, color: Color) -> void:
+	var way := Vector2.from_angle(angle - PI / 2)
+	var side := way.orthogonal()
+	var tip := c + way * 150
+	draw_colored_polygon(PackedVector2Array([tip + way * 20, tip + side * 19, tip + way * 6, tip - side * 19]), color)
+
+func vitals(p) -> void:
+	var y := size.y - 56
+	var frame := Rect2(24, y - 40, 402, 82)
+	Ui.fill(self, frame, 14, Color(0.09, 0.085, 0.125, 0.88), Color(0.05, 0.047, 0.07, 0.92))
+	Ui.outline(self, frame, 14, Ui.GOLD, 2)
+	Ui.medallion(self, Vector2(62, y), 32, "health", Color(1, 0.36, 0.34))
+	var r := Rect2(110, y - 24, 296, 20)
+	Ui.gauge(self, r, shown_hp, Color(0.95, 0.75, 0.6))
+	var part: float = p.hp / p.max_hp
+	if part > 0.01: Ui.fill(self, Rect2(r.position, Vector2(maxf(12, r.size.x * part), r.size.y)), 6, Color(0.9, 0.25, 0.22), Color(0.5, 0.06, 0.09))
+	Ui.text(self, r.position + Vector2(148, 16), "%d / %d" % [ceili(p.hp), int(p.max_hp)], 16, Ui.PARCHMENT, Ui.bold, 1)
+	Ui.gauge(self, Rect2(110, y + 7, 296, 9), p.mana / p.max_mana, Color(0.25, 0.5, 1))
+	Ui.gauge(self, Rect2(110, y + 26, 296, 5), p.stamina / 100.0, Color(0.9, 0.78, 0.3))
+	if p.blade_element != "":
+		var e: Dictionary = D.ELEMENTS[p.blade_element]
+		var at := Vector2(470, y)
+		Ui.medallion(self, at, 27, p.blade_element, e.color, Ui.INK)
+		draw_arc(at, 30, -PI / 2, -PI / 2 + TAU * p.blade_time / p.IMBUE_TIME, 40, e.color, 5, true)
+		Ui.text(self, at + Vector2(42, 6), e.name + " blade", 18, e.color, Ui.cinzel)
+
+func square(at: Vector2, wide: float, art: String, color: Color, key: String, usable: bool, wait_part: float) -> void:
+	var r := Rect2(at, Vector2.ONE * wide)
+	Ui.fill(self, r, 9, Color(Ui.STONE_LOW, 0.94), Color(Ui.WELL, 0.94))
+	Ui.outline(self, r, 9, Ui.INK, 6)
+	Ui.outline(self, r.grow(-1), 9, Ui.BRIGHT if usable else Color(0.4, 0.37, 0.4), 2)
+	if art != "": Ui.picture(self, art, r.grow(-wide * 0.17), color if usable else Color(color.get_luminance(), color.get_luminance(), color.get_luminance(), 0.45))
+	if wait_part > 0.0: Ui.fill(self, Rect2(r.position + Vector2(3, 3), Vector2(wide - 6, (wide - 6) * minf(1.0, wait_part))), 2, Color(0, 0, 0, 0.62), Color(0, 0, 0, 0.62))
+	var w := maxf(Ui.width_of(key, 14, Ui.bold) + 14, 24)
+	Ui.keycap(self, Vector2(at.x + wide / 2 - w / 2, at.y + wide + 2), key)
+
+func powers(p) -> void:
+	var at := Vector2(size.x - 270, size.y - 106)
 	for i in 2:
-		var at := Vector2(size.x - 330 + i * 155, size.y - 74)
 		var power = p.powers[i]
-		draw_rect(Rect2(at, Vector2(145, 50)), Color(0, 0, 0, 0.55))
+		var key: String = [names.power_1, names.power_2][i]
 		if power == null:
-			write(at + Vector2(10, 31), "%s  empty" % [names.power_1, names.power_2][i], 15, Color.GRAY)
+			square(at + Vector2(i * 84, 0), 72, "", Color.WHITE, key, false, 0.0)
 			continue
 		var info: Dictionary = D.POWERS[power.id]
-		var usable: bool = power.wait <= 0.0 and p.mana >= p.power_cost(power)
-		draw_rect(Rect2(at + Vector2(0, 46), Vector2(145 * clampf(1.0 - power.wait / info.cooldown, 0, 1), 4)), info.color)
-		write(at + Vector2(10, 20), "%s  %s" % [[names.power_1, names.power_2][i], info.name], 14, info.color if usable else Color.GRAY)
-		write(at + Vector2(10, 39), "%d mana   level %d" % [p.power_cost(power), power.level], 12, Color(0.8, 0.8, 0.8))
+		square(at + Vector2(i * 84, 0), 72, power.id, info.color, key, power.wait <= 0.0 and p.mana >= p.power_cost(power), power.wait / info.cooldown)
+		if power.wait > 0.0: Ui.text(self, at + Vector2(i * 84 + 36, 44), "%.0f" % ceilf(power.wait), 25, Ui.PARCHMENT, Ui.bold, 1)
+		if power.level > 1: Ui.text(self, at + Vector2(i * 84 + 66, 18), str(power.level), 16, Ui.BRIGHT, Ui.bold, 2)
+	square(at + Vector2(176, 10), 62, "flask", Color(1, 0.45, 0.45), names.flask, p.flasks > 0, 0.0)
+	Ui.text(self, at + Vector2(232, 30), str(p.flasks), 19, Ui.PARCHMENT, Ui.bold, 2)
 
-	write(Vector2(30, 38), "Floor %d   %s" % [game.floor_number, game.region_info().name], 20)
+func floor_corner(p) -> void:
+	var name: String = game.region_info().name
+	var head := "Floor %d" % game.floor_number
+	var wide := maxf(200.0, Ui.width_of(name, 17) + 84)
+	Ui.fill(self, Rect2(24, 20, wide, 60), 12, Color(0.09, 0.085, 0.125, 0.88), Color(0.05, 0.047, 0.07, 0.92))
+	Ui.outline(self, Rect2(24, 20, wide, 60), 12, Ui.GOLD, 2)
+	Ui.picture(self, "climb", Rect2(36, 32, 36, 36), Ui.BRIGHT)
+	Ui.text(self, Vector2(82, 46), head, 21, Ui.BRIGHT, Ui.cinzel)
+	Ui.text(self, Vector2(82, 68), name, 17)
 	for i in game.changes.size():
 		var ch: Dictionary = D.CHANGES[game.changes[i]]
-		write(Vector2(30, 86 + i * 21), "%s: %s" % [ch.name, ch.text], 14, Color(1, 0.8, 0.55))
+		Ui.picture(self, game.changes[i], Rect2(34, 92 + i * 32, 26, 26), Color(1, 0.8, 0.55))
+		Ui.text(self, Vector2(70, 111 + i * 32), ch.name, 17, Color(1, 0.85, 0.65), Ui.bold)
+		if title_life > -4.0: Ui.text(self, Vector2(78 + Ui.width_of(ch.name, 17, Ui.bold), 111 + i * 32), ch.text, 15, Color(Ui.PARCHMENT, clampf(title_life + 4.0, 0, 1)))
+	Ui.picture(self, "golden", Rect2(size.x - 54, 24, 28, 28), Ui.BRIGHT)
+	Ui.text(self, Vector2(size.x - 64, 46), str(p.gold), 22, Ui.BRIGHT, Ui.bold, 2)
 	if not game.cleared and game.boss == null:
 		var left: int = game.enemies.size()
 		for w in game.waves: left += w.size()
-		write(Vector2(size.x - 140, 38), "Enemies %d" % left, 17)
-	if game.boss != null:
-		centered(36, game.boss.title, 20)
-		bar(Vector2(c.x - 280, 46), Vector2(560, 14), game.boss.hp / game.boss.max_hp, Color(0.8, 0.15, 0.25))
-	for i in lines.size():
-		write(Vector2(size.x - 330, 80 + i * 24), lines[i].words, 15, Color(lines[i].color, minf(1.0, lines[i].life)))
-	if title_life > 0.0:
-		var a := minf(1.0, title_life)
-		centered(c.y - 230, title[0], 50, Color(1, 1, 1, a))
-		centered(c.y - 192, title[1], 23, Color(1, 0.85, 0.55, a))
-		centered(c.y - 166, title[2], 17, Color(0.8, 0.8, 0.85, a))
-	if game.save.runs <= 2 and game.floor_number == 1:
-		var rows := help().split("\n")
-		for i in rows.size(): centered(size.y - 128 + i * 21, rows[i], 14, Color(0.9, 0.9, 0.9))
-	if game.focus != null:
-		tooltip(game.focus)
+		Ui.picture(self, "skull", Rect2(size.x - 54, 58, 28, 28), Color(1, 0.6, 0.55))
+		Ui.text(self, Vector2(size.x - 64, 80), str(left), 22, Ui.PARCHMENT, Ui.bold, 2)
+
+func enemy_bars(p) -> void:
+	for e in game.enemies:
+		if e.boss or (e.hurt_time <= 0.0 and not e.elite and e.status.is_empty()): continue
+		var top: Vector3 = e.position + Vector3.UP * (e.height + 0.4)
+		if p.camera.is_position_behind(top) or top.distance_to(p.eye()) > 24.0: continue
+		var at: Vector2 = p.camera.unproject_position(top)
+		var wide := 78.0 if e.elite else 58.0
+		var r := Rect2(at - Vector2(wide / 2, 4), Vector2(wide, 7))
+		draw_rect(r.grow(2), Color(0, 0, 0, 0.75))
+		draw_rect(Rect2(r.position, Vector2(wide * clampf(e.hp / e.max_hp, 0, 1), 7)), Ui.BRIGHT.lerp(Ui.BLOOD, 0.3) if e.elite else Color(0.85, 0.2, 0.2))
+		if e.element != "": Ui.picture(self, e.element, Rect2(r.position - Vector2(23, 7), Vector2(20, 20)), D.ELEMENTS[e.element].color)
+		if e.elite: Ui.text(self, at - Vector2(0, 11), e.title, 15, Ui.BRIGHT, Ui.bold, 1)
+		statuses(e, at - Vector2(0, 38 if e.elite else 22), 20)
+
+func statuses(e, at: Vector2, px: float) -> void:
+	var list: Array = e.status.keys()
+	var words := "EXPOSED" if e.exposed_left > 0.0 else ("BRITTLE" if e.brittle_left > 0.0 else "")
+	for i in list.size(): Ui.picture(self, list[i], Rect2(at + Vector2((i - list.size() / 2.0) * (px + 4), -px / 2), Vector2.ONE * px), D.ELEMENTS[list[i]].color)
+	if words != "" and list.is_empty(): Ui.text(self, at + Vector2(0, 5), words, 14, Color(0.8, 1, 1), Ui.bold, 1)
+
+func lesson() -> void:
+	## Shown on the first floor of the first two climbs.
+	var rows := [[names.attack, "Cut, hold to charge"], [names.guard, "Guard, tap to parry"], [names.dash, "Dash, cut to thrust"], [names.slide, "Slide, cut to launch"],
+		[names.power_1, "Power"], [names.sheet, "Inventory"]]
+	var at := Vector2(24, size.y / 2 - 130)
+	Ui.fill(self, Rect2(at, Vector2(296, 244)), 12, Color(0.09, 0.085, 0.125, 0.8), Color(0.05, 0.047, 0.07, 0.85))
+	Ui.outline(self, Rect2(at, Vector2(296, 244)), 12, Color(Ui.GOLD, 0.7), 1)
+	for i in rows.size():
+		Ui.keycap(self, at + Vector2(16, 26 + i * 28), rows[i][0])
+		Ui.text(self, at + Vector2(118, 31 + i * 28), rows[i][1], 17)
+	Ui.text(self, at + Vector2(16, 204), "Orange: parry it", 16, Color(1, 0.65, 0.2), Ui.bold)
+	Ui.text(self, at + Vector2(150, 204), "Red: get away", 16, Color(1, 0.35, 0.3), Ui.bold)
+	Ui.text(self, at + Vector2(16, 228), "Cut or parry flying bolts to return them", 16, Ui.PARCHMENT)
+
+# --- Things on the ground ---
 
 func item_lines(item: Dictionary) -> Array:
 	var out := []
@@ -171,242 +233,47 @@ func item_lines(item: Dictionary) -> Array:
 func item_name(item: Dictionary) -> String:
 	return item.name + (" +%d" % item.plus if item.plus > 0 else "")
 
-func tooltip(p) -> void:
-	var at := Vector2(size.x / 2 + 60, size.y / 2 - 30)
-	match p.kind:
+func tooltip(t) -> void:
+	match t.kind:
 		"item":
-			card(at, item_name(p.item), "%s %s, floor %d" % [D.RARITIES[p.item.rarity].name, p.item.slot, p.item.level], item_lines(p.item), p.color, names.interact + "  equip")
-			var mine = game.player.gear.get(p.item.slot)
-			if mine != null:
-				card(Vector2(size.x / 2 - 340, at.y), item_name(mine), "Wearing now", item_lines(mine), D.RARITIES[mine.rarity].color, "")
+			var worn = game.player.gear.get(t.item.slot)
+			var better: bool = D.item_worth(t.item) > D.item_worth(worn) * 1.02
+			var keys := [[names.interact, "Take"], [names.interact_2, "Wear now"]] if worn != null else [[names.interact, "Wear"]]
+			card(D.item_icon(t.item), item_name(t.item), "%s %s" % [D.RARITIES[t.item.rarity].name, t.item.slot] + ("   likely stronger" if better else ""), item_lines(t.item), t.color, keys)
 		"tome":
-			var info: Dictionary = D.POWERS[p.power]
-			var hint: String = names.interact + "  learn"
+			var info: Dictionary = D.POWERS[t.power]
 			var has: Array = game.player.powers
-			if has.any(func(x): return x != null and x.id == p.power): hint = names.interact + "  raise its level"
-			elif has[1] != null: hint = "%s  replace %s      %s  replace %s" % [names.interact, names.power_1, names.interact_2, names.power_2]
-			card(at, info.name, "Power", [info.text, "%d mana, %.0fs cooldown" % [info.cost, info.cooldown]], info.color, hint)
+			var keys := [[names.interact, "Learn"]]
+			if has.any(func(x): return x != null and x.id == t.power): keys = [[names.interact, "Raise its level"]]
+			elif has[1] != null: keys = [[names.interact, "Replace " + D.POWERS[has[0].id].name], [names.interact_2, "Replace " + D.POWERS[has[1].id].name]]
+			card(t.power, info.name, "Power", [info.text, "%d mana, %.0f seconds" % [info.cost, info.cooldown]], info.color, keys)
 		"ladder":
-			var rows: Array = p.changes.map(func(x): return "%s: %s" % [D.CHANGES[x].name, D.CHANGES[x].text])
-			var harder: bool = p.changes.size() > game.base_changes()
-			if harder: rows.append("Harder climb, better loot")
-			card(at, "Floor %d" % (game.floor_number + 1), "The risky ladder" if harder else "The steady ladder", rows, p.color, names.interact + "  climb")
+			var rows: Array = t.changes.map(func(x): return [x, "%s: %s" % [D.CHANGES[x].name, D.CHANGES[x].text]])
+			var harder: bool = t.changes.size() > game.base_changes()
+			if harder: rows.append(["luck", "Better loot and boons"])
+			card("climb", "Floor %d" % (game.floor_number + 1), "The risky ladder" if harder else "The steady ladder", rows, t.color, [[names.interact, "Climb"]])
 
-func card(at: Vector2, head: String, sub: String, rows: Array, color: Color, hint: String) -> void:
-	var wide := 270.0
-	for r in rows + [head, hint]:
-		wide = maxf(wide, font.get_string_size(r, HORIZONTAL_ALIGNMENT_LEFT, -1, 18 if r == head else 14).x + 28)
-	var tall := 62.0 + rows.size() * 20 + (26 if hint != "" else 0)
-	if at.x < size.x / 2: at.x = size.x / 2 - 60 - wide
-	draw_rect(Rect2(at, Vector2(wide, tall)), Color(0.04, 0.04, 0.07, 0.88))
-	draw_rect(Rect2(at, Vector2(wide, 3)), color)
-	write(at + Vector2(14, 26), head, 18, color)
-	write(at + Vector2(14, 45), sub, 13, Color.GRAY)
-	for i in rows.size(): write(at + Vector2(14, 67 + i * 20), rows[i], 14)
-	if hint != "": write(at + Vector2(14, 72 + rows.size() * 20), hint, 16, Color.GOLD)
-
-# --- Pages ---
-
-func show_page(mode: String) -> void:
-	# Buying something rebuilds the page: keep the controller's place in it.
-	var keep := 0
-	if page != null and mode == page_mode:
-		var owner_now := get_viewport().gui_get_focus_owner()
-		if owner_now != null: keep = maxi(0, page_items().find(owner_now))
-	page_mode = mode
-	page_ready = mode != "dead"
-	if page != null:
-		remove_child(page)
-		page.queue_free()
-		page = null
-	if mode == "play":
-		return
-	page = ColorRect.new()
-	page.color = Color(0.02, 0.02, 0.04, 0.55 if mode == "hub" else 0.8)
-	add_child(page)
-	page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var center := CenterContainer.new()
-	page.add_child(center)
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 12)
-	center.add_child(box)
-	match mode:
-		"hub": hub_page(box)
-		"boon": boon_page(box)
-		"sheet": sheet_page(box)
-		"dead": dead_page(box)
-	if mode == "dead":
-		# A moment's wait, so that a panicked jump does not skip this page.
-		var shown := page
-		await get_tree().create_timer(0.7).timeout
-		if page != shown: return
-		page_ready = true
-	if not pad:
-		return
-	if mode == "hub" and keep == 0:
-		keep = D.CLASSES.keys().find(picked)
-	if mode == "sheet":
-		keep = page_items().find_custom(func(c): return c is Button)
-	focus_page(keep)
-
-func label(into: Node, words: String, px := 16, color := Color.WHITE, center := true) -> Label:
-	var l := Label.new()
-	l.text = words
-	l.add_theme_font_size_override("font_size", px)
-	l.add_theme_color_override("font_color", color)
-	if center: l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	into.add_child(l)
-	return l
-
-func button(into: Node, words: String, run: Callable, dims := Vector2(220, 44), color := Color.WHITE, enabled := true) -> Button:
-	var b := Button.new()
-	b.text = words
-	b.custom_minimum_size = dims
-	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	b.disabled = not enabled
-	b.focus_mode = Control.FOCUS_ALL if enabled else Control.FOCUS_NONE
-	b.add_theme_color_override("font_color", color)
-	b.add_theme_color_override("font_hover_color", color.lightened(0.4))
-	for state in ["normal", "hover", "pressed", "disabled"]:
-		var st := StyleBoxFlat.new()
-		st.bg_color = {normal = Color(0.1, 0.1, 0.15, 0.95), hover = Color(0.18, 0.18, 0.27), pressed = Color(0.25, 0.25, 0.35), disabled = Color(0.07, 0.07, 0.09, 0.9)}[state]
-		st.border_color = color.darkened(0.3 if state != "disabled" else 0.7)
-		st.set_border_width_all(2)
-		st.set_corner_radius_all(5)
-		st.set_content_margin_all(9)
-		b.add_theme_stylebox_override(state, st)
-	var ring := StyleBoxFlat.new()
-	ring.draw_center = false
-	ring.border_color = Color.WHITE
-	ring.set_border_width_all(3)
-	ring.set_corner_radius_all(7)
-	ring.set_expand_margin_all(4)
-	b.add_theme_stylebox_override("focus", ring)
-	b.pressed.connect(run)
-	into.add_child(b)
-	return b
-
-func row(into: Node, gap := 14) -> HBoxContainer:
-	var h := HBoxContainer.new()
-	h.alignment = BoxContainer.ALIGNMENT_CENTER
-	h.add_theme_constant_override("separation", gap)
-	into.add_child(h)
-	return h
-
-func column(into: Node, wide: float) -> VBoxContainer:
-	var v := VBoxContainer.new()
-	v.custom_minimum_size.x = wide
-	into.add_child(v)
-	return v
-
-func hub_page(box: Node) -> void:
-	var save = game.save
-	label(box, "CHAOS LADDER", 54, Color(1, 0.85, 0.5))
-	label(box, "The foot of the ladder.   Best floor %d   Climbs %d" % [save.best_floor, save.runs], 16, Color(0.8, 0.8, 0.85))
-	var classes := row(box)
-	for id in D.CLASSES:
-		var c: Dictionary = D.CLASSES[id]
-		button(classes, "%s\n\n%s\n\n%s, %s" % [c.name, c.text, D.WEAPONS[c.weapon].name, D.POWERS[c.power].name],
-			func(): picked = id; show_page("hub"), Vector2(230, 150), Color.GOLD if id == picked else Color(0.75, 0.75, 0.8))
-	var both := row(box, 50)
-	var arts := column(both, 400)
-	label(arts, "ARTS (yours forever)", 17, Color(0.6, 0.9, 1), false)
-	for a in save.arts:
-		label(arts, "%s %d   grows when you %s" % [D.ARTS[a].name, save.arts[a].level, D.ARTS[a].how], 15, Color.WHITE, false)
-	var next := D.TECHNIQUES.filter(func(t): return save.arts[t[0]].level < t[1])
-	next.sort_custom(func(x, y): return x[1] - save.arts[x[0]].level < y[1] - save.arts[y[0]].level)
-	if next: label(arts, "Next technique: %s at %s %d" % [next[0][2], D.ARTS[next[0][0]].name, next[0][1]], 14, Color.GOLD, false)
-	var shop := column(both, 460)
-	label(shop, "ECHOES: %d" % save.echoes, 17, Color(0.8, 0.65, 1), false)
-	var grid := GridContainer.new()
-	grid.columns = 2
-	shop.add_child(grid)
-	for h in D.HUB:
-		var b := button(grid, "%s %d   (%d)\n%s" % [D.HUB[h].name, save.hub[h], save.hub_cost(h), D.HUB[h].text],
-			func(): save.buy(h); show_page("hub"), Vector2(226, 56), Color(0.8, 0.65, 1), save.echoes >= save.hub_cost(h))
-		b.add_theme_font_size_override("font_size", 13)
-	var go := row(box)
-	var climb := button(go, "CLIMB", func(): game.start_run(picked), Vector2(260, 58), Color(0.6, 1, 0.7))
-	climb.add_theme_font_size_override("font_size", 24)
-	var leave := button(go, "Quit", func(): save.write(); get_tree().quit(), Vector2(110, 58), Color.GRAY)
-
-	guide_down.call_deferred(climb, leave)
-
-func guide_down(climb: Button, leave: Button) -> void:
-	# On a controller, "down" must lead to CLIMB. Quit is one step to its right.
-	await get_tree().process_frame
-	if not is_instance_valid(climb) or not climb.is_inside_tree():
-		return
-	for b in page_items():
-		if b != climb and b.find_valid_focus_neighbor(SIDE_BOTTOM) == leave:
-			b.focus_neighbor_bottom = b.get_path_to(climb)
-
-func boon_page(box: Node) -> void:
-	label(box, "Choose what the tower gives you", 30, Color(1, 0.85, 0.5))
-	var cards := row(box, 20)
-	for i in game.boon_offer.size():
-		var b: Dictionary = game.boon_offer[i]
-		var r: Dictionary = D.RARITIES[b.rarity]
-		var card_button := button(cards, "%s\n%s\n\n%s" % [b.name, r.name, "\n".join(D.describe(b.mods))], func(): game.take_boon(i), Vector2(260, 190), r.color)
-		card_button.add_theme_font_size_override("font_size", 18)
-	label(box, "Gold %d" % game.player.gold, 18, Color.GOLD)
-	var shop := row(box)
-	var f: int = game.floor_number
-	var gold: int = game.player.gold
-	button(shop, "Temper weapon to +%d  (%d)" % [game.player.gear.weapon.plus + 1, game.temper_cost()], func(): game.buy("temper"); show_page("boon"), Vector2(270, 48), Color.WHITE, gold >= game.temper_cost())
-	button(shop, "Buy a flask  (%d)" % (40 + 5 * f), func(): game.buy("flask"); show_page("boon"), Vector2(200, 48), Color.WHITE, gold >= 40 + 5 * f)
-	button(shop, "Heal fully  (%d)" % (20 + 4 * f), func(): game.buy("heal"); show_page("boon"), Vector2(200, 48), Color.WHITE, gold >= 20 + 4 * f and game.player.hp < game.player.max_hp)
-
-func sheet_page(box: Node) -> void:
-	var p = game.player
-	label(box, "%s, floor %d" % [D.CLASSES[p.class_id].name, game.floor_number], 28, Color(1, 0.85, 0.5))
-	var three := row(box, 40)
-	var gear := column(three, 310)
-	label(gear, "GEAR", 17, Color(0.6, 0.9, 1), false)
-	for slot in ["weapon", "helm", "chest", "boots", "ring"]:
-		var item = p.gear.get(slot)
-		if item == null:
-			label(gear, "%s: nothing" % slot.capitalize(), 14, Color.GRAY, false)
+func card(art: String, head: String, sub: String, rows: Array, color: Color, keys: Array) -> void:
+	var wide := maxf(300.0, maxf(Ui.width_of(head, 21, Ui.cinzel), Ui.width_of(sub, 16)) + 116)
+	for r in rows: wide = maxf(wide, Ui.width_of(r if r is String else r[1], 17) + (48 if r is String else 82))
+	var foot := 0.0
+	for k in keys: foot += Ui.width_of(k[0], 14, Ui.bold) + Ui.width_of(k[1], 17) + 46
+	wide = maxf(wide, foot + 24)
+	var tall := 134.0 + rows.size() * 27
+	var at := Vector2(minf(size.x / 2 + 80, size.x - wide - 24), clampf(size.y / 2 - tall / 2, 90, size.y - tall - 120))
+	Ui.panel(self, Rect2(at, Vector2(wide, tall)), color.lerp(Ui.GOLD, 0.35))
+	Ui.medallion(self, at + Vector2(48, 45), 26, art, color.lightened(0.15), color)
+	Ui.text(self, at + Vector2(90, 40), head, 21, color.lightened(0.15), Ui.cinzel)
+	Ui.text(self, at + Vector2(90, 62), sub, 16, Ui.DIM.lightened(0.15))
+	for i in rows.size():
+		var y := at.y + 100 + i * 27
+		if rows[i] is Array:
+			Ui.picture(self, rows[i][0], Rect2(at.x + 24, y - 18, 24, 24), Color(1, 0.8, 0.55))
+			Ui.text(self, Vector2(at.x + 58, y), rows[i][1], 17)
 		else:
-			label(gear, item_name(item), 15, D.RARITIES[item.rarity].color, false)
-			label(gear, "   " + "\n   ".join(item_lines(item)), 12, Color(0.8, 0.8, 0.8), false)
-	var totals := column(three, 230)
-	label(totals, "TOTALS", 17, Color(0.6, 0.9, 1), false)
-	label(totals, "Cut damage %.0f\nPower damage %.0f" % [p.cut_power(), p.magic_power()], 14, Color.WHITE, false)
-	label(totals, "\n".join(D.describe(p.stats)), 13, Color(0.85, 0.85, 0.85), false)
-	var more := column(three, 330)
-	label(more, "BOONS", 17, Color(0.6, 0.9, 1), false)
-	var counts := {}
-	for b in p.boons: counts[b.name] = counts.get(b.name, 0) + 1
-	label(more, ", ".join(counts.keys().map(func(n): return n + (" x%d" % counts[n] if counts[n] > 1 else ""))) if counts else "None yet", 13, Color.WHITE, false).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label(more, "TECHNIQUES", 17, Color(0.6, 0.9, 1), false)
-	for t in game.save.techniques(): label(more, "%s: %s" % [t[2], t[3]], 13, Color.WHITE, false)
-	if game.save.techniques().is_empty(): label(more, "None yet. Arts unlock them.", 13, Color.GRAY, false)
-	speed_slider(more, "MOUSE SPEED", "sensitivity")
-	speed_slider(more, "STICK SPEED", "stick_speed")
-	label(box, help(), 13, Color(0.75, 0.75, 0.75))
-	var go := row(box)
-	button(go, "Keep climbing", func(): game.save.write(); game.set_mode("play"), Vector2(200, 46), Color(0.6, 1, 0.7))
-	button(go, "Give up this climb", func(): game.killed_by = ""; game.die(), Vector2(200, 46), Color(1, 0.5, 0.45))
-
-func speed_slider(into: Node, words: String, setting: String) -> void:
-	label(into, words, 17, Color(0.6, 0.9, 1), false)
-	var slider := HSlider.new()
-	slider.min_value = 0.2
-	slider.max_value = 3.0
-	slider.step = 0.1
-	slider.value = game.save.get(setting)
-	slider.value_changed.connect(func(v): game.save.set(setting, v))
-	into.add_child(slider)
-
-func dead_page(box: Node) -> void:
-	label(box, "YOU FELL ON FLOOR %d" % game.floor_number, 44, Color(1, 0.4, 0.35))
-	label(box, "%d:%02d    %d kills    %d parries" % [int(game.run_time / 60), int(game.run_time) % 60, game.kills, game.parries], 18)
-	label(box, "The tower keeps your gear. You keep what you learned.", 17, Color(0.8, 0.8, 0.85))
-	for a in game.save.arts:
-		var now: int = game.save.arts[a].level
-		if now > game.art_start[a]:
-			label(box, "%s  %d  to  %d" % [D.ARTS[a].name, game.art_start[a], now], 19, Color.GOLD)
-	label(box, "+%d Echoes" % game.earned, 22, Color(0.8, 0.65, 1))
-	button(row(box), "Back to the foot of the ladder", func(): game.go_to_hub(), Vector2(320, 54), Color(0.6, 1, 0.7))
+			Ui.text(self, Vector2(at.x + 24, y), rows[i], 17)
+	var x := at.x + 24
+	for k in keys:
+		x += Ui.keycap(self, Vector2(x, at.y + tall - 26), k[0]) + 8
+		Ui.text(self, Vector2(x, at.y + tall - 20), k[1], 17, Ui.BRIGHT, Ui.bold)
+		x += Ui.width_of(k[1], 17, Ui.bold) + 20

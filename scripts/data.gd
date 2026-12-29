@@ -11,6 +11,21 @@ const STATS := {  # key: [label, shown as percent]
 	gold = ["Gold", true], cooldown = ["Cooldown reduction", true],
 }
 
+const ELEMENTS := {
+	fire = {name = "Fire", color = Color(1, 0.42, 0.12), state = "Burning", against = "frost"},
+	frost = {name = "Frost", color = Color(0.45, 0.8, 1), state = "Chilled", against = "fire"},
+	storm = {name = "Storm", color = Color(0.72, 0.6, 1), state = "Shocked", against = "venom"},
+	venom = {name = "Venom", color = Color(0.5, 0.95, 0.3), state = "Poisoned", against = "storm"},
+}
+const REACTIONS := {  # the two elements in alphabetical order
+	"fire+frost": {name = "SHATTER", text = "A burst of damage that staggers", color = Color(1, 0.8, 0.7)},
+	"fire+venom": {name = "COMBUSTION", text = "A wide explosion", color = Color(1, 0.6, 0.1)},
+	"fire+storm": {name = "OVERLOAD", text = "A blast that throws enemies into the air", color = Color(1, 0.5, 0.8)},
+	"frost+storm": {name = "SUNDER", text = "Takes 40% more damage for 6 seconds", color = Color(0.7, 0.85, 1)},
+	"frost+venom": {name = "BRITTLE", text = "Frozen solid. The next heavy cut deals triple", color = Color(0.6, 1, 0.9)},
+	"storm+venom": {name = "CONTAGION", text = "Both elements leap to everyone near", color = Color(0.8, 1, 0.4)},
+}
+
 const RARITIES := [
 	{name = "Common", color = Color(0.8, 0.8, 0.8), weight = 60.0, affixes = 0, power = 1.0},
 	{name = "Uncommon", color = Color(0.35, 0.9, 0.4), weight = 26.0, affixes = 1, power = 1.12},
@@ -22,8 +37,8 @@ const RARITIES := [
 const CLASSES := {
 	swordsman = {name = "Swordsman", text = "Pure blade. Hits hard, parries easily.", weapon = "longsword", power = "blade_wave",
 		mods = {damage = 0.15, crit = 0.08, parry = 0.25}},
-	spellblade = {name = "Spellblade", text = "Sword cuts refill mana. Powers hit harder.", weapon = "katana", power = "firebolt",
-		mods = {spell = 0.35, mana = 40, mana_regen = 0.4, cut_mana = 3}},
+	spellblade = {name = "Spellblade", text = "Cuts refill mana. Casting a power wreathes your blade in its element.", weapon = "katana", power = "firebolt",
+		mods = {spell = 0.35, mana = 40, mana_regen = 0.4, cut_mana = 3, cast_imbue = 1}},
 	caller = {name = "Caller", text = "Never fights alone. Starts with a spirit wolf.", weapon = "rapier", power = "spirit_wolf",
 		mods = {summon = 0.5, mana = 20, cooldown = 0.15}},
 	vanguard = {name = "Vanguard", text = "Slow, armored and very hard to kill.", weapon = "greatsword", power = "frost_nova",
@@ -62,12 +77,12 @@ const UNIQUES := [  # legendary effects: key, item name, text
 ]
 
 const POWERS := {
-	blade_wave = {name = "Blade Wave", text = "A flying cut that goes through everything", cost = 20, cooldown = 2.0, color = Color(0.6, 0.9, 1)},
-	firebolt = {name = "Firebolt", text = "Explodes on impact", cost = 22, cooldown = 1.1, color = Color(1, 0.45, 0.1)},
-	frost_nova = {name = "Frost Nova", text = "Damages and slows everything near you", cost = 30, cooldown = 6.0, color = Color(0.5, 0.8, 1)},
-	chain_lightning = {name = "Chain Lightning", text = "Jumps between up to six enemies", cost = 28, cooldown = 4.0, color = Color(0.8, 0.8, 1)},
+	blade_wave = {name = "Blade Wave", text = "A flying cut that carries your blade's element", cost = 20, cooldown = 2.0, color = Color(0.6, 0.9, 1)},
+	firebolt = {name = "Firebolt", text = "Explodes on impact", element = "fire", cost = 22, cooldown = 1.1, color = Color(1, 0.45, 0.1)},
+	frost_nova = {name = "Frost Nova", text = "Chills everything near you", element = "frost", cost = 30, cooldown = 6.0, color = Color(0.5, 0.8, 1)},
+	chain_lightning = {name = "Chain Lightning", text = "Jumps between up to six enemies", element = "storm", cost = 28, cooldown = 4.0, color = Color(0.8, 0.8, 1)},
 	blink_strike = {name = "Blink Strike", text = "Teleport forward, cutting all in your path", cost = 25, cooldown = 4.0, color = Color(0.7, 0.4, 1)},
-	meteor = {name = "Meteor", text = "Falls where you are looking after a moment", cost = 50, cooldown = 9.0, color = Color(1, 0.3, 0.1)},
+	meteor = {name = "Meteor", text = "Falls where you are looking after a moment", element = "fire", cost = 50, cooldown = 9.0, color = Color(1, 0.3, 0.1)},
 	mend = {name = "Mend", text = "Heal a quarter of your health", cost = 45, cooldown = 14.0, color = Color(0.4, 1, 0.5)},
 	spirit_wolf = {name = "Spirit Wolf", text = "Summon: a fast hunter, 30 seconds", cost = 35, cooldown = 12.0, color = Color(0.4, 0.9, 0.9)},
 	blade_spirits = {name = "Blade Spirits", text = "Summon: three flying swords, 20 seconds", cost = 45, cooldown = 17.0, color = Color(1, 0.85, 0.5)},
@@ -95,28 +110,32 @@ const CHANGES := {
 	frenzy = {name = "Frenzy", text = "Everyone attacks faster, you included", mods = {e_speed = 0.35, speed = 0.3}},
 	blood = {name = "Blood Moon", text = "Your cuts heal you. Theirs hurt more", mods = {leech = 0.08, e_damage = 0.3}},
 	mana_storm = {name = "Mana Storm", text = "Mana floods back, powers recharge fast", mods = {mana_regen = 3.0, cooldown = 0.4, e_speed = 0.12}},
-	volatile = {name = "Volatile", text = "Enemies explode when they die. Step back", mods = {w_volatile = 1}},
+	volatile = {name = "Volatile", text = "Enemies explode when they die", mods = {w_volatile = 1}},
 	silence = {name = "Silence", text = "Powers cost double. Cuts deal 45% more", mods = {w_silence = 1, damage = 0.45}},
 	bones = {name = "Restless Dead", text = "Some of the slain rise as your wolves", mods = {w_raise = 0.3, e_hp = 0.15}},
 	cursed = {name = "Cursed", text = "A quarter less health, much better loot", mods = {health_pct = -0.25, luck = 1.2}},
 }
 
 const ENEMIES := {
-	husk = {name = "Husk", hp = 55.0, damage = 15.0, speed = 3.6, poise = 3.0, radius = 0.45, height = 1.8, gold = 4,
+	husk = {name = "Husk", hp = 55.0, damage = 15.0, speed = 4.6, poise = 3.0, radius = 0.45, height = 1.8, gold = 4,
 		attacks = ["swipe"], windup = 0.62, rest = 0.9, color = Color(0.45, 0.42, 0.5), from = 1, weight = 10},
-	skitter = {name = "Skitter", hp = 28.0, damage = 11.0, speed = 6.2, poise = 1.0, radius = 0.4, height = 1.0, gold = 3,
+	skitter = {name = "Skitter", hp = 28.0, damage = 11.0, speed = 7.4, poise = 1.0, radius = 0.4, height = 1.0, gold = 3,
 		attacks = ["lunge"], windup = 0.5, rest = 1.1, color = Color(0.6, 0.3, 0.3), from = 1, weight = 6},
-	hexer = {name = "Hexer", hp = 38.0, damage = 14.0, speed = 3.2, poise = 2.0, radius = 0.4, height = 1.9, gold = 6,
+	hexer = {name = "Hexer", hp = 38.0, damage = 14.0, speed = 4.0, poise = 2.0, radius = 0.4, height = 1.9, gold = 6,
 		attacks = ["bolt"], windup = 0.75, rest = 1.6, color = Color(0.35, 0.3, 0.65), from = 2, weight = 5},
-	wisp = {name = "Wisp", hp = 16.0, damage = 20.0, speed = 5.0, poise = 99.0, radius = 0.4, height = 1.4, gold = 4,
+	wisp = {name = "Wisp", hp = 16.0, damage = 20.0, speed = 6.2, poise = 99.0, radius = 0.4, height = 1.4, gold = 4,
 		attacks = ["burst"], windup = 0.8, rest = 1.0, color = Color(0.9, 0.5, 0.2), from = 3, weight = 4},
-	brute = {name = "Brute", hp = 160.0, damage = 26.0, speed = 2.8, poise = 9.0, radius = 0.75, height = 2.6, gold = 12,
+	brute = {name = "Brute", hp = 160.0, damage = 26.0, speed = 3.6, poise = 9.0, radius = 0.75, height = 2.6, gold = 12,
 		attacks = ["swipe", "slam"], windup = 0.85, rest = 1.2, color = Color(0.5, 0.35, 0.25), from = 4, weight = 3},
-	keeper = {name = "The Rung Keeper", hp = 1500.0, damage = 22.0, speed = 3.6, poise = 24.0, radius = 1.1, height = 3.8, gold = 80,
+	bulwark = {name = "Bulwark", hp = 80.0, damage = 17.0, speed = 3.6, poise = 5.0, radius = 0.55, height = 2.0, gold = 9,
+		attacks = ["swipe"], windup = 0.7, rest = 1.0, color = Color(0.35, 0.42, 0.5), from = 3, weight = 4, shield = true},
+	oracle = {name = "Oracle", hp = 55.0, damage = 22.0, speed = 3.4, poise = 3.0, radius = 0.45, height = 2.2, gold = 12,
+		attacks = ["doom", "bolt", "bolt"], windup = 0.9, rest = 1.5, color = Color(0.45, 0.12, 0.2), from = 5, weight = 3},
+	keeper = {name = "The Rung Keeper", hp = 1500.0, damage = 22.0, speed = 4.6, poise = 24.0, radius = 1.1, height = 3.8, gold = 80,
 		attacks = ["swipe", "slam", "ring", "swipe"], windup = 0.8, rest = 0.8, color = Color(0.4, 0.4, 0.55), boss = true},
-	bellringer = {name = "The Bellringer", hp = 1400.0, damage = 20.0, speed = 3.2, poise = 22.0, radius = 1.0, height = 3.6, gold = 90,
+	bellringer = {name = "The Bellringer", hp = 1400.0, damage = 20.0, speed = 4.2, poise = 22.0, radius = 1.0, height = 3.6, gold = 90,
 		attacks = ["volley", "ring", "swipe", "volley"], windup = 0.8, rest = 0.8, color = Color(0.6, 0.5, 0.25), boss = true},
-	mother = {name = "Mother of Blades", hp = 1400.0, damage = 21.0, speed = 4.6, poise = 22.0, radius = 0.95, height = 3.3, gold = 100,
+	mother = {name = "Mother of Blades", hp = 1400.0, damage = 21.0, speed = 5.8, poise = 22.0, radius = 0.95, height = 3.3, gold = 100,
 		attacks = ["lunge", "swipe", "call", "lunge", "volley"], windup = 0.7, rest = 0.65, color = Color(0.6, 0.25, 0.4), boss = true},
 }
 const BOSSES := ["keeper", "bellringer", "mother"]
@@ -138,17 +157,17 @@ const WHISPERS := [
 const ARTS := {  # permanent skills: bonus for each level
 	blade = {name = "Blade", how = "cut enemies", mods = {damage = 0.04}},
 	guard = {name = "Guard", how = "parry and block", mods = {armor = 2, parry = 0.02}},
-	footwork = {name = "Footwork", how = "dash through attacks", mods = {move = 0.012, crit = 0.004}},
+	footwork = {name = "Footwork", how = "dodge through attacks", mods = {move = 0.012, crit = 0.004}},
 	sorcery = {name = "Sorcery", how = "hit with powers", mods = {spell = 0.04, mana = 2}},
 	calling = {name = "Calling", how = "let summons fight", mods = {summon = 0.05}},
 }
 const TECHNIQUES := [  # art, level, name, text, key
 	["blade", 3, "Whirl", "The third cut hits all around you", "whirl"],
 	["guard", 3, "Riposte", "After a parry, the next cut deals double", "riposte"],
-	["footwork", 3, "Second Step", "Jump again in the air", "double_jump"],
-	["blade", 5, "Plunge", "Attack in the air to slam down", "plunge"],
-	["guard", 6, "Return to Sender", "Parried bolts fly back", "reflect"],
-	["footwork", 6, "Flicker", "Dashing costs half", "cheap_dash"],
+	["footwork", 3, "Third Step", "Jump a third time in the air", "triple_jump"],
+	["blade", 5, "Meteor Fall", "Plunging strikes hit twice as wide and harder", "big_plunge"],
+	["guard", 6, "Mirror Guard", "Parried bolts split into three on the way back", "split_return"],
+	["footwork", 6, "Flicker", "One more dash charge", "more_dash"],
 	["sorcery", 5, "Overflow", "Killing with a power refunds its cooldown", "overflow"],
 	["calling", 4, "Alpha", "Wolves come in pairs", "wolf_pair"],
 	["blade", 8, "Sword Light", "Charged cuts release a blade wave", "sword_light"],
@@ -228,5 +247,27 @@ static func describe(mods: Dictionary) -> PackedStringArray:
 		if STATS.has(k) and absf(mods[k]) > 0.001:
 			var v: float = mods[k]
 			var sign_text := "+" if v >= 0 else ""
-			out.append("%s%s %s" % [sign_text, ("%.0f%%" % (v * 100)) if STATS[k][1] else ("%.0f" % v), STATS[k][0]])
+			out.append("%s%s %s" % [sign_text, (String.num(v * 100, 1 if absf(v) < 0.0095 else 0) + "%") if STATS[k][1] else ("%.0f" % v), STATS[k][0]])
 	return out
+
+static func item_icon(item: Dictionary) -> String:
+	return item.type if item.slot == "weapon" else item.slot
+
+static func item_worth(item) -> float:
+	## A rough score, only used for the "better" arrow and by the test bot.
+	if item == null: return 0.0
+	var extra := 0.0
+	for k in item.mods:
+		if k == "armor": extra += item.mods[k] * 0.01
+		elif not STATS.has(k): extra += 0.4
+		elif STATS[k][1]: extra += item.mods[k]
+		else: extra += item.mods[k] * 0.006
+	if item.slot == "weapon":
+		return item.damage * (1.0 + 0.08 * item.plus) / WEAPONS[item.type].time * (1.0 + extra)
+	return extra
+
+static func scrap_value(item: Dictionary) -> int:
+	return int((4 + 2 * item.level) * [1, 1.6, 2.8, 5, 9][item.rarity])
+
+static func reaction_key(a: String, b: String) -> String:
+	return a + "+" + b if a < b else b + "+" + a

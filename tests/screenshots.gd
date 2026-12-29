@@ -26,6 +26,10 @@ func run() -> void:
 	seed(4)
 	await wait(1.0)
 	await snap("1_hub")
+	game.save.echoes = 40
+	for t in ["arts", "altar"]:
+		game.menus.tab.hub = t; game.menus.show_page("hub", true); await wait(0.15); await snap("1_hub_" + t)
+	game.menus.tab.hub = "climb"
 	game.start_run("swordsman")
 	var p = game.player
 	p.bot = true
@@ -33,10 +37,12 @@ func run() -> void:
 	game.cleared = true
 	p.position = Vector3(0, 0.05, 3)
 	for i in 4:
-		var e = game.spawn_enemy(["husk", "brute", "hexer", "skitter"][i], Vector3(i * 2.0 - 3.2, 0.05, -1.5 if i != 1 else -3.0))
+		var e = game.spawn_enemy(["husk", "bulwark", "hexer", "oracle"][i], Vector3(i * 2.0 - 3.2, 0.05, -1.5 if i != 1 else -3.0))
 		e.state = "rest"; e.timer = 99.0
 	await wait(1.0)
 	await snap("2_fighters")
+	p.imbue("fire"); game.enemies[0].apply_element("frost"); game.enemies[1].apply_element("venom")
+	for e in game.enemies: e.hurt_time = 9.0; e.hp *= 0.6
 	var husk = game.enemies[0]
 	husk.position = Vector3(0, 0.05, 0.7)
 	husk.state = "windup"; husk.attack = "swipe"; husk.windup = 0.6; husk.timer = 0.6
@@ -73,8 +79,17 @@ func run() -> void:
 	await wait(2.4)
 	await snap("9_boss")
 	for s in ["helm", "chest", "ring"]: p.equip(D.make_item(8, 3.0, s, 2))
-	game.set_mode("sheet")
-	await wait(0.2)
-	await snap("a_sheet")
+	for i in 11: p.bag.append(D.make_item(9, 2.0))
+	p.powers[1] = {id = "meteor", level = 2, wait = 0.0}
+	for i in 5: p.boons.append(D.roll_boons(2.0)[0])
+	for t in game.menus.RUN_TABS:
+		game.menus.tab.sheet = t[0]; game.set_mode("sheet"); await wait(0.1)
+		if t[0] == "bag":
+			game.menus.page_items().filter(func(b): return b is Button and b.look == "slot")[7].grab_focus()
+			await wait(0.25)
+		await snap("a_sheet_" + t[0])
+	game.set_mode("play"); p.phoenix_ready = false; p.hurt_safe = 0; p.take_hit(99999, Vector3.ZERO, false)
+	await wait(1.0)
+	await snap("b_dead")
 	DirAccess.remove_absolute(Save.path)
 	quit()

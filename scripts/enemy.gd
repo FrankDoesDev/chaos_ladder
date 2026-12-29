@@ -5,8 +5,10 @@ const D := preload("res://scripts/data.gd")
 const Fx := preload("res://scripts/fx.gd")
 const ORANGE := Color(1, 0.55, 0.1)
 const RED := Color(1, 0.08, 0.05)
-const RANGES := {swipe = 1.9, lunge = 6.5, slam = 3.0, bolt = 17.0, burst = 1.8, ring = 30.0, volley = 30.0, call = 30.0}
-const UNPARRYABLE := ["slam", "burst", "ring"]
+const RANGES := {swipe = 1.9, lunge = 6.5, slam = 3.0, bolt = 17.0, burst = 1.8, ring = 30.0, volley = 30.0, call = 30.0, doom = 24.0}
+const UNPARRYABLE := ["slam", "burst", "ring", "doom"]
+const KEEP_AWAY := ["bolt", "doom"]
+const STATUS_TIME := 5.0
 
 var game
 var kind := ""
@@ -23,12 +25,20 @@ var poise := 1.0
 var elite := false
 var boss := false
 var dead := false
-var state := "rise"  # rise, chase, windup, lunge, rest, stagger
+var state := "rise"  # rise, chase, windup, lunge, rest, stagger, air, frozen
 var timer := 0.7
 var windup := 1.0
 var attack := ""
 var next_attack := 0
-var slow_left := 0.0
+var element := ""       # its own: takes little from it, much from the opposite
+var status := {}        # element: seconds left
+var status_tick := 0.0
+var react_wait := 0.0
+var exposed_left := 0.0 # takes 40% more
+var brittle_left := 0.0 # next heavy hit deals triple
+var shield := false
+var shield_mesh: Node3D
+var hurt_time := 0.0    # keeps the health bar up
 var lunge_hits := []
 var knock := Vector3.ZERO
 var path_way := Vector3.ZERO
@@ -57,7 +67,9 @@ func setup(new_game, new_kind: String, is_elite: bool) -> void:
 	haste = 1.0 + game.change("e_speed")
 	speed = info.speed * haste * randf_range(0.9, 1.1)
 	poise = info.poise * (2.0 if elite else 1.0)
-	title = ("Fierce " if elite else "") + info.name
+	if kind in ["hexer", "oracle"] or elite or boss or (f > 1 and randf() < 0.2):
+		element = D.ELEMENTS.keys().pick_random()
+	title = ("Fierce " if elite else "") + (D.ELEMENTS[element].name + " " if element != "" and not boss else "") + info.name
 	collision_layer = 4
 	collision_mask = 1 | 2 | 4
 	platform_floor_layers = 1  # never ride on other fighters
@@ -74,7 +86,7 @@ func setup(new_game, new_kind: String, is_elite: bool) -> void:
 func build(size: float) -> void:
 	body = Node3D.new()
 	add_child(body)
-	skin = Fx.stone(info.color)
+	skin = Fx.stone(info.color if element == "" else info.color.lerp(D.ELEMENTS[element].color, 0.4))
 	skin.emission_enabled = true
 	skin.emission = Color.BLACK
 	weapon_skin = Fx.stone(Color(0.5, 0.5, 0.55))
@@ -110,6 +122,16 @@ func build(size: float) -> void:
 		weapon_arm.add_child(Fx.mesh(Fx.ball(0.14), weapon_skin, Vector3(0, h * 0.38, -0.2)))
 	elif kind not in ["wisp", "skitter"]:
 		weapon_arm.add_child(Fx.mesh(Fx.box(Vector3(0.1, 0.18, h * 0.62)), weapon_skin, Vector3(0, -h * 0.1, -h * 0.34)))
+	if element != "" and kind != "wisp":
+		var band := TorusMesh.new()
+		band.inner_radius = r * 0.95
+		band.outer_radius = r * 1.12
+		body.add_child(Fx.mesh(band, Fx.glow(D.ELEMENTS[element].color, 1.1), Vector3(0, h * (0.5 if kind != "skitter" else 0.62), 0)))
+	shield = info.get("shield", false)
+	if shield:
+		shield_mesh = Fx.mesh(Fx.box(Vector3(r * 2.3, h * 0.68, 0.12)), Fx.stone(Color(0.55, 0.58, 0.65)), Vector3(-r * 0.15, h * 0.47, -r * 1.25))
+		shield_mesh.add_child(Fx.mesh(Fx.ball(0.16), Fx.glow(Color(0.9, 0.75, 0.4), 0.5), Vector3(0, 0.1, -0.06)))
+		body.add_child(shield_mesh)
 	disc = Fx.mesh(Fx.tube(1.0, 0.03), Fx.glow(RED, 1.5, 0.35), Vector3(0, 0.05, 0))
 	disc.visible = false
 	add_child(disc)
@@ -135,8 +157,10 @@ func target():
 func _physics_process(dt: float) -> void:
 	if not game.playing() or dead:
 		return
-	var pace := dt * (0.45 if slow_left > 0.0 else 1.0)
-	slow_left -= dt
+	tick_status(dt)
+	if dead:
+		return
+	var pace := dt * (0.45 if status.has("frost") else 1.0)
 	timer -= pace
 	var prey = target()
 	var gap: Vector3 = prey.position - position
@@ -163,7 +187,7 @@ func _physics_process(dt: float) -> void:
 			else:
 				# Wait for a turn by circling, not by crowding.
 				go = gap.normalized().rotated(Vector3.UP, PI / 2 * (1 if get_instance_id() % 2 else -1)) * speed * 0.4
-			if state == "chase" and attack == "bolt" and sees and far < 7.0:
+			if state == "chase" and attack in KEEP_AWAY and sees and far < 8.0:
 				go = step_toward(position - gap.normalized() * 4.0, dt) * speed
 		"windup":
 			if timer > windup * 0.3:
@@ -188,7 +212,11 @@ func _physics_process(dt: float) -> void:
 			if timer <= 0.0:
 				poise = info.poise * (2.0 if elite else 1.0)
 				state = "chase"
-	if slow_left > 0.0:
+		"air":
+			if is_on_floor() and timer <= 0.0: rest()
+		"frozen":
+			if timer <= 0.0: state = "chase"
+	if status.has("frost"):
 		go *= 0.45
 	knock = knock.lerp(Vector3.ZERO, minf(1.0, 7.0 * dt))
 	velocity = Vector3(go.x + knock.x, velocity.y - 17.0 * dt, go.z + knock.z)
@@ -254,6 +282,8 @@ func strike(prey) -> void:
 			hit_around(slam_size(), 1.25)
 		"bolt":
 			shoot(prey, 0.0)
+		"doom":
+			shoot(prey, 0.0, "doom")
 		"volley":
 			for i in 5: shoot(prey, (i - 2) * 0.2)
 		"ring":
@@ -269,10 +299,10 @@ func hit_around(size: float, power: float) -> void:
 		if flat_gap(t) < size and t.position.y - position.y < 1.6:
 			t.take_hit(damage * power, position, false, self)
 
-func shoot(prey, turn_by: float) -> void:
+func shoot(prey, turn_by: float, shot := "hex") -> void:
 	var from := middle() - global_basis.z * (radius + 0.2)
 	var way: Vector3 = (prey.position + Vector3.UP * 1.1 - from).normalized().rotated(Vector3.UP, turn_by)
-	game.shoot(self, "hex", from, way, damage, ORANGE)
+	game.shoot(self, shot, from, way, damage, element if shot == "hex" else "")
 
 func rest() -> void:
 	state = "rest"
@@ -285,7 +315,7 @@ func parried() -> void:
 		stagger(2.0)
 
 func lose_poise(amount: float) -> void:
-	if state == "stagger":
+	if state in ["stagger", "air", "frozen"]:
 		return
 	poise -= amount
 	if poise <= 0.0:
@@ -297,9 +327,72 @@ func stagger(seconds: float) -> void:
 	disc.visible = false
 	game.fx.burst(middle(), Color.YELLOW, 10)
 
+# --- Elements ---
+
+func apply_element(el: String) -> void:
+	if dead or el == "" or el == element:
+		return
+	for other in status:
+		if other != el and react_wait <= 0.0:
+			status.clear()
+			react_wait = 0.6
+			game.react(self, other, el)
+			return
+	status[el] = STATUS_TIME
+
+func tick_status(dt: float) -> void:
+	react_wait -= dt
+	exposed_left -= dt
+	brittle_left -= dt
+	hurt_time -= dt
+	for el in status.keys():
+		status[el] -= dt
+		if status[el] <= 0.0: status.erase(el)
+	status_tick -= dt
+	if status_tick <= 0.0:
+		status_tick = 0.5
+		for el in ["fire", "venom"]:
+			if status.has(el) and not dead:
+				game.hurt_enemy(self, game.player.magic_power() * (0.16 if el == "fire" else 0.1), "tick", 0.0, el)
+
+func status_glow() -> Color:
+	if state == "frozen": return Color(0.35, 0.7, 0.8)
+	for el in status: return D.ELEMENTS[el].color * 0.4
+	return Color(0.35, 0.2, 0.0) if elite else Color.BLACK
+
+func launch(up: float) -> void:
+	if dead or boss or shield or info.poise >= 9.0 or state == "frozen":
+		return
+	state = "air"
+	timer = 0.6
+	velocity.y = up
+	disc.visible = false
+
+func freeze(seconds: float) -> void:
+	brittle_left = seconds
+	if not boss:
+		state = "frozen"
+		timer = seconds
+		disc.visible = false
+
+func shielded_from(at: Vector3) -> bool:
+	if not shield or state in ["stagger", "air", "frozen"]:
+		return false
+	var gap := at - position
+	gap.y = 0
+	return (-global_basis.z).angle_to(gap) < 1.15
+
+func break_shield() -> void:
+	shield = false
+	shield_mesh.visible = false
+	game.fx.burst(middle(), Color(0.7, 0.75, 0.85), 26, 7.0)
+	game.fx.number(middle(), "SHIELD BROKEN", Color.GOLD, true)
+	game.fx.sound("parry", 0.6)
+	stagger(1.6)
+
 func look(dt: float) -> void:
 	flash -= dt
-	skin.emission = Color.WHITE if flash > 0.0 else (Color(0.1, 0.35, 0.7) if slow_left > 0.0 else (Color(0.35, 0.2, 0.0) if elite else Color.BLACK))
+	skin.emission = Color.WHITE if flash > 0.0 else status_glow()
 	var raise := 0.0
 	var warn := Color.BLACK
 	if state == "windup":
@@ -317,4 +410,4 @@ func look(dt: float) -> void:
 		raise *= 0.25
 	weapon_skin.emission = warn
 	weapon_arm.rotation.x = lerpf(weapon_arm.rotation.x, raise, minf(1.0, (26.0 if state == "rest" else 12.0) * dt))
-	body.rotation.x = lerpf(body.rotation.x, 0.35 if state == "stagger" else (-0.15 if state == "lunge" else 0.0), minf(1.0, 10.0 * dt))
+	body.rotation.x = lerpf(body.rotation.x, 0.35 if state == "stagger" else 0.8 if state == "air" else (-0.15 if state == "lunge" else 0.0), minf(1.0, 10.0 * dt))

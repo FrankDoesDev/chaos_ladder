@@ -6,6 +6,8 @@ var voices: Array[AudioStreamPlayer] = []
 var next_voice := 0
 var quiet := DisplayServer.get_name() == "headless"
 
+static var SHELL: Shader = preload("res://scripts/shell.gdshader")
+
 static func glow(color: Color, energy := 2.0, alpha := 1.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = Color(color, alpha)
@@ -107,12 +109,16 @@ func number(at: Vector3, words: String, color: Color, big := false) -> void:
 		return
 	var l := Label3D.new()
 	l.text = words
+	l.font = preload("res://assets/fonts/AlegreyaSans-Bold.ttf")
 	l.modulate = color
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
 	l.font_size = 72 if big else 46
 	l.outline_size = 14
-	l.pixel_size = 0.006
+	# Keep the words a readable size at any distance.
+	var cam := get_viewport().get_camera_3d()
+	var far := 6.0 if cam == null else cam.global_position.distance_to(at)
+	l.pixel_size = 0.006 * clampf(far / 6.0, 0.35, 1.5)
 	add_child(l)
 	l.global_position = at + Vector3(randf_range(-0.3, 0.3), 0.2, randf_range(-0.3, 0.3))
 	var t := create_tween()
@@ -143,14 +149,18 @@ func burst(at: Vector3, color: Color, amount := 14, speed := 5.0) -> void:
 func sphere(at: Vector3, size: float, color: Color, seconds := 0.35) -> void:
 	if quiet:
 		return
-	var m := mesh(ball(1.0), glow(color, 2.0, 0.45))
-	m.material_override.cull_mode = BaseMaterial3D.CULL_BACK  # invisible from inside
+	# A shell with a bright rim and a clear middle, so it never blinds you.
+	var m := mesh(ball(1.0), null)
+	var skin := ShaderMaterial.new()
+	skin.shader = SHELL
+	skin.set_shader_parameter("color", color)
+	m.material_override = skin
 	add_child(m)
 	m.global_position = at
 	m.scale = Vector3.ONE * 0.2
 	var t := create_tween()
 	t.tween_property(m, "scale", Vector3.ONE * size, seconds).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUART)
-	t.parallel().tween_property(m.material_override, "albedo_color:a", 0.0, seconds)
+	t.parallel().tween_method(func(v): skin.set_shader_parameter("strength", v), 1.0, 0.0, seconds)
 	t.tween_callback(m.queue_free)
 
 func bolt(from: Vector3, to: Vector3, color: Color) -> void:

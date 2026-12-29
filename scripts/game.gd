@@ -12,11 +12,13 @@ const Shockwave := preload("res://scripts/shockwave.gd")
 const Pickup := preload("res://scripts/pickup.gd")
 const Arena := preload("res://scripts/arena.gd")
 const Hud := preload("res://scripts/hud.gd")
+const Menus := preload("res://scripts/menus.gd")
 
 var mode := "hub"  # hub, play, boon, sheet, dead
 var save
 var fx
 var hud
+var menus
 var sky: Environment
 var sun: DirectionalLight3D
 var hub_camera: Camera3D
@@ -27,6 +29,7 @@ var arena
 var enemies := []
 var summons := []
 var pickups := []
+var shots := []
 var boss = null
 var focus = null
 
@@ -41,10 +44,12 @@ var cleared := false
 var delayed := []  # {time, run}: stops while paused, unlike scene timers
 var kills := 0
 var parries := 0
+var reflects := 0
 var run_time := 0.0
 var killed_by := ""
 var earned := 0
 var art_start := {}
+var reactions_seen := {}
 var slow_until := 0
 var hub_turn := 0.0
 
@@ -76,13 +81,16 @@ func _ready() -> void:
 	hud = Hud.new()
 	hud.game = self
 	layer.add_child(hud)
+	menus = Menus.new()
+	menus.game = self
+	layer.add_child(menus)
 	go_to_hub()
 
 func add_inputs() -> void:
-	var keys := {left = KEY_A, right = KEY_D, forward = KEY_W, back = KEY_S, jump = KEY_SPACE, dash = KEY_SHIFT,
+	var keys := {left = KEY_A, right = KEY_D, forward = KEY_W, back = KEY_S, jump = KEY_SPACE, dash = KEY_SHIFT, slide = KEY_CTRL,
 		power_1 = KEY_Q, power_2 = KEY_E, interact = KEY_F, interact_2 = KEY_G, flask = KEY_R, sheet = KEY_TAB, menu = KEY_ESCAPE}
 	var mouse := {attack = MOUSE_BUTTON_LEFT, guard = MOUSE_BUTTON_RIGHT}
-	var pad := {jump = JOY_BUTTON_A, dash = JOY_BUTTON_B, interact = JOY_BUTTON_X, flask = JOY_BUTTON_Y,
+	var pad := {slide = JOY_BUTTON_LEFT_STICK, jump = JOY_BUTTON_A, dash = JOY_BUTTON_B, interact = JOY_BUTTON_X, flask = JOY_BUTTON_Y,
 		power_1 = JOY_BUTTON_LEFT_SHOULDER, power_2 = JOY_BUTTON_RIGHT_SHOULDER, interact_2 = JOY_BUTTON_DPAD_UP,
 		sheet = JOY_BUTTON_BACK, menu = JOY_BUTTON_START}
 	var sticks := {left = [JOY_AXIS_LEFT_X, -1], right = [JOY_AXIS_LEFT_X, 1], forward = [JOY_AXIS_LEFT_Y, -1], back = [JOY_AXIS_LEFT_Y, 1],
@@ -139,7 +147,8 @@ func set_mode(new_mode: String) -> void:
 	mode = new_mode
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if mode == "play" else Input.MOUSE_MODE_VISIBLE
-	hud.show_page(mode)
+	hud.visible = mode == "play"
+	menus.show_page(mode)
 
 func _notification(what: int) -> void:
 	# Alt-tabbing away pauses the fight.
@@ -154,6 +163,7 @@ func new_world(boss_floor: bool) -> void:
 	enemies = []
 	summons = []
 	pickups = []
+	shots = []
 	delayed = []
 	boss = null
 	focus = null
@@ -189,6 +199,7 @@ func go_to_hub() -> void:
 func start_run(class_id: String) -> void:
 	kills = 0
 	parries = 0
+	reflects = 0
 	run_time = 0.0
 	earned = 0
 	floor_number = 1
@@ -214,6 +225,10 @@ func load_floor() -> void:
 	player.rotation = Vector3.ZERO
 	player.head.rotation = Vector3.ZERO
 	player.act = "ready"
+	player.dash_left = 0.0
+	player.slide_left = 0.0
+	player.pull = Vector3.ZERO
+	player.dashes = player.max_dashes()
 	player.phoenix_ready = true
 	cleared = false
 	plan_waves()
@@ -340,11 +355,23 @@ func find_focus() -> void:
 			focus = p
 
 func use(p, slot: int) -> void:
+	## slot 1 is the second button: wear now, or replace the second power.
 	match p.kind:
 		"item":
-			var old = player.equip(p.item)
-			if old != null:
-				add_pickup("item", old, p.position)
+			var bare: bool = not player.gear.has(p.item.slot)
+			if slot == 0 and not bare:
+				if player.bag.size() >= player.BAG_SIZE:
+					fx.sound("deny")
+					say("Your bag is full. Open it to scrap something.", Color.TOMATO)
+					return
+				player.bag.append(p.item)
+				say("%s goes in your bag" % p.item.name, p.color)
+			else:
+				var old = player.equip(p.item)
+				if old != null:
+					if player.bag.size() < player.BAG_SIZE: player.bag.append(old)
+					else: add_pickup("item", old, p.position)
+				say("You wear %s" % p.item.name, p.color)
 			fx.sound("pickup")
 		"tome":
 			player.learn(p.power, 1 if player.powers[1] == null else slot)
@@ -361,6 +388,11 @@ func use(p, slot: int) -> void:
 	p.queue_free()
 	focus = null
 
+func scrap(i: int) -> void:
+	player.gold += D.scrap_value(player.bag[i])
+	player.bag.remove_at(i)
+	fx.sound("block")
+
 func take_boon(i: int) -> void:
 	player.boons.append(boon_offer[i])
 	player.refresh()
@@ -375,8 +407,11 @@ func climb() -> void:
 func temper_cost() -> int:
 	return int(35 * pow(1.45, player.gear.weapon.plus))
 
+func price(what: String) -> int:
+	return {temper = temper_cost(), flask = 40 + 5 * floor_number, heal = 20 + 4 * floor_number}[what]
+
 func buy(what: String) -> bool:
-	var cost: int = {temper = temper_cost(), flask = 40 + 5 * floor_number, heal = 20 + 4 * floor_number}[what]
+	var cost := price(what)
 	if player.gold < cost or (what == "heal" and player.hp >= player.max_hp):
 		fx.sound("deny")
 		return false
@@ -422,7 +457,7 @@ func may_attack() -> bool:
 	## Only a few enemies attack at once, so that crowds stay readable.
 	var busy := 0
 	for e in enemies:
-		if e.state in ["windup", "lunge"]: busy += 1
+		if e.state in ["windup", "lunge"] and e.attack not in e.KEEP_AWAY: busy += 1
 	return busy < 2 + int(floor_number / 5.0)
 
 func spawn_enemy(kind: String, at: Vector3):
@@ -435,35 +470,116 @@ func spawn_enemy(kind: String, at: Vector3):
 	fx.burst(at + Vector3.UP * 0.3, Color(0.5, 0.4, 0.7), 10, 3.0)
 	return e
 
-func hurt_enemy(e, power: float, kind: String, poise: float) -> void:
-	## kind: blade, power, summon, or echo (bonus damage that triggers nothing).
+func hurt_enemy(e, power: float, kind: String, poise: float, element := "") -> void:
+	## kind: blade, power, summon, echo (bonus damage that triggers nothing), tick.
 	if e.dead or player == null:
 		return
-	var crit: bool = kind in ["blade", "power"] and randf() < 0.05 + player.s("crit")
+	e.hurt_time = 4.0
+	var hot := kind in ["blade", "power"]
+	if hot and e.shielded_from(player.position):
+		if poise >= 3.0:
+			e.break_shield()
+			power *= 0.5
+		else:
+			power *= 0.1
+			poise = 0.0
+			element = ""
+			fx.sound("block", 1.3)
+			fx.burst(e.middle(), Color(0.8, 0.85, 1), 6)
+	var crit: bool = hot and randf() < 0.05 + player.s("crit")
 	if crit: power *= 1.6 + player.s("crit_damage")
-	if e.state == "stagger": power *= 1.35
+	if element != "" and e.element != "":
+		if e.element == element: power *= 0.5
+		elif D.ELEMENTS[element].against == e.element: power *= 1.5
+	if e.exposed_left > 0.0: power *= 1.4
+	if e.state in ["stagger", "air"] and kind != "tick": power *= 1.35
+	if e.brittle_left > 0.0 and poise >= 3.0:
+		power *= 3.0
+		e.brittle_left = 0.0
+		if e.state == "frozen": e.timer = 0.0
+		fx.sound("ice", 0.7)
+		fx.burst(e.middle(), Color(0.7, 1, 0.95), 24, 7.0)
 	power *= randf_range(0.92, 1.08)
 	e.hp -= power
-	e.flash = 0.07
+	if kind != "tick": e.flash = 0.07
+	if e.state == "air" and kind == "blade":
+		e.velocity.y = maxf(e.velocity.y, 3.2)
+		e.timer = maxf(e.timer, 0.35)
 	var away: Vector3 = e.position - player.position
 	away.y = 0
-	if kind != "summon":
+	if kind not in ["summon", "tick"] and e.state != "air":
 		e.knock += away.normalized() * poise * (0.4 if e.boss else 1.8)
-	fx.number(e.position + Vector3(0, e.height, 0), str(maxi(1, roundi(power))), Color(1, 0.8, 0.2) if crit else (Color(0.6, 0.9, 1) if kind == "power" else (Color(0.6, 1, 0.8) if kind == "summon" else Color.WHITE)), crit)
+	var color := Color(1, 0.8, 0.2) if crit else (Color(0.6, 1, 0.8) if kind == "summon" else Color.WHITE)
+	if element != "" and not crit: color = D.ELEMENTS[element].color.lightened(0.25)
+	fx.number(e.position + Vector3(0, e.height, 0), str(maxi(1, roundi(power))), color, crit)
 	match kind:
 		"blade":
 			fx.sound("crit" if crit else "hit")
-			fx.burst(e.middle(), Color(1, 0.35, 0.25), 12 if crit else 7)
+			fx.burst(e.middle(), Color(1, 0.35, 0.25) if element == "" else color, 12 if crit else 7)
 			player.heal(minf(power, e.max_hp) * player.s("leech"))
 			train("blade", 1.5)
+			if e.status.has("storm"): arc_from(e, power * 0.35)
 			if crit and player.s("wolf_crit") > 0 and randf() < 0.2:
 				summon("wolf", 1)
 		"power": train("sorcery", 2.0)
 		"summon": train("calling", 1.0)
 	if e.hp <= 0.0:
 		kill_enemy(e, kind)
-	else:
-		e.lose_poise(poise)
+		return
+	if poise > 0.0: e.lose_poise(poise)
+	if kind != "tick": e.apply_element(element)
+
+func arc_from(e, power: float) -> void:
+	## Shocked enemies pass part of each cut to the nearest other one.
+	var best = null
+	var near := 7.0
+	for o in enemies:
+		var d: float = o.position.distance_to(e.position)
+		if o != e and not o.dead and d < near:
+			near = d
+			best = o
+	if best != null:
+		fx.bolt(e.middle(), best.middle(), D.ELEMENTS.storm.color)
+		hurt_enemy(best, power, "echo", 0.0)
+
+func react(e, a: String, b: String) -> void:
+	## Two elements meeting on one enemy.
+	var key := D.reaction_key(a, b)
+	var info: Dictionary = D.REACTIONS[key]
+	var at: Vector3 = e.position
+	var power: float = player.magic_power()
+	fx.number(e.middle() + Vector3.UP * 0.8, info.name, info.color, true)
+	fx.burst(e.middle(), info.color, 24, 8.0)
+	reactions_seen[key] = true
+	train("sorcery", 5.0)
+	match key:
+		"fire+frost":
+			fx.sound("ice", 0.8)
+			hurt_enemy(e, power * 2.4, "echo", 6.0)
+		"fire+venom":
+			fx.sphere(at + Vector3.UP, 4.5, info.color)
+			fx.sound("boom")
+			blast(at, 4.5, power * 1.6, "echo", 2.0)
+		"fire+storm":
+			fx.sphere(at + Vector3.UP, 3.5, info.color)
+			fx.sound("boom", 1.3)
+			for o in blast(at, 3.5, power * 1.0, "echo", 2.0):
+				o.launch(9.0)
+		"frost+storm":
+			fx.sound("zap", 0.7)
+			e.exposed_left = 6.0
+			hurt_enemy(e, power * 0.8, "echo", 1.0)
+		"frost+venom":
+			fx.sound("ice")
+			e.freeze(2.6)
+		"storm+venom":
+			fx.sound("zap")
+			for o in enemies.duplicate():
+				if o != e and not o.dead and o.position.distance_to(at) < 7.5:
+					fx.bolt(e.middle(), o.middle(), info.color)
+					for el in [a, b]:
+						if el != o.element: o.status[el] = o.STATUS_TIME
+					hurt_enemy(o, power * 0.7, "echo", 1.0)
 
 func kill_enemy(e, by: String) -> void:
 	if e.dead:
@@ -504,15 +620,15 @@ func kill_enemy(e, by: String) -> void:
 			blast(at, 3.0, player.magic_power(), "echo", 1.0)
 			if player.position.distance_to(at) < 3.0: player.take_hit(hurt, at, false)})
 
-func blast(at: Vector3, reach: float, power: float, kind: String, poise: float) -> Array:
+func blast(at: Vector3, reach: float, power: float, kind: String, poise: float, element := "") -> Array:
 	var hits := []
 	for e in enemies.duplicate():
 		if not e.dead and Vector2(e.position.x - at.x, e.position.z - at.z).length() < reach + e.radius:
 			hits.append(e)
-			hurt_enemy(e, power, kind, poise)
+			hurt_enemy(e, power, kind, poise, element)
 	return hits
 
-func lightning(from: Vector3, power: float, count: int, kind: String, aim = null) -> void:
+func lightning(from: Vector3, power: float, count: int, kind: String, aim = null, element := "") -> void:
 	fx.sound("zap")
 	var done := []
 	var at := from
@@ -536,13 +652,14 @@ func lightning(from: Vector3, power: float, count: int, kind: String, aim = null
 		done.append(best)
 		fx.bolt(at, best.middle(), Color(0.75, 0.8, 1))
 		at = best.middle()
-	for e in done: hurt_enemy(e, power, kind, 1.5)
+	for e in done: hurt_enemy(e, power, kind, 1.5, element)
 
-func shoot(from_body, kind: String, at: Vector3, way: Vector3, power: float, color: Color) -> void:
-	var s = Shot.new()
-	world.add_child(s)
-	s.position = at
-	s.setup(self, from_body, kind, way, power, color)
+func shoot(from_body, kind: String, at: Vector3, way: Vector3, power: float, element: String) -> void:
+	var shot = Shot.new()
+	world.add_child(shot)
+	shot.position = at
+	shot.setup(self, from_body, kind, way, power, element)
+	shots.append(shot)
 
 func meteor(at: Vector3, power: float) -> void:
 	var rock := Fx.mesh(Fx.ball(0.9), Fx.glow(Color(1, 0.35, 0.1), 4.0), at + Vector3(4, 26, 0))
@@ -553,7 +670,7 @@ func meteor(at: Vector3, power: float) -> void:
 		fx.sphere(at, 5.0, Color(1, 0.4, 0.1), 0.5)
 		fx.sound("boom", 0.8)
 		player.add_shake(0.14)
-		blast(at, 5.0, power, "power", 5.0)})
+		blast(at, 5.0, power, "power", 5.0, "fire")})
 
 func shockwave(at: Vector3, power: float) -> void:
 	var w = Shockwave.new()

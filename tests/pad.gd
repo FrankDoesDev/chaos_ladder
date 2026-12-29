@@ -44,7 +44,7 @@ func axis(which: JoyAxis, value: float) -> void:
 
 func focused() -> String:
 	var f := root.gui_get_focus_owner()
-	return f.text if f is Button else str(f)
+	return f.title if f is Button else str(f)
 
 func snap(label: String) -> void:
 	var a := OS.get_cmdline_user_args()
@@ -64,29 +64,32 @@ func run() -> void:
 	check(focused().begins_with("Swordsman") and game.mode == "hub", "first press wakes the menu")
 	await tap(JOY_BUTTON_DPAD_RIGHT)
 	await tap(JOY_BUTTON_A)
-	check(game.hud.picked == "spellblade" and focused().begins_with("Spellblade"), "D-pad and A pick a class")
+	check(game.menus.picked == "spellblade" and focused().begins_with("Spellblade"), "D-pad and A pick a class")
 	await snap("pad_hub")
 	for start in 4:  # from every class, with every upgrade on sale
 		game.save.echoes = 999
-		game.hud.show_page("hub")
+		game.menus.show_page("hub")
 		await ticks(3)
-		game.hud.focus_page(start)
+		game.menus.page_items().filter(func(b): return b.look == "card")[start].grab_focus()
 		for i in 6:
-			if focused() == "CLIMB": break
+			if focused() == "Climb": break
 			await tap(JOY_BUTTON_DPAD_DOWN)
-		check(focused() == "CLIMB", "down leads to CLIMB from class %d" % (start + 1))
+		check(focused() == "Climb", "down leads to CLIMB from class %d" % (start + 1))
 	game.save.echoes = game.save.hub_cost("satchel")
-	game.hud.show_page("hub")
+	await tap(JOY_BUTTON_RIGHT_SHOULDER); await tap(JOY_BUTTON_RIGHT_SHOULDER)
+	check(game.menus.tab.hub == "altar", "RB turns the pages")
 	await ticks(3)
-	for b in game.hud.page_items():
-		if b is Button and b.text.begins_with("Satchel"): b.grab_focus()
+	for b in game.menus.page_items():
+		if b is Button and b.title.begins_with("Satchel"): b.grab_focus()
 	await tap(JOY_BUTTON_A)
 	check(game.save.hub.satchel == 1 and focused() != "Quit" and focused() != "<null>", "spending everything never lands on Quit")
 	game.save.hub.satchel = 0
+	await tap(JOY_BUTTON_LEFT_SHOULDER); await tap(JOY_BUTTON_LEFT_SHOULDER)
+	check(game.menus.tab.hub == "climb", "LB leaves a page with nothing to select")
 	for i in 6:
-		if focused() == "CLIMB": break
+		if focused() == "Climb": break
 		await tap(JOY_BUTTON_DPAD_DOWN)
-	check(focused() == "CLIMB", "D-pad reaches CLIMB")
+	check(focused() == "Climb", "D-pad reaches CLIMB")
 	await tap(JOY_BUTTON_A)
 	check(game.mode == "play", "A starts the climb")
 	p = game.player
@@ -109,12 +112,14 @@ func run() -> void:
 	await ticks(60)
 	await tap(JOY_BUTTON_B); check(p.dash_left > 0, "B dashes")
 	await ticks(30)
+	await tap(JOY_BUTTON_LEFT_STICK); check(p.slide_left > 0, "L3 slides")
+	await ticks(70)
 	axis(JOY_AXIS_TRIGGER_RIGHT, 1.0); await ticks(2)
 	check(p.act == "cut", "RT cuts")
 	await ticks(75)
 	check(p.act == "charge", "holding RT charges")
 	axis(JOY_AXIS_TRIGGER_RIGHT, 0.0); await ticks(2)
-	check(p.cut_heavy, "releasing RT makes a charged cut")
+	check(p.move_name == "charged", "releasing RT makes a charged cut")
 	await ticks(60)
 	axis(JOY_AXIS_TRIGGER_LEFT, 1.0); await ticks(2)
 	check(p.parry_left > 0, "LT guards and parries")
@@ -135,7 +140,8 @@ func run() -> void:
 	await tap(JOY_BUTTON_X); check(p.gear.has("helm"), "X equips")
 	check(game.hud.names.interact == "X", "prompts show controller buttons")
 	await tap(JOY_BUTTON_START)
-	check(game.mode == "sheet" and focused() == "Keep climbing", "Menu opens the character page")
+	check(game.mode == "sheet" and game.menus.tab.sheet == "bag", "Menu opens the inventory")
+	await bag()
 	await tap(JOY_BUTTON_START); check(game.mode == "play", "and closes it")
 	game.cleared = false; await ticks(3)
 	p.gold = 500
@@ -166,4 +172,14 @@ func run() -> void:
 	check(game.hud.names.interact == "F" and root.gui_get_focus_owner() == null, "a key press switches back to keyboard prompts")
 	DirAccess.remove_absolute(Save.path)
 	print("RESULT pad: %d passed, %d failed" % [passes, fails])
-	quit(1 if fails > 0 or passes < 33 else 0)
+	quit(1 if fails > 0 or passes < 39 else 0)
+
+func bag() -> void:
+	p.bag = [game.D.make_item(9, 0.0, "helm", 3), game.D.make_item(9, 0.0, "boots", 2)]
+	game.menus.show_page("sheet", true); await ticks(3)
+	var first = p.bag[0]
+	await tap(JOY_BUTTON_A); check(p.gear.helm == first, "A wears the selected item")
+	await tap(JOY_BUTTON_X); check(p.bag.size() == 1, "X scraps the selected item")
+	await snap("pad_bag")
+	await tap(JOY_BUTTON_RIGHT_SHOULDER)
+	check(game.menus.tab.sheet == "grimoire", "RB reaches the Grimoire")
