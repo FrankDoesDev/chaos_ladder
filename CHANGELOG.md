@@ -4,6 +4,9 @@ Newest first. Every version is a git tag: `git checkout v0.4.0` brings that vers
 `git switch -` goes back to where you were. Versions before 0.5.0 were rebuilt from snapshots without
 their pictures, fonts and sounds, so they are for reading, not for playing.
 
+## Unreleased
+- `brand/app-icon.ico`, the icon of the desktop shortcut.
+
 ## v0.7.0 - Title screen and save files (2026-12-29)
 Asked for: a title screen from the brand kit that does not look like the pause menu, save files
 instead of classes.
