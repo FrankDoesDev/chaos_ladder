@@ -28,6 +28,7 @@ var solids: StaticBody3D
 var barrier: StaticBody3D  # unseen walls above the walls
 var player_at := Vector3.ZERO
 var plans := {}     # walker: the path it is on
+var gifts := ["treasure"]   # rooms without a fight, chosen by the game
 var whole := true   # every room can be walked to
 
 var floor_skin: Material
@@ -87,18 +88,14 @@ func plan(floor_number: int, boss: bool) -> void:
 	var ends := rooms.filter(func(r): return r.links.size() == 1 and r.id != 0)
 	ends.sort_custom(func(a, b): return far[a.id] > far[b.id])
 	ends[0].kind = "boss" if boss else "exit"
-	var special := ["treasure", "forge"]
-	if not boss:  # one treasure, and two of the other three
-		special = ["forge", "shrine", "shop"]
-		special.remove_at(randi() % 3)
-		special.push_front("treasure")
+	var special := gifts
 	var spots := ends.slice(1)
 	var others := rooms.filter(func(r): return r.id != 0 and r.kind == "fight" and r not in spots)
 	others.shuffle()
 	spots.append_array(others)
 	var room_for := mini(special.size(), rooms.size() - 4)  # at least two fights remain
 	for i in room_for: spots[i].kind = special[i]
-	if floor_number > 1 and not boss:
+	if floor_number >= D.FROM.elite and not boss and randf() < 0.75:
 		var fights := rooms.filter(func(r): return r.kind == "fight")
 		fights.pick_random().kind = "elite"
 	# A few loops, so that the floor is not only branches.

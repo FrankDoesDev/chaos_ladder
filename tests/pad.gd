@@ -133,7 +133,7 @@ func run() -> void:
 	await tap(JOY_BUTTON_START); game.menus.tab.sheet = "bag"
 	await tap(JOY_BUTTON_RIGHT_STICK); check(p.third, "R3 shows you from behind"); await tap(JOY_BUTTON_RIGHT_STICK)
 	p.hp = 30.0
-	await tap(JOY_BUTTON_Y); check(p.flasks == 2, "Y drinks")
+	await tap(JOY_BUTTON_Y); check(p.flasks == 1, "Y drinks")
 	p.position = Vector3(0, 0.05, 2); p.rotation = Vector3.ZERO; p.head.rotation = Vector3.ZERO; p.velocity = Vector3.ZERO
 	game.add_pickup("tome", "meteor", Vector3.ZERO)
 	await ticks(3)

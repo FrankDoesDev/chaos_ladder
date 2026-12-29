@@ -700,6 +700,12 @@ func boon_page() -> Control:
 			Ui.text(c, Vector2(600, 61 + i * 36), ch.text, 17))
 	return first
 
+func locked_words(rarity: int) -> String:
+	## On which floor this fusion opens.
+	var at: int = D.FROM.fuse_gear
+	while at < D.TOP_RARITY.size() and D.TOP_RARITY[at - 1] <= rarity: at += 1
+	return "From floor %d" % at
+
 func forge_page() -> Control:
 	var p = game.player
 	var hot: bool = game.hot()
@@ -731,16 +737,16 @@ func forge_page() -> Control:
 	for i in 4:
 		var tier: Dictionary = D.RARITIES[i]
 		var have: int = p.bag.filter(func(it): return it.rarity == i).size()
-		slab("row", Rect2(668, 256 + i * 100, 248, 86), {title = D.RARITIES[i + 1].name, sub = "%d of 3 %s" % [mini(have, 3), tier.name.to_lower()], art = "fuse", tint = D.RARITIES[i + 1].color},
+		slab("row", Rect2(668, 256 + i * 100, 248, 86), {title = D.RARITIES[i + 1].name, sub = "%d of 3 %s" % [mini(have, 3), tier.name.to_lower()] if game.can_fuse(i) else locked_words(i), art = "fuse", tint = D.RARITIES[i + 1].color},
 			func():
 				var made = game.fuse_items(i)
 				if made != null: forge_item = made
-				again(), hot and have >= 3)
-	panel(Rect2(948, 126, 292, 546), "Fuse relics, %d gold" % game.fusion_price())
+				again(), hot and have >= 3 and game.can_fuse(i))
+	panel(Rect2(948, 126, 292, 546), "Fuse relics, %d gold" % game.fusion_price() if D.open("fuse_relics") else "Fuse relics: floor %d" % D.FROM.fuse_relics)
 	var all := D.RELICS.keys().filter(func(id): return D.RELICS[id].has("fused"))
 	for i in all.size():
 		var id: String = all[i]
-		var can: bool = hot and p.gold >= game.fusion_price() and id in D.fusions_for(p.relics)
+		var can: bool = hot and D.open("fuse_relics") and p.gold >= game.fusion_price() and id in D.fusions_for(p.relics)
 		var parts: Array = D.RELICS[id].fused
 		var y := 180 + i * 48
 		var b := slab("button", Rect2(962, y, 264, 42), {}, func(): game.fuse_relics(id); again(), can)

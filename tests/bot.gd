@@ -59,6 +59,7 @@ func quiet_floor() -> void:
 	p.cry_left = 0.0
 	p.position = Vector3(0, 0.05, 0)
 	p.rotation = Vector3.ZERO
+	p.wounds = 0.0
 	p.hp = p.max_hp
 	p.hurt_safe = 0.0
 	p.stamina = 100.0
@@ -234,6 +235,7 @@ func reachable(from: Dictionary, to: Dictionary) -> bool:
 
 func loot() -> void:
 	await begin("swordsman")
+	D.depth = 99  # everything open
 	await gear_checks()
 	await relic_checks()
 	await rune_checks()
@@ -293,6 +295,47 @@ func gear_checks() -> void:
 		check(e.hp < 9999, t + " hits")
 		check(seen.size() == D.WEAPONS[t].chain.reduce(func(s, m): s[m] = true; return s, {}).size(), t + " uses its own moves: %s" % [seen.keys()])
 	bare()
+
+func unlocks() -> void:
+	await begin("swordsman"); await fresh()
+	p.hp = 100; p.max_hp = 100; p.stats = {}
+	p.take_hit(50, Vector3(0, 0, -2), false); var after: float = p.hp
+	p.heal(999); check(after < 60 and absf(p.hp - (100 - (100 - after) * p.WOUND)) < 0.5, "relics heal up to the wound and no further: %.0f" % p.hp)
+	p.heal(20, true); check(absf(p.hp - (120 - (100 - after) * p.WOUND)) < 0.5, "deep healing closes wounds")
+	p.hp = 100; p.wounds = 30; p.heal(1); check(p.hp == 100, "a wound never takes health by itself")
+	p.wounds = 0
+	for f in range(1, 13):
+		D.depth = f
+		var top := 0
+		var early := false
+		for i in 1500:
+			var id: String = D.roll_relic(3.0, i % 4)
+			top = maxi(top, D.RELICS[id].rarity)
+			early = early or f < D.RELIC_FROM.get(id, 1)
+			if i % 5 == 0: top = maxi(top, D.make_item(f, 3.0, "", i % 4).rarity)
+		check(top == D.top_rarity() and not early, "floor %d gives nothing better than %s" % [f, D.RARITIES[top].name])
+	D.depth = 5; D.bonus = 1; check(D.top_rarity() == 3, "the first boss pays one better"); D.bonus = 0
+	p.gold = 9999; p.relics = {kunai = 1, feather = 1}
+	D.depth = 7; check(not game.fuse_relics("nine_tails"), "no fusing relics on floor 7")
+	D.depth = 8; check(game.fuse_relics("nine_tails"), "but on floor 8")
+	p.bag = []
+	for i in 3: p.bag.append(D.make_item(1, 0.0, "ring", 0, "", 1))
+	D.depth = 4; check(game.fuse_items(1) == null, "no fusing gear on floor 4")
+	D.depth = 5; check(game.fuse_items(1) != null, "but on floor 5")
+	var counts := {}
+	var longest := 0
+	for climb in 40:
+		game.missed = {}; game.mood = ""
+		var rich := false
+		for f in range(1, 21):
+			game.floor_number = f; D.depth = f; game.choose_gifts()
+			for k in game.gifts:
+				check(k == "treasure" or D.open(k), "%s on floor %d" % [k, f]) if k != "treasure" and not D.open(k) else null
+			if game.mood == "rich": check(false, "two rich floors in a row") if rich else null
+			rich = game.mood == "rich"
+			counts[game.gifts.size()] = counts.get(game.gifts.size(), 0) + 1
+			longest = maxi(longest, game.missed.values().max())
+	check(counts.size() == 3 and longest <= 8, "floors hold one, two or three gifts: %s, longest wait %d floors" % [counts, longest])
 
 func fresh_blow() -> void:
 	p.press_attack(); p.holding = false
@@ -373,6 +416,7 @@ func with(owned: Dictionary) -> void:
 	for s in game.summons.duplicate(): game.lose_summon(s)
 	p.relics = owned
 	p.halo_wait = 0.0
+	p.wounds = 0.0
 	p.refresh()
 	p.hp = p.max_hp
 	await ticks(1)
@@ -453,7 +497,8 @@ func shop_checks() -> void:
 func usual(f: int) -> void:
 	## As strong as a usual climb is by this floor.
 	for i in f:
-		for j in 3: p.add_relic(D.roll_relic(0.3 + i * 0.03))
+		D.depth = i + 1
+		for j in 2: p.add_relic(D.roll_relic(0.3 + i * 0.03))
 		for j in 2:
 			var it: Dictionary = D.make_item(i + 1, 0.4)
 			if D.item_worth(it) > D.item_worth(p.rival(it)): p.equip(it)
@@ -507,7 +552,7 @@ func climb(id: String) -> void:
 	var fight_sum := 0.0
 	var fights := 0
 	var stuck := 0.0
-	while Time.get_ticks_msec() - started < 50000:
+	while Time.get_ticks_msec() - started < (int(OS.get_environment("SECS")) * 1000 if OS.has_environment("SECS") else 50000):
 		await physics_frame
 		low = minf(low, p.hp / p.max_hp)
 		hurt += maxf(0.0, was - p.hp); was = p.hp
@@ -633,14 +678,18 @@ func wants(it) -> bool:
 	return false
 
 var rest_from := 0.0
+var think := 0
 func cap() -> float: return p.max_hp - (p.wounds if "wounds" in p else 0.0)
 
 func wander() -> void:
 	## Between fights: collect what is useful, see every room, then climb.
 	var at := Vector3.ZERO
-	if goal is Object and (not is_instance_valid(goal) or goal not in game.pickups or not wants(goal)): goal = null
+	think += 1
+	if goal is Object and (not is_instance_valid(goal) or goal not in game.pickups or think % 15 == 0 and not wants(goal)): goal = null
+	if goal is Dictionary and goal.state == "done": goal.visited = true  # a long fight is not a long walk
 	if goal is Dictionary and goal.get("visited", false): goal = null
 	if goal == null:
+		if think % 5: return  # choosing is slow work
 		goal_time = game.run_time
 		var here = game.arena.room_at(p.position)
 		var best := 1e9

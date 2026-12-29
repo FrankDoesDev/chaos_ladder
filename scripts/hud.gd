@@ -161,6 +161,11 @@ func vitals(p) -> void:
 	Ui.gauge(self, r, shown_hp, Color(0.95, 0.75, 0.6))
 	var part: float = p.hp / p.max_hp
 	if part > 0.01: Ui.fill(self, Rect2(r.position, Vector2(maxf(12, r.size.x * part), r.size.y)), 6, Color(0.9, 0.25, 0.22), Color(0.5, 0.06, 0.09))
+	if p.wounds >= 1.0:  # the end of the bar that only deep healing brings back
+		var wide: float = r.size.x * minf(1.0, p.wounds / p.max_hp)
+		var bad := Rect2(r.end.x - wide, r.position.y, wide, r.size.y)
+		Ui.fill(self, bad, 4, Color(0.3, 0.2, 0.34, 0.95), Color(0.16, 0.1, 0.2, 0.95))
+		for i in int(wide / 9.0): draw_line(bad.position + Vector2(4 + i * 9, r.size.y - 4), bad.position + Vector2(9 + i * 9, 4), Color(0.62, 0.4, 0.62, 0.75), 2)
 	Ui.text(self, r.position + Vector2(148, 16), "%d / %d" % [ceili(p.hp), int(p.max_hp)], 16, Ui.PARCHMENT, Ui.bold, 1)
 	Ui.gauge(self, Rect2(110, y + 7, 296, 9), p.mana / p.max_mana, Color(0.25, 0.5, 1))
 	Ui.gauge(self, Rect2(110, y + 26, 296, 5), p.stamina / 100.0, Color(0.9, 0.78, 0.3))
@@ -280,7 +285,7 @@ func lesson() -> void:
 		Ui.text(self, at + Vector2(118, 31 + i * 28), rows[i][1], 17)
 	Ui.text(self, at + Vector2(16, 204), "Orange: parry it", 16, Color(1, 0.65, 0.2), Ui.bold)
 	Ui.text(self, at + Vector2(150, 204), "Red: get away", 16, Color(1, 0.35, 0.3), Ui.bold)
-	Ui.text(self, at + Vector2(16, 228), "Cut or parry flying bolts to return them", 16, Ui.PARCHMENT)
+	Ui.text(self, at + Vector2(16, 228), "Striped health is a wound: only flasks, red orbs and climbing heal it", 16, Ui.PARCHMENT)
 
 # --- Things on the ground ---
 
@@ -318,7 +323,7 @@ func tooltip(t) -> void:
 		"rune":
 			var info: Dictionary = D.RUNES[t.id]
 			card(t.id, info.name, "Rune for a power", [info.text], t.color, [[names.interact, verb]])
-		"flask": card("flask", "Healing Flask", "You carry %d" % p.flasks, ["Heals part of your health"], t.color, [[names.interact, verb]])
+		"flask": card("flask", "Healing Flask", "You carry %d" % p.flasks, ["Heals 40% of your health, wounds too"], t.color, [[names.interact, verb]])
 		"chest": card("chest_box", ["Wooden Chest", "Silver Chest", "Golden Chest"][t.rank], ["Gear or a relic", "Rare gear or a finer relic", "Rare gear and a rare relic"][t.rank], ["You may open only one"] if t.group > 0 else [], t.color, [[names.interact, "Open for %d" % t.cost if t.cost > 0 else "Open"]])
 		"forge": card("temper", "The Forge", "Hot enough for %d more" % t.heat if t.heat > 0 else "Gone cold", ["Temper or reforge a piece, join three, or fuse two matching relics"], t.color, [[names.interact, "Work"]])
 		"shrine":

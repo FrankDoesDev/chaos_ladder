@@ -18,13 +18,21 @@ Eight regions, each with its own colors and furniture.
 say what is behind it: fight, elite, treasure, shop, forge, shrine, exit. The game checks that every
 room can be reached and builds another floor if not.
 
-One treasure room a floor and two of forge, shop and shrine. Never all of them.
+Lean floors hold one room without a fight, fair ones two, rich ones three. Which ones, nobody knows.
+
+## Danger
+- Assume that players always take the best thing. The tower stays just above what that gives them.
+- 60% of every hit is a wound. Only flasks, red orbs, climbing and bosses heal wounds.
+- The tower does not follow the player's strength. It has a rhythm of five floors: easier after a
+  boss, hardest before the next, so you feel strong at times and hunted at others.
+- What opens when is in `data.gd`: `FROM`, `TOP_RARITY`, `RELIC_FROM`, `RHYTHM`.
+- Target: a bot with average reflexes and perfect choices dies around floors 4 to 7.
 
 ## Loot is scarce, so that it matters
-- A floor's first three fights share out one relic, one piece of gear and one bit of magic. Other fights pay gold.
+- Two of a floor's fights, sometimes three, hold a relic, gear or magic. Other fights pay gold.
 - Treasure room: three chests, open one. Shrine: pray at one. Forge: two works, then it is cold.
 - Ordinary enemies almost never drop loot. An elite gives one choice of two relics or a rare piece of gear.
-- Target: 3 to 4 relics a floor, and an ordinary enemy takes 3 cuts on floor 1 and about 8 on floor 12.
+- Target: about 3 relics a floor, and an ordinary enemy takes 3 cuts on floor 1 and about 8 on floor 12.
   `tests/curve.sh` measures this. The version before gave 8 relics a floor and one-cut kills from floor 8.
 - Neither standing still nor ground pounding alone may win rooms. `run_all.sh` tests both.
 
@@ -73,5 +81,4 @@ pictures, `arena.gd` floors, `game.gd` rules, `player.gd`, `enemy.gd`, `ui.gd` m
 ## Ideas for later
 Music, real character animation, secrets and events, more enemies and bosses, a story.
 
-Older versions: `archive/2d-graybox`, `archive/3d-first`, `archive/3d-second` (one arena a floor),
-`archive/3d-third` (loot everywhere, slide).
+History: CHANGELOG.md. Ideas and open points: BACKLOG.md. Older versions are git tags.

@@ -76,7 +76,8 @@ var max_hp := 100.0
 var mana := 60.0
 var max_mana := 60.0
 var stamina := 100.0
-var flasks := 3
+var wounds := 0.0   # health that relics and life steal cannot bring back
+var flasks := 2
 var gold := 0
 
 var blade_element := ""
@@ -179,7 +180,7 @@ func setup(new_game, id: String) -> void:
 	refresh()
 	hp = max_hp
 	mana = max_mana
-	flasks = 3 + int(s("flasks"))
+	flasks = 2 + int(s("flasks"))
 	dashes = max_dashes()
 	redress()
 
@@ -206,8 +207,10 @@ func refresh() -> void:
 	for c in game.changes: add_up(D.CHANGES[c].mods, 1.0)
 	if cry_left > 0.0: add_up({damage = 0.4, speed = 0.4, move = 0.15}, 1.0)
 	var part := hp / max_hp
+	var hurt := wounds / max_hp
 	max_hp = maxf(20.0, (100.0 + s("health")) * (1.0 + s("health_pct")))
 	hp = minf(max_hp, part * max_hp)
+	wounds = hurt * max_hp
 	max_mana = 60.0 + s("mana")
 	mana = minf(mana, max_mana)
 	arrange_orbit()
@@ -421,11 +424,16 @@ func press_guard() -> void:
 func drink() -> void:
 	if flasks > 0 and hp < max_hp:
 		flasks -= 1
-		heal(max_hp * 0.4)
+		heal(max_hp * 0.4, true)
 		game.fx.sound("pickup", 0.7)
 
-func heal(amount: float) -> void:
-	hp = minf(max_hp, hp + amount)
+const WOUND := 0.6   # this part of every hit stays
+
+func heal(amount: float, deep := false) -> void:
+	## Relics, life steal and powers only heal up to your wounds. Flasks, orbs, bosses and
+	## climbing are deep: they close wounds too.
+	if deep: wounds = maxf(0.0, wounds - amount)
+	hp = maxf(hp, minf(max_hp - wounds, hp + amount))
 
 # --- Movement ---
 
@@ -790,6 +798,7 @@ func take_hit(amount: float, from: Vector3, can_parry: bool, attacker = null) ->
 	else:
 		game.fx.sound("hurt")
 	hp -= amount
+	wounds = minf(max_hp * 0.95, wounds + amount * WOUND)
 	hurt_safe = 0.35
 	add_shake(0.1)
 	game.rumble(0.6, 0.9, 0.22)
@@ -801,6 +810,7 @@ func take_hit(amount: float, from: Vector3, can_parry: bool, attacker = null) ->
 		if phoenix_left > 0:
 			phoenix_left -= 1
 			hp = max_hp * 0.4
+			wounds = minf(wounds, max_hp * 0.4)
 			hurt_safe = 1.5
 			game.say("The phoenix burns. You stand back up.", Color.ORANGE)
 			game.fx.sphere(position + Vector3.UP, 6.0, Color.ORANGE)

@@ -127,7 +127,7 @@ const RELICS := {
 	drum = {name = "War Drum", rarity = 0, text = "+8% attack speed", mods = {speed = 0.08}},
 	ink = {name = "Star Ink", rarity = 0, text = "+12% power damage, +8 mana", mods = {spell = 0.12, mana = 8}},
 	cat = {name = "Lucky Cat", rarity = 0, text = "+15% gold, +7% luck", mods = {gold = 0.15, luck = 0.07}},
-	riceball = {name = "Rice Ball", rarity = 0, text = "Heal 1 health a second", mods = {regen = 1}},
+	riceball = {name = "Rice Ball", rarity = 0, text = "Heal 1 health a second. Wounds do not heal", mods = {regen = 1}},
 	talisman = {name = "Paper Talisman", rarity = 0, text = "+8% chance on a cut to throw a homing talisman", mods = {r_talisman = 1}},
 	foxfire = {name = "Fox Fire", rarity = 0, text = "+10% chance on a cut to burn", mods = {r_foxfire = 1}},
 	icicle = {name = "Snow Globe", rarity = 0, text = "+10% chance on a cut to chill", mods = {r_icicle = 1}},
@@ -300,6 +300,25 @@ const TECHNIQUES := [  # art, level, name, text, key
 	["calling", 4, "Alpha", "Wolves come in pairs", "wolf_pair"],
 	["blade", 8, "Sword Light", "Charged cuts release a blade wave", "sword_light"],
 ]
+# --- What a climb opens, floor by floor ---
+const FROM := {shop = 2, elite = 3, forge = 3, rune = 3, shrine = 4, fuse_gear = 5, fuse_relics = 8}
+const TOP_RARITY := [1, 1, 2, 2, 2, 3, 3, 3, 4]   # best rarity on floors 1, 2, 3 ... Bosses go one higher
+const RELIC_FROM := {riceball = 4, fang = 4, lantern = 4, orbit = 4, moon = 4, storm_jar = 5, gourd = 3}
+const NEWS := {
+	2: "Merchants have set up on some floors", 3: "Forges, runes, rare finds and fierce foes begin here",
+	4: "Shrines stand on some floors. Healing relics can be found", 5: "Forges can now fuse three pieces of gear",
+	6: "Epic finds begin here", 8: "Forges can now fuse relics", 9: "Legendary finds begin here"}
+# Enemies grow every floor, but not evenly: easier after a boss, hardest right before the next.
+const RHYTHM := [0.88, 0.96, 1.06, 1.15, 1.0]
+static var depth := 99   # the floor you are on. 99 opens everything (tests and pictures)
+static var bonus := 0    # 1 while a boss pays out
+
+static func open(what: String) -> bool:
+	return depth >= FROM[what]
+
+static func top_rarity() -> int:
+	return mini(4, TOP_RARITY[clampi(depth, 1, TOP_RARITY.size()) - 1] + bonus)
+
 const HUB := {  # bought with Echoes, for each level
 	vitality = {name = "Vitality", text = "+10 health", mods = {health = 10}, cost = 15},
 	edge = {name = "Edge", text = "+5% damage", mods = {damage = 0.05}, cost = 20},
@@ -309,10 +328,11 @@ const HUB := {  # bought with Echoes, for each level
 }
 
 static func roll_rarity(luck: float, lowest := 0) -> int:
+	lowest = mini(lowest, top_rarity())
 	var total := 0.0
 	var weights := []
 	for i in RARITIES.size():
-		var w: float = RARITIES[i].weight * pow(1.0 + maxf(luck, 0.0), i) if i >= lowest else 0.0
+		var w: float = RARITIES[i].weight * pow(1.0 + maxf(luck, 0.0), i) if i >= lowest and i <= top_rarity() else 0.0
 		weights.append(w)
 		total += w
 	var pick := randf() * total
@@ -352,7 +372,7 @@ static func roll_affixes(item: Dictionary) -> void:
 	var tier: Dictionary = RARITIES[item.rarity]
 	item.mods = item.base.duplicate()
 	item.unique = ""
-	var pool := AFFIXES.duplicate()
+	var pool := AFFIXES.filter(func(a): return depth >= 4 or a[0] not in ["leech", "regen"])
 	pool.shuffle()
 	var word := ""
 	for i in tier.affixes + (1 if item.slot in ["ring", "amulet"] else 0):
@@ -378,7 +398,7 @@ static func base_name(item: Dictionary) -> String:
 
 static func roll_relic(luck: float, lowest := 0) -> String:
 	var tier := roll_rarity(luck, lowest)
-	return RELICS.keys().filter(func(id): return RELICS[id].rarity == tier and not RELICS[id].has("fused")).pick_random()
+	return RELICS.keys().filter(func(id): return RELICS[id].rarity == tier and not RELICS[id].has("fused") and depth >= RELIC_FROM.get(id, 1)).pick_random()
 
 static func roll_relics(luck: float, count := 3, lowest := 0) -> Array:
 	var out := []

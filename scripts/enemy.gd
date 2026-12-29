@@ -64,9 +64,10 @@ func setup(new_game, new_kind: String, is_elite: bool) -> void:
 	var size: float = clampf(1.0 + game.change("e_size"), 0.5, 2.2) * (1.25 if elite else 1.0)
 	radius = info.radius * size
 	height = info.height * size
-	max_hp = info.hp * 1.2 * pow(1.29, f - 1) * pow(1.1, maxf(0, f - 5)) * maxf(0.3, 1.0 + game.change("e_hp")) * (2.6 if elite else 1.0)
+	var beat: float = D.RHYTHM[(f - 1) % 5]
+	max_hp = info.hp * 1.2 * beat * pow(1.29, f - 1) * pow(1.1, maxf(0, f - 5)) * maxf(0.3, 1.0 + game.change("e_hp")) * (2.6 if elite else 1.0)
 	hp = max_hp
-	damage = info.damage * pow(1.15, f - 1) * pow(1.08, maxf(0, f - 6)) * (1.0 + game.change("e_damage")) * (1.3 if elite else 1.0)
+	damage = info.damage * 1.1 * beat * pow(1.15, f - 1) * pow(1.08, maxf(0, f - 6)) * (1.0 + game.change("e_damage")) * (1.3 if elite else 1.0)
 	haste = 1.0 + game.change("e_speed")
 	speed = info.speed * haste * randf_range(0.9, 1.1)
 	poise = info.poise * (2.0 if elite else 1.0)

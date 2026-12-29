@@ -102,7 +102,7 @@ func run() -> void:
 	mouse(MOUSE_BUTTON_RIGHT, false); await ticks(2)
 	await tap(KEY_Q); check(p.powers[0].wait > 0, "Q casts")
 	p.hp = 30.0
-	await tap(KEY_R); check(p.hp > 50 and p.flasks == 2, "R drinks")
+	await tap(KEY_R); check(p.hp > 50 and p.flasks == 1, "R drinks")
 	p.position = Vector3(0, 0.05, 2); p.rotation = Vector3.ZERO
 	game.add_pickup("item", game.D.make_item(3, 0.0, "helm", 2), Vector3(0, 0, 0))
 	await ticks(2)

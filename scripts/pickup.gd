@@ -145,7 +145,7 @@ func _physics_process(dt: float) -> void:
 			position += gap.normalized() * minf(gap.length(), 9.0 * dt)
 		if gap.length() < 1.0:
 			if kind == "orb":
-				game.player.heal(game.player.max_hp * 0.1)
+				game.player.heal(game.player.max_hp * 0.06, true)
 				game.fx.sound("pickup")
 				queue_free()
 			else: game.use(self, 0)

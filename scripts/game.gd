@@ -195,6 +195,7 @@ func new_world(boss_floor: bool, hub := false) -> void:
 		if arena != null and is_instance_valid(arena): arena.queue_free()
 		arena = Arena.new()
 		world.add_child(arena)
+		arena.gifts = gifts
 		arena.build(maxi(1, floor_number), boss_floor, dark, region, hub)
 		if arena.whole: break
 		rebuilds += 1
@@ -234,6 +235,9 @@ func start_run(class_id: String) -> void:
 	run_time = 0.0
 	earned = 0
 	floor_number = 1
+	mood = ""
+	missed = {}
+	D.bonus = 0
 	changes = []
 	risky = false
 	save.runs += 1
@@ -248,7 +252,26 @@ func start_run(class_id: String) -> void:
 func is_boss_floor() -> bool:
 	return floor_number % 5 == 0
 
+var gifts := []       # rooms without a fight on this floor
+var mood := ""        # lean, fair or rich
+var missed := {}      # floors since you last saw each kind of room
+
+func choose_gifts() -> void:
+	## Nobody knows what a floor holds. Lean floors give almost nothing, rich ones a lot,
+	## never two rich ones in a row, and nothing stays away for more than four floors.
+	var was := mood
+	mood = "lean" if randf() < 0.35 else ("rich" if randf() < 0.25 and was != "rich" and floor_number > 2 else "fair")
+	if floor_number == 1 or is_boss_floor(): mood = "lean"
+	var kinds := ["treasure", "shop", "forge", "shrine"].filter(func(k): return k == "treasure" or D.open(k))
+	kinds.shuffle()
+	for k in kinds: missed[k] = missed.get(k, 0) + 1
+	kinds.sort_custom(func(a, b): return missed[a] > 4 and missed[b] <= 4)
+	gifts = kinds.slice(0, {lean = 1, fair = 2, rich = 3}[mood])
+	for k in gifts: missed[k] = 0
+
 func load_floor() -> void:
+	D.depth = floor_number
+	choose_gifts()
 	new_world(is_boss_floor())
 	player.refresh()
 	player.position = arena.start_spot() + Vector3(0, 0.1, 0)
@@ -265,7 +288,8 @@ func load_floor() -> void:
 	player.safe_spot = player.position
 	cleared = false
 	stock_rooms()
-	hud.banner("FLOOR %d" % floor_number, region_info().name, D.WHISPERS.pick_random())
+	var words: String = {lean = "There is little to find here", fair = D.WHISPERS.pick_random(), rich = "Riches lie on this floor"}[mood]
+	hud.banner("FLOOR %d" % floor_number, region_info().name, D.NEWS.get(floor_number, words))
 	set_mode("play")
 
 func price_at_floor(base: float) -> int:
@@ -273,11 +297,15 @@ func price_at_floor(base: float) -> int:
 
 func stock_rooms() -> void:
 	## Everything that waits on a floor apart from its enemies.
-	## A floor's fights share out one relic, one piece of gear and one bit of magic. More fights pay gold.
+	## Two of a floor's fights hold a relic, gear or magic, sometimes three. The others pay gold.
 	var deck := ["relic", "gear", "magic"]
 	deck.shuffle()
+	if mood != "rich" and randf() < 0.7: deck.pop_back()
+	var fights: Array = arena.rooms.filter(func(r): return r.kind == "fight")
+	while deck.size() < fights.size(): deck.append("gold")
+	deck.shuffle()
 	for r in arena.rooms:
-		if r.kind == "fight": r.reward = deck.pop_back() if deck else "gold"
+		if r.kind == "fight": r.reward = deck.pop_back()
 	for r in arena.rooms:
 		var c: Vector3 = r.center
 		match r.kind:
@@ -369,7 +397,6 @@ func finish_room() -> void:
 	r.state = "done"
 	for d in r.doors: d.locked = false
 	fx.sound("clear")
-	player.heal(player.max_hp * 0.08)
 	var at := reward_spot(r)
 	fx.sphere(at + Vector3.UP, 3.0, Color(1, 0.9, 0.6))
 	match r.kind:
@@ -377,17 +404,20 @@ func finish_room() -> void:
 			match r.reward:
 				"relic": offer(D.roll_relics(luck()).map(func(x): return ["relic", x]), at)
 				"gear": offer(gear_choice(3, luck() + 0.2, 0), at)
-				"magic": offer([magic("tome"), magic("rune"), magic()], at)
-				"gold": purse(30)
+				"magic": offer(magic_choice(), at)
+				"gold": purse(22)
 		"elite":
 			offer(D.roll_relics(luck() + 0.7, 2).map(func(x): return ["relic", x]) + gear_choice(1, luck() + 0.7, 2), at)
 			purse(20)
-		"exit": purse(25)
+		"exit": purse(18)
 		"boss":
+			D.bonus = 1  # one rarity better than the floor allows
 			offer(gear_choice(3, luck() + 0.4, 3), at)
 			offer(D.roll_relics(luck() + 1.0, 3, 2).map(func(x): return ["relic", x]), at + Vector3(0, 0, 2.8))
+			D.bonus = 0
 			purse(60)
 			player.flasks += 1
+			player.heal(player.max_hp * 0.5, true)
 	if r.kind in ["exit", "boss"]:
 		cleared = true
 		hud.banner("FLOOR %d OPENS" % (floor_number + 1), "Two ladders come down", "Climb now, or search the rest of this floor")
@@ -410,8 +440,16 @@ func gear_choice(count: int, luck_now: float, lowest: int) -> Array:
 	return out
 
 func magic(kind := "") -> Array:
+	if not D.open("rune"): kind = "tome"
 	if kind == "": kind = ["tome", "rune"].pick_random()
 	return [kind, (D.POWERS if kind == "tome" else D.RUNES).keys().pick_random()]
+
+func magic_choice() -> Array:
+	var out := []
+	while out.size() < 3:
+		var m := magic(["tome", "rune", ""][out.size()])
+		if m not in out: out.append(m)
+	return out
 
 func purse(base: float) -> void:
 	var sum := int(price_at_floor(base) * (1.0 + player.s("gold")))
@@ -622,6 +660,7 @@ func pray(p) -> void:
 				say("You have too little blood to give", Color.TOMATO)
 				return
 			player.hp -= toll
+			player.wounds += toll
 			take_group(p)
 			offer(D.roll_relics(luck() + 0.4).map(func(x): return ["relic", x]), p.position + Vector3(0, 0, 2.6))
 			fx.sound("hurt")
@@ -706,9 +745,12 @@ func to_fuse(rarity: int) -> Array:
 	list.sort_custom(func(a, b): return D.item_worth(a) < D.item_worth(b))
 	return list.slice(0, 3) if list.size() >= 3 and rarity < 4 else []
 
+func can_fuse(rarity: int) -> bool:
+	return D.open("fuse_gear") and rarity < D.top_rarity()
+
 func fuse_items(rarity: int) -> Variant:
 	var parts := to_fuse(rarity)
-	if parts.is_empty() or not hot(): return null
+	if parts.is_empty() or not hot() or not can_fuse(rarity): return null
 	cool()
 	for it in parts: player.bag.remove_at(player.bag.find(it))
 	var made := D.make_item(floor_number, 0.0, parts.pick_random().slot, 0, "", rarity + 1)
@@ -717,7 +759,7 @@ func fuse_items(rarity: int) -> Variant:
 	return made
 
 func fuse_relics(id: String) -> bool:
-	if id not in D.fusions_for(player.relics) or player.gold < fusion_price() or not hot(): return false
+	if not D.open("fuse_relics") or id not in D.fusions_for(player.relics) or player.gold < fusion_price() or not hot(): return false
 	player.gold -= fusion_price()
 	cool()
 	for x in D.RELICS[id].fused: player.add_relic(x, -1)
@@ -731,6 +773,7 @@ func take_boon(i: int) -> void:
 
 func climb() -> void:
 	floor_number += 1
+	player.heal(player.max_hp * 0.2, true)
 	changes = next_changes
 	save.best_floor = maxi(save.best_floor, floor_number)
 	load_floor()
@@ -747,7 +790,7 @@ func buy(what: String) -> bool:
 	match what:
 		"temper": player.gear.weapon.plus += 1
 		"flask": player.flasks += 1
-		"heal": player.hp = player.max_hp
+		"heal": player.heal(player.max_hp, true)
 	fx.sound("pickup")
 	return true
 
@@ -994,7 +1037,7 @@ func kill_enemy(e, by: String) -> void:
 	if by == "none":
 		return
 	kills += 1
-	player.gold += int(ceil(e.info.gold * 0.7 * (1.0 + 0.1 * floor_number) * (2.0 if e.elite else 1.0) * (1.0 + player.s("gold"))))
+	player.gold += int(ceil(e.info.gold * 0.4 * (1.0 + 0.05 * floor_number) * (2.0 if e.elite else 1.0) * (1.0 + player.s("gold"))))
 	if by == "power" and player.s("overflow") > 0:
 		for p in player.powers:
 			if p != null: p.wait = minf(p.wait, 0.4)
@@ -1007,7 +1050,7 @@ func kill_enemy(e, by: String) -> void:
 	if randf() < (0.3 if e.elite else 0.015) * (1.0 + player.s("luck") * 0.5):
 		add_pickup("item", D.make_item(floor_number, luck(), "", 1 if e.elite else 0), at)
 	elif randf() < 0.006: add_pickup("relic", D.roll_relic(luck()), at)
-	elif randf() < 0.14: add_pickup("orb", null, at)
+	elif randf() < 0.07: add_pickup("orb", null, at)
 	if player.s("kill_blast") > 0 and by != "echo":
 		fx.sphere(e.middle(), 3.0, Color.ORANGE)
 		blast(at, 3.0, player.magic_power(), "echo", 1.0)
