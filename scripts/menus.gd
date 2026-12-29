@@ -1,6 +1,7 @@
 extends Control
 ## Every page outside the fight. Pages are laid out on a 1280 x 720 stage.
 
+const LOGO := preload("res://assets/brand/logo_wide.png")
 const D := preload("res://scripts/data.gd")
 const Ui := preload("res://scripts/ui.gd")
 const Slab := preload("res://scripts/slab.gd")
@@ -187,8 +188,8 @@ func tab_bar() -> void:
 	var y := 100.0 if page_mode == "hub" else 28.0
 	if page_mode == "hub":
 		paint(Rect2(0, 0, 1280, 90), func(c):
-			Ui.text(c, Vector2(640, 64), "Chaos Ladder", 52, Ui.BRIGHT, Ui.cinzel, 1)
-			Ui.divider(c, Vector2(640, 84), 330))
+			var part := Vector2(LOGO.get_size()) * 80.0 / LOGO.get_height()
+			c.draw_texture_rect(LOGO, Rect2(Vector2(640 - part.x / 2, 8), part), false))
 	paint(Rect2(0, y, 1280, 44), func(c):
 		Ui.keycap(c, Vector2(x - 48, 22), game.hud.names.power_1)
 		Ui.keycap(c, Vector2(1280 - x + 20, 22), game.hud.names.power_2))

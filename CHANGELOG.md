@@ -4,8 +4,9 @@ Newest first. Every version is a git tag: `git checkout v0.4.0` brings that vers
 `git switch -` goes back to where you were. Versions before 0.5.0 were rebuilt from snapshots without
 their pictures, fonts and sounds, so they are for reading, not for playing.
 
-## Unreleased
-- Brand kit in `brand/`: logo, app icon, colors, type and a brand board. The game does not use it yet.
+## v0.6.1 - Logo (2026-12-29)
+- Brand kit in `brand/`: logo, app icon, colors, type and a brand board.
+- The logo is on the title screen and the loading picture, the icon on the game window.
 
 ## v0.6.0 - Danger and unlocks (2026-12-29)
 Asked for: too much power in the first floors, no sense of danger, health comes back by itself,

@@ -104,3 +104,6 @@ assets/icons/area.svg,expand,Delapouite,CC BY 3.0,https://game-icons.net/1x1/del
 assets/icons/fight.svg,crossed-swords,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/crossed-swords.html,2026-12-28,USED,menus and HUD,background removed; tinted in game
 assets/icons/shrine.svg,eyeball,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/eyeball.html,2026-12-28,USED,menus and HUD,background removed; tinted in game
 assets/icons/fuse.svg,duality,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/duality.html,2026-12-28,USED,menus and HUD,background removed; tinted in game
+assets/brand/logo_wide.png,Chaos Ladder logo,made for this project,own work,brand/source/logo.py,2026-12-29,USED,title screen,lettering based on Cinzel (SIL OFL 1.1)
+assets/brand/icon.png,Chaos Ladder logo,made for this project,own work,brand/source/logo.py,2026-12-29,USED,game window,lettering based on Cinzel (SIL OFL 1.1)
+assets/brand/splash.png,Chaos Ladder logo,made for this project,own work,brand/source/logo.py,2026-12-29,USED,loading picture,lettering based on Cinzel (SIL OFL 1.1)
