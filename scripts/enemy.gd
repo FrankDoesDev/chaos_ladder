@@ -1,191 +1,320 @@
-extends "res://scripts/actor.gd"
-## All enemies, boss included. Attacks: "arc" and "charge" can be parried
-## (orange warning); "slam" cannot (red warning, get out).
+extends CharacterBody3D
+## Every enemy, bosses included. Orange warnings can be parried, red cannot.
 
-const KINDS := {
-	"boar": {title = "Tusk Boar", hp = 45, damage = 14, speed = 120, radius = 17, sight = 260,
-		xp = 20, col = 12, poise = 1, windup = 0.65, rest = 1.0, attacks = ["charge"], color = Color(0.55, 0.4, 0.3)},
-	"guard": {title = "Ruin Guard", hp = 75, damage = 18, speed = 105, radius = 18, sight = 290,
-		xp = 35, col = 22, poise = 1, windup = 0.6, rest = 0.9, attacks = ["arc"], color = Color(0.45, 0.6, 0.4)},
-	"boss": {title = "Hollow Warden", hp = 2200, damage = 26, speed = 125, radius = 42, sight = 2000,
-		xp = 300, col = 500, poise = 2, windup = 0.75, rest = 0.8, attacks = ["arc", "arc", "slam", "charge"], color = Color(0.6, 0.25, 0.35)},
-}
-const STAGGER_TIME := 1.8
-const CHARGE_SPEED := 520.0
-const CHARGE_TIME := 0.5
+const D := preload("res://scripts/data.gd")
+const Fx := preload("res://scripts/fx.gd")
+const ORANGE := Color(1, 0.55, 0.1)
+const RED := Color(1, 0.08, 0.05)
+const RANGES := {swipe = 1.9, lunge = 6.5, slam = 3.0, bolt = 17.0, burst = 1.8, ring = 30.0, volley = 30.0, call = 30.0}
+const UNPARRYABLE := ["slam", "burst", "ring"]
 
-var kind := "boar"
+var game
+var kind := ""
 var info: Dictionary
 var title := ""
-var zone: Rect2
-var home := Vector2.ZERO
-var state := "idle"  # idle, chase, windup, charge, rest, stagger
-var timer := 0.0
+var radius := 0.5
+var height := 1.8
+var hp := 1.0
+var max_hp := 1.0
+var damage := 1.0
+var speed := 1.0
+var haste := 1.0
+var poise := 1.0
+var elite := false
+var boss := false
+var dead := false
+var state := "rise"  # rise, chase, windup, lunge, rest, stagger
+var timer := 0.7
+var windup := 1.0
 var attack := ""
 var next_attack := 0
-var poise := 1
-var switched := false
-var enraged := false
-var charge_hits := []
-var wander := Vector2.ZERO
+var slow_left := 0.0
+var lunge_hits := []
+var knock := Vector3.ZERO
+var path_way := Vector3.ZERO
+var path_wait := 0.0
 
-func setup(new_kind: String, at: Vector2, new_zone: Rect2) -> void:
+var body: Node3D
+var skin: StandardMaterial3D
+var weapon_arm: Node3D
+var weapon_skin: StandardMaterial3D
+var disc: MeshInstance3D
+var flash := 0.0
+
+func setup(new_game, new_kind: String, is_elite: bool) -> void:
+	game = new_game
 	kind = new_kind
-	info = KINDS[kind]
-	title = info.title
-	hp = info.hp
-	max_hp = hp
-	radius = info.radius
-	poise = info.poise
-	position = at
-	home = at
-	zone = new_zone
+	info = D.ENEMIES[kind]
+	elite = is_elite
+	boss = info.get("boss", false)
+	var f: int = game.floor_number
+	var size: float = clampf(1.0 + game.change("e_size"), 0.5, 2.2) * (1.25 if elite else 1.0)
+	radius = info.radius * size
+	height = info.height * size
+	max_hp = info.hp * pow(1.21, f - 1) * maxf(0.3, 1.0 + game.change("e_hp")) * (2.6 if elite else 1.0)
+	hp = max_hp
+	damage = info.damage * pow(1.12, f - 1) * (1.0 + game.change("e_damage")) * (1.3 if elite else 1.0)
+	haste = 1.0 + game.change("e_speed")
+	speed = info.speed * haste * randf_range(0.9, 1.1)
+	poise = info.poise * (2.0 if elite else 1.0)
+	title = ("Fierce " if elite else "") + info.name
+	collision_layer = 4
+	collision_mask = 1 | 2 | 4
+	platform_floor_layers = 1  # never ride on other fighters
+	platform_wall_layers = 0
+	var shape := CollisionShape3D.new()
+	var cyl := CylinderShape3D.new()
+	cyl.radius = radius
+	cyl.height = height
+	shape.shape = cyl
+	shape.position.y = height / 2
+	add_child(shape)
+	build(size)
 
-func can_stand(p: Vector2) -> bool:
-	return zone.grow(-radius).has_point(p) and main.walkable(p, radius)
+func build(size: float) -> void:
+	body = Node3D.new()
+	add_child(body)
+	skin = Fx.stone(info.color)
+	skin.emission_enabled = true
+	skin.emission = Color.BLACK
+	weapon_skin = Fx.stone(Color(0.5, 0.5, 0.55))
+	weapon_skin.emission_enabled = true
+	weapon_skin.emission = Color.BLACK
+	var eye_skin := Fx.glow(Color(1, 0.75, 0.2) if elite else Color(1, 0.3, 0.2), 4.0)
+	var r := radius
+	var h := height
+	if kind == "wisp":
+		body.add_child(Fx.mesh(Fx.ball(r), Fx.glow(info.color, 2.5), Vector3(0, h * 0.75, 0)))
+	elif kind == "skitter":
+		body.add_child(Fx.mesh(Fx.box(Vector3(r * 1.7, h * 0.4, r * 2.6)), skin, Vector3(0, h * 0.5, 0)))
+		for x in [-1, 1]:
+			for z in [-1, 0, 1]:
+				var leg := Fx.mesh(Fx.box(Vector3(0.07, h * 0.65, 0.07)), skin, Vector3(x * r * 1.15, h * 0.3, z * r))
+				leg.rotation.z = x * 0.5
+				body.add_child(leg)
+	else:
+		body.add_child(Fx.mesh(Fx.tube(r * 0.65, h * 0.55, r), skin, Vector3(0, h * 0.52, 0)))
+		body.add_child(Fx.mesh(Fx.ball(r * 0.55), skin, Vector3(0, h * 0.9, 0)))
+		for x in [-1, 1]:
+			body.add_child(Fx.mesh(Fx.box(Vector3(r * 0.4, h * 0.3, r * 0.45)), skin, Vector3(x * r * 0.4, h * 0.15, 0)))
+			body.add_child(Fx.mesh(Fx.ball(r * 0.35), skin, Vector3(x * r * 1.05, h * 0.74, 0)))
+	var eye_y := h * (0.55 if kind == "skitter" else 0.92)
+	var eye_z := -r * (1.3 if kind == "skitter" else 0.5)
+	for x in [-1, 1]:
+		body.add_child(Fx.mesh(Fx.ball(0.045 * size + 0.02), eye_skin, Vector3(x * r * 0.22, eye_y, eye_z)))
+	weapon_arm = Node3D.new()
+	weapon_arm.position = Vector3(r * 1.1, h * 0.7, 0)
+	body.add_child(weapon_arm)
+	if kind == "hexer":
+		weapon_arm.add_child(Fx.mesh(Fx.tube(0.04, h * 0.9), weapon_skin, Vector3(0, -h * 0.1, -0.2)))
+		weapon_arm.add_child(Fx.mesh(Fx.ball(0.14), weapon_skin, Vector3(0, h * 0.38, -0.2)))
+	elif kind not in ["wisp", "skitter"]:
+		weapon_arm.add_child(Fx.mesh(Fx.box(Vector3(0.1, 0.18, h * 0.62)), weapon_skin, Vector3(0, -h * 0.1, -h * 0.34)))
+	disc = Fx.mesh(Fx.tube(1.0, 0.03), Fx.glow(RED, 1.5, 0.35), Vector3(0, 0.05, 0))
+	disc.visible = false
+	add_child(disc)
+	if boss:
+		var crown := TorusMesh.new()
+		crown.inner_radius = r * 0.55
+		crown.outer_radius = r * 0.72
+		body.add_child(Fx.mesh(crown, Fx.glow(Color(1, 0.8, 0.3), 3.0), Vector3(0, h * 1.03, 0)))
 
-func reach() -> float:
-	return radius + 62.0
+func middle() -> Vector3:
+	return position + Vector3(0, height * 0.6, 0)
 
-func slam_radius() -> float:
-	return radius + 125.0
-
-func pick_target():
-	if main.partner.aggro > 0.0 and main.partner.can_be_hit() and zone.has_point(main.partner.position):
-		return main.partner
-	if main.player.state != "dead" and zone.has_point(main.player.position):
-		return main.player
-	return null
+func target():
+	## The player, or a golem standing closer.
+	var best = game.player
+	var near: float = position.distance_to(best.position)
+	for t in game.summons:
+		if t.kind == "golem" and position.distance_to(t.position) < near + 5.0:
+			best = t
+			near = position.distance_to(t.position) - 5.0
+	return best
 
 func _physics_process(dt: float) -> void:
-	queue_redraw()
-	if not main.active():
+	if not game.playing() or dead:
 		return
-	flash -= dt
-	timer -= dt
-	var target = pick_target()
+	var pace := dt * (0.45 if slow_left > 0.0 else 1.0)
+	slow_left -= dt
+	timer -= pace
+	var prey = target()
+	var gap: Vector3 = prey.position - position
+	gap.y = 0
+	var far := gap.length()
+	var go := Vector3.ZERO
 	match state:
-		"idle":
+		"rise":
+			body.position.y = -height * maxf(0.0, timer / 0.7)
 			if timer <= 0.0:
-				timer = randf_range(1.0, 2.5)
-				wander = Vector2.RIGHT.rotated(randf() * TAU) if position.distance_to(home) < 90 else (home - position).normalized()
-			move_by(wander * 30.0 * dt)
-			if target != null and position.distance_to(target.position) < info.sight:
+				body.position.y = 0
 				state = "chase"
 		"chase":
-			if target == null or (kind != "boss" and position.distance_to(target.position) > info.sight * 1.8):
-				state = "idle"
-				return
-			var gap: Vector2 = target.position - position
-			facing = gap.normalized()
+			turn(gap, 9.0 * pace)
 			attack = info.attacks[next_attack % info.attacks.size()]
-			var start_range := 210.0 if attack == "charge" else reach() - 8.0
-			if gap.length() <= start_range + target.radius:
-				state = "windup"
-				timer = info.windup * (0.8 if enraged else 1.0)
+			var reach: float = RANGES[attack] + radius
+			if attack == "slam":
+				reach = slam_size() * 0.8
+			var sees: bool = game.clear_path(middle(), prey.position + Vector3.UP)
+			if far - 0.4 < reach and sees and prey.position.y - position.y < 3.0 + height and (boss or game.may_attack()):
+				begin_windup()
+			elif far > 2.0 + radius or not sees:
+				go = step_toward(prey.position, dt) * speed
 			else:
-				move_by(facing * info.speed * (1.25 if enraged else 1.0) * dt)
+				# Wait for a turn by circling, not by crowding.
+				go = gap.normalized().rotated(Vector3.UP, PI / 2 * (1 if get_instance_id() % 2 else -1)) * speed * 0.4
+			if state == "chase" and attack == "bolt" and sees and far < 7.0:
+				go = step_toward(position - gap.normalized() * 4.0, dt) * speed
 		"windup":
-			# Aim follows the target until just before the hit.
-			if target != null and timer > 0.25:
-				facing = facing.slerp((target.position - position).normalized(), minf(1.0, 8.0 * dt)).normalized()
+			if timer > windup * 0.3:
+				turn(gap, 7.0 * pace)
+			if attack == "burst":
+				go = gap.normalized() * speed * 0.5
 			if timer <= 0.0:
-				strike()
-		"charge":
-			move_by(facing * CHARGE_SPEED * dt)
-			for t in [main.player, main.partner]:
-				if state == "charge" and t not in charge_hits and position.distance_to(t.position) < radius + t.radius + 6:
-					charge_hits.append(t)
-					t.take_hit(info.damage, self, true)
-			if state == "charge" and timer <= 0.0:
+				strike(prey)
+		"lunge":
+			go = -global_basis.z * 15.0 * haste
+			for t in [game.player, prey]:
+				if state == "lunge" and t not in lunge_hits and flat_gap(t) < radius + 0.9 and absf(t.position.y - position.y) < height + 0.4:
+					lunge_hits.append(t)
+					t.take_hit(damage, position, true, self)
+			if state == "lunge" and timer <= 0.0:
 				rest()
 		"rest":
+			turn(gap, 3.0 * pace)
 			if timer <= 0.0:
 				state = "chase"
 		"stagger":
 			if timer <= 0.0:
-				poise = info.poise
-				switched = false
+				poise = info.poise * (2.0 if elite else 1.0)
 				state = "chase"
+	if slow_left > 0.0:
+		go *= 0.45
+	knock = knock.lerp(Vector3.ZERO, minf(1.0, 7.0 * dt))
+	velocity = Vector3(go.x + knock.x, velocity.y - 17.0 * dt, go.z + knock.z)
+	move_and_slide()
+	if position.y < -8 or Vector2(position.x, position.z).length() > game.arena.size + 2.0:
+		position = game.arena.free_spot(8.0, game.player.position)
+	look(dt)
 
-func strike() -> void:
+func flat_gap(t) -> float:
+	return Vector2(t.position.x - position.x, t.position.z - position.z).length()
+
+func turn(way: Vector3, amount: float) -> void:
+	if way.length() > 0.1:
+		rotation.y = lerp_angle(rotation.y, atan2(-way.x, -way.z), minf(1.0, amount))
+
+func step_toward(at: Vector3, dt: float) -> Vector3:
+	path_wait -= dt
+	if path_wait <= 0.0:
+		path_wait = randf_range(0.12, 0.2)
+		path_way = game.arena.way_to(position, at)
+	return path_way
+
+func slam_size() -> float:
+	return 2.6 + radius * 1.6
+
+func begin_windup() -> void:
+	state = "windup"
 	next_attack += 1
-	if attack == "charge":
-		state = "charge"
-		timer = CHARGE_TIME
-		charge_hits = []
-		return
-	rest()  # before the hits, so that a parry can override it with stagger
-	if attack == "slam":
-		main.fx.ring(position, slam_radius(), Color.RED)
-		main.impact(8.0, 0.0)
-	else:
-		main.fx.slash(position, facing, reach(), 1.0, Color.ORANGE_RED)
-	for t in [main.player, main.partner]:
-		var gap: Vector2 = t.position - position
-		if attack == "slam":
-			if gap.length() < slam_radius() + t.radius * 0.5:
-				t.take_hit(info.damage * 1.3, self, false)
-		elif gap.length() < reach() + t.radius and absf(facing.angle_to(gap)) < 1.0:
-			t.take_hit(info.damage, self, true)
+	windup = info.windup / haste
+	timer = windup
+	disc.visible = attack in ["slam", "burst"]
+	disc.scale = Vector3(slam_size(), 1, slam_size()) if attack == "slam" else Vector3(3.2, 1, 3.2)
+	if flat_gap(game.player) < 14.0:
+		game.fx.sound("warn", 0.6 if attack in UNPARRYABLE else 1.0)
+
+func strike(prey) -> void:
+	disc.visible = false
+	var ahead := -global_basis.z
+	match attack:
+		"lunge":
+			state = "lunge"
+			timer = 0.42
+			lunge_hits = []
+			return
+		"burst":
+			game.fx.sphere(middle(), 3.2, info.color)
+			game.fx.sound("boom")
+			hit_around(3.2, 1.0)
+			game.kill_enemy(self, "none")
+			return
+	rest()  # first, so that a parry can turn it into a stagger
+	match attack:
+		"swipe":
+			for t in targets(prey):
+				var gap: Vector3 = t.position - position
+				var up := gap.y
+				gap.y = 0
+				if gap.length() < 2.5 + radius and up < height and (gap.length() < 0.3 or ahead.angle_to(gap) < 1.0):
+					t.take_hit(damage, position, true, self)
+		"slam":
+			game.fx.sphere(position, slam_size(), RED)
+			game.fx.sound("boom")
+			hit_around(slam_size(), 1.25)
+		"bolt":
+			shoot(prey, 0.0)
+		"volley":
+			for i in 5: shoot(prey, (i - 2) * 0.2)
+		"ring":
+			game.shockwave(position, damage)
+		"call":
+			for i in 2: game.spawn_enemy("skitter", position + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2)))
+
+func targets(prey) -> Array:
+	return [prey] if prey == game.player else [prey, game.player]
+
+func hit_around(size: float, power: float) -> void:
+	for t in [game.player] + game.summons.duplicate():
+		if flat_gap(t) < size and t.position.y - position.y < 1.6:
+			t.take_hit(damage * power, position, false, self)
+
+func shoot(prey, turn_by: float) -> void:
+	var from := middle() - global_basis.z * (radius + 0.2)
+	var way: Vector3 = (prey.position + Vector3.UP * 1.1 - from).normalized().rotated(Vector3.UP, turn_by)
+	game.shoot(self, "hex", from, way, damage, ORANGE)
 
 func rest() -> void:
 	state = "rest"
-	timer = info.rest * (0.65 if enraged else 1.0)
+	timer = info.rest / haste * randf_range(0.85, 1.2)
 
-func lose_poise() -> void:
+func parried() -> void:
+	if boss:
+		lose_poise(8.0)
+	else:
+		stagger(2.0)
+
+func lose_poise(amount: float) -> void:
 	if state == "stagger":
 		return
-	poise -= 1
-	if poise > 0:
-		rest()
-		return
+	poise -= amount
+	if poise <= 0.0:
+		stagger(2.4 if boss else 1.2)
+
+func stagger(seconds: float) -> void:
 	state = "stagger"
-	timer = STAGGER_TIME
-	switched = false
+	timer = seconds
+	disc.visible = false
+	game.fx.burst(middle(), Color.YELLOW, 10)
 
-func take_damage(amount: float, breaks_poise: bool) -> void:
-	if hp <= 0.0:
-		return
-	if state == "stagger":
-		amount *= 1.3
-	hp -= amount
-	flash = 0.08
-	main.fx.text(position + Vector2(randf_range(-14, 14), -radius), str(int(amount)), Color.WHITE)
-	if hp <= 0.0:
-		main.enemy_died(self)
-		return
-	if state == "idle":
-		state = "chase"
-	if breaks_poise:
-		lose_poise()
-	if kind == "boss" and not enraged and hp < max_hp * 0.45:
-		enraged = true
-		main.boss_enraged()
-
-func _draw() -> void:
+func look(dt: float) -> void:
+	flash -= dt
+	skin.emission = Color.WHITE if flash > 0.0 else (Color(0.1, 0.35, 0.7) if slow_left > 0.0 else (Color(0.35, 0.2, 0.0) if elite else Color.BLACK))
+	var raise := 0.0
+	var warn := Color.BLACK
 	if state == "windup":
-		var t: float = 1.0 - clampf(timer / (info.windup * (0.8 if enraged else 1.0)), 0, 1)
-		var warn := Color(1, 0.6, 0.1, 0.16 + 0.3 * t)
-		if attack == "slam":
-			warn = Color(1, 0.1, 0.1, 0.16 + 0.3 * t)
-			draw_circle(Vector2.ZERO, slam_radius() * t, warn)
-			draw_arc(Vector2.ZERO, slam_radius(), 0, TAU, 48, Color.RED, 3)
-			draw_label("DODGE!", radius + 24, Color.WHITE)
-		elif attack == "charge":
-			var side := facing.orthogonal() * radius
-			var far := facing * CHARGE_SPEED * CHARGE_TIME
-			draw_colored_polygon(PackedVector2Array([side, side + far, far - side, -side]), warn)
-		else:
-			var pts := PackedVector2Array([Vector2.ZERO])
-			for i in 13:
-				pts.append(facing.rotated(lerpf(-1.0, 1.0, i / 12.0)) * reach())
-			draw_colored_polygon(pts, warn)
-	var body: Color = info.color
-	draw_body(body.lightened(0.25) if enraged else body)
-	if state == "stagger":
-		draw_arc(Vector2.ZERO, radius + 8, 0, TAU, 32, Color.YELLOW, 4)
-		draw_label("STAGGERED", radius + 24, Color.YELLOW)
-	if kind != "boss":
-		draw_bar(Color.INDIAN_RED)
-		draw_label(title, -radius - 20)
+		var t := 1.0 - clampf(timer / windup, 0, 1)
+		raise = t * 2.2
+		warn = (RED if attack in UNPARRYABLE else ORANGE) * (1.0 + t * 3.0)
+		if kind in ["wisp", "skitter"]:
+			skin.emission = warn * 0.5
+			body.scale = Vector3.ONE * (1.0 + t * (0.7 if kind == "wisp" else 0.1))
+	elif kind == "skitter":
+		body.scale = Vector3.ONE
+	if state == "rest":
+		raise = -0.6
+	if kind == "hexer":
+		raise *= 0.25
+	weapon_skin.emission = warn
+	weapon_arm.rotation.x = lerpf(weapon_arm.rotation.x, raise, minf(1.0, (26.0 if state == "rest" else 12.0) * dt))
+	body.rotation.x = lerpf(body.rotation.x, 0.35 if state == "stagger" else (-0.15 if state == "lunge" else 0.0), minf(1.0, 10.0 * dt))
