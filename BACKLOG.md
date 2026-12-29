@@ -12,6 +12,7 @@ Move a line to CHANGELOG.md when it is done.
 - Permanent unlocks between climbs: earn the right to find new relics, weapons or classes.
 - More kinds of rooms, so that floors surprise more: ambush, curse, timed vault, gamble.
 - Enemies that punish standing still and jumping in circles.
+- Put the new logo on the title screen and the new icon on the game window.
 
 ## Later
 - Music, real character animation, secrets and events, more enemies and bosses, a story.
