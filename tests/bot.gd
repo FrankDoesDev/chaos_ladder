@@ -525,7 +525,9 @@ func climb(id: String) -> void:
 		match game.mode:
 			"dead": break
 			"boon":
-				game.take_boon(0)
+				var top := 0
+				for i in 3: if BEST.get(game.boon_offer[i], 2.5) > BEST.get(game.boon_offer[top], 2.5): top = i
+				game.take_boon(top)
 			"play":
 				if game.run_time - stuck > 420.0:
 					check(false, "floor %d finishes within 7 minutes (%s, %s, %s)" % [last, game.enemies.map(func(e): return [e.kind, e.state, e.position]), game.room.kind if game.room != null else "walking", p.position])
@@ -601,8 +603,25 @@ var mark := Vector3.ZERO   # where the bot was when it last got anywhere
 var mark_time := 0.0
 var given_up := []
 
+const BEST := {phoenix = 9, halo = 8, world_seed = 8, riceball = 7, fang = 7, knot = 7, moon = 7, orbit = 6.5, storm_jar = 6.5, needle = 6.5, star = 6, dragon = 6,
+	void_heart = 5.5, lantern = 6, gourd = 5, belt = 5, drum = 5, whetstone = 5, heartfruit = 4.5, clover = 4, scale = 4, geta = 3.5, mask = 3, cat = 1.5, feather = 1, cloud = 1}
+
+func value(it) -> float:
+	## How much someone who plays to win wants a thing.
+	match it.kind:
+		"relic": return BEST.get(it.id, 2.5) + (3.0 if D.RELICS[it.id].has("fused") else 0.0)
+		"item":
+			var gain: float = D.item_worth(it.item) - D.item_worth(p.rival(it.item))
+			return clampf(gain / D.item_worth(p.gear.weapon) * 12.0, 0, 9) if it.item.slot == "weapon" else clampf(gain * 14.0, 0, 7)
+		"chest": return 1.0 + it.rank
+		"tome": return 5.0 if p.powers.any(func(x): return x == null) else 3.0
+		"rune": return 3.5
+		"shrine": return 2.0
+	return 1.0
+
 func wants(it) -> bool:
 	if it in given_up or it.cost > p.gold: return false
+	if it.group > 0 and game.pickups.any(func(o): return o != it and o.group == it.group and o.cost <= p.gold and value(o) > value(it)): return false
 	match it.kind:
 		"item": return D.item_worth(it.item) > D.item_worth(p.rival(it.item)) * 1.02
 		"relic", "chest": return true
@@ -612,6 +631,9 @@ func wants(it) -> bool:
 		"forge": return p.gold >= 60 and it.heat > 0
 		"shrine": return it.id == "blood" and p.hp > p.max_hp * 0.8
 	return false
+
+var rest_from := 0.0
+func cap() -> float: return p.max_hp - (p.wounds if "wounds" in p else 0.0)
 
 func wander() -> void:
 	## Between fights: collect what is useful, see every room, then climb.
@@ -633,6 +655,10 @@ func wander() -> void:
 				if not m.get("visited", false) and d < best: best = d; goal = m
 		if goal == null:
 			for it in game.pickups: if it.kind == "ladder": goal = it; break
+	if (goal is Dictionary or goal != null and goal.kind == "ladder") and p.hp < cap() * 0.95 and p.s("regen") > 0.0 and game.run_time - rest_from < 60.0:
+		goal_time = game.run_time; mark_time = game.run_time
+		return  # free healing: wait for it
+	if p.hp >= cap() * 0.95 or p.s("regen") <= 0.0: rest_from = game.run_time
 	if goal == null: return
 	if goal_time == game.run_time and OS.has_environment("TALK"): print("%.0fs -> %s hp%d r%d" % [game.run_time, goal.kind, p.hp, total_relics()])
 	at = goal.center if goal is Dictionary else goal.position
