@@ -102,7 +102,7 @@ const RELIC_AFFIXES := ["r_foxfire", "r_icicle", "r_bell", "r_toad", "r_talisman
 const UNIQUES := [  # legendary effects: key, item name, text
 	["storm_third", "Stormcaller's", "Every third cut releases lightning"],
 	["parry_nova", "Winterglass", "Parrying releases a frost nova"],
-	["kill_blast", "Powderkeg", "Slain enemies explode"],
+	["kill_blast", "Powderkeg", "Enemies you strike down explode"],
 	["phoenix", "Phoenix", "Once per floor, survive a killing blow"],
 	["echo_cut", "Twice-Forged", "Cuts strike a second time for 40%"],
 	["wolf_crit", "Packleader's", "Critical cuts sometimes call a spirit wolf"],
@@ -127,7 +127,7 @@ const RELICS := {
 	drum = {name = "War Drum", rarity = 0, text = "+8% attack speed", mods = {speed = 0.08}},
 	ink = {name = "Star Ink", rarity = 0, text = "+12% power damage, +8 mana", mods = {spell = 0.12, mana = 8}},
 	cat = {name = "Lucky Cat", rarity = 0, text = "+15% gold, +7% luck", mods = {gold = 0.15, luck = 0.07}},
-	riceball = {name = "Rice Ball", rarity = 0, text = "Heal 1.5 health a second", mods = {regen = 1.5}},
+	riceball = {name = "Rice Ball", rarity = 0, text = "Heal 1 health a second", mods = {regen = 1}},
 	talisman = {name = "Paper Talisman", rarity = 0, text = "+8% chance on a cut to throw a homing talisman", mods = {r_talisman = 1}},
 	foxfire = {name = "Fox Fire", rarity = 0, text = "+10% chance on a cut to burn", mods = {r_foxfire = 1}},
 	icicle = {name = "Snow Globe", rarity = 0, text = "+10% chance on a cut to chill", mods = {r_icicle = 1}},
@@ -136,13 +136,13 @@ const RELICS := {
 	fang = {name = "Vampire Fang", rarity = 1, text = "+2% life steal", mods = {leech = 0.02}},
 	cloud = {name = "Cloud in a Jar", rarity = 1, text = "+1 jump in the air", mods = {air_jump = 1}},
 	clock = {name = "Pocket Hourglass", rarity = 1, text = "-7% cooldowns", mods = {cooldown = 0.07}},
-	gourd = {name = "Powder Gourd", rarity = 1, text = "Slain enemies explode, harder with each gourd", mods = {r_gourd = 1}},
+	gourd = {name = "Powder Gourd", rarity = 1, text = "Enemies you strike down explode, harder with each gourd", mods = {r_gourd = 1}},
 	mask = {name = "Oni Mask", rarity = 1, text = "+30% damage while below half health", mods = {r_mask = 1}},
 	mirror = {name = "Hand Mirror", rarity = 1, text = "Parries throw 3 homing shards", mods = {r_mirror = 1}},
 	whistle = {name = "Wolf Whistle", rarity = 1, text = "+6% chance on a kill to call a wolf", mods = {r_wolf = 1}},
 	kunai = {name = "Kunai Fan", rarity = 1, text = "Dashing throws 3 kunai ahead", mods = {r_kunai = 1}},
 	geta = {name = "Comet Geta", rarity = 1, text = "Landing hits everything near you", mods = {r_geta = 1}},
-	lantern = {name = "Soul Lantern", rarity = 1, text = "Kills heal 3 health", mods = {r_lantern = 1}},
+	lantern = {name = "Soul Lantern", rarity = 1, text = "Kills heal 2 health", mods = {r_lantern = 1}},
 	lens = {name = "Wide Lens", rarity = 1, text = "+15% area size", mods = {area = 0.15}},
 	storm_jar = {name = "Storm in a Jar", rarity = 2, text = "20% chance on a cut for chain lightning, +1 target", mods = {r_chain = 1}},
 	moon = {name = "Twin Moon", rarity = 2, text = "+10% chance for a cut to strike twice", mods = {r_twin = 1}},
@@ -154,21 +154,21 @@ const RELICS := {
 	dragon = {name = "Dragon Pearl", rarity = 3, text = "Every 8 seconds a meteor falls on an enemy", mods = {r_dragon = 1}},
 	void_heart = {name = "Void Heart", rarity = 3, text = "+8% chance on a kill to open a crushing void", mods = {r_void = 1}},
 	halo = {name = "Halo", rarity = 3, text = "Blocks a hit entirely every 15 seconds, sooner with more", mods = {r_halo = 1}},
-	needle = {name = "Executioner's Needle", rarity = 3, text = "Cuts slay enemies below 8% health", mods = {r_needle = 1}},
+	needle = {name = "Executioner's Needle", rarity = 3, text = "Cuts slay enemies below 6% health", mods = {r_needle = 1}},
 	twin_shadow = {name = "Twin Shadow", rarity = 3, text = "+20% chance for a power to cast again", mods = {r_shadow = 1}},
 	phoenix = {name = "Phoenix Feather", rarity = 4, text = "Rise from death once per floor", mods = {phoenix = 1}},
 	world_seed = {name = "World Tree Seed", rarity = 4, text = "+12% to nearly everything", mods = {damage = 0.12, spell = 0.12, summon = 0.12, speed = 0.08, move = 0.05, health_pct = 0.12, area = 0.12, luck = 0.12}},
-	star = {name = "Fallen Star", rarity = 4, text = "+0.4% damage for every kill this climb", mods = {r_star = 1}},
+	star = {name = "Fallen Star", rarity = 4, text = "+0.2% damage for every kill this climb", mods = {r_star = 1}},
 	knot = {name = "Infinity Knot", rarity = 4, text = "All chance effects happen twice as often", mods = {r_fate = 1}},
 	# Made at a forge from two others
 	twilight = {name = "Twilight Ember", rarity = 4, fused = ["foxfire", "icicle"], text = "Every cut burns or chills in turn", mods = {r_twilight = 1}},
-	festival = {name = "Festival Bomb", rarity = 4, fused = ["gourd", "bell"], text = "Slain enemies launch 3 homing fireworks", mods = {r_firework = 1, r_gourd = 1}},
+	festival = {name = "Festival Bomb", rarity = 4, fused = ["gourd", "bell"], text = "Enemies you strike down launch 3 homing fireworks", mods = {r_firework = 1, r_gourd = 1}},
 	nine_tails = {name = "Nine Tails", rarity = 4, fused = ["kunai", "feather"], text = "Dashing throws 9 homing foxfires. +1 dash", mods = {r_tails = 1, more_dash = 1}},
 	moon_pack = {name = "Moonlit Pack", rarity = 4, fused = ["whistle", "fang"], text = "+70% summon damage, 4% life steal, wolves come often", mods = {summon = 0.7, leech = 0.04, r_wolf = 3}},
 	sword_halo = {name = "Halo of Swords", rarity = 4, fused = ["orbit", "whetstone"], text = "Four blades circle you. +20% damage", mods = {r_orbit = 4, damage = 0.2}},
 	heaven_mirror = {name = "Heaven's Mirror", rarity = 4, fused = ["mirror", "halo"], text = "Blocks hits far more often, parries throw 12 shards", mods = {r_halo = 3, r_mirror = 4}},
 	endless = {name = "Endless Grimoire", rarity = 4, fused = ["clock", "ink"], text = "-20% cooldowns, +50% power damage, powers repeat", mods = {cooldown = 0.2, spell = 0.5, r_shadow = 1}},
-	feast = {name = "Feast of Kings", rarity = 4, fused = ["heartfruit", "riceball"], text = "+100 health, heal 6 a second", mods = {health = 100, regen = 6}},
+	feast = {name = "Feast of Kings", rarity = 4, fused = ["heartfruit", "riceball"], text = "+100 health, heal 4 a second", mods = {health = 100, regen = 4}},
 	jackpot = {name = "Jackpot", rarity = 4, fused = ["dice", "cat"], text = "+50% luck and gold, criticals recharge powers", mods = {luck = 0.5, gold = 0.5, r_dice = 2, crit = 0.1}},
 	thunder_scroll = {name = "Thunder Scroll", rarity = 4, fused = ["talisman", "storm_jar"], text = "Talismans fly often and strike with lightning", mods = {r_talisman = 6, r_scroll = 1, r_chain = 1}},
 }
@@ -283,17 +283,17 @@ const WHISPERS := [
 ]
 
 const ARTS := {  # permanent skills: bonus for each level
-	blade = {name = "Blade", how = "cut enemies", mods = {damage = 0.04}},
-	guard = {name = "Guard", how = "parry and block", mods = {armor = 2, parry = 0.02}},
+	blade = {name = "Blade", how = "cut enemies", mods = {damage = 0.02}},
+	guard = {name = "Guard", how = "parry and block", mods = {armor = 1, parry = 0.02}},
 	footwork = {name = "Footwork", how = "dodge through attacks", mods = {move = 0.012, crit = 0.004}},
-	sorcery = {name = "Sorcery", how = "hit with powers", mods = {spell = 0.04, mana = 2}},
-	calling = {name = "Calling", how = "let summons fight", mods = {summon = 0.05}},
+	sorcery = {name = "Sorcery", how = "hit with powers", mods = {spell = 0.02, mana = 1}},
+	calling = {name = "Calling", how = "let summons fight", mods = {summon = 0.03}},
 }
 const TECHNIQUES := [  # art, level, name, text, key
 	["blade", 3, "Whirl", "The third cut hits all around you", "whirl"],
 	["guard", 3, "Riposte", "After a parry, the next cut deals double", "riposte"],
 	["footwork", 3, "Third Step", "Jump a third time in the air", "triple_jump"],
-	["blade", 5, "Meteor Fall", "Plunging strikes hit twice as wide and harder", "big_plunge"],
+	["blade", 5, "Meteor Fall", "Ground pounds hit wider and harder", "big_plunge"],
 	["guard", 6, "Mirror Guard", "Parried bolts split into three on the way back", "split_return"],
 	["footwork", 6, "Flicker", "One more dash charge", "more_dash"],
 	["sorcery", 5, "Overflow", "Killing with a power refunds its cooldown", "overflow"],
@@ -380,10 +380,10 @@ static func roll_relic(luck: float, lowest := 0) -> String:
 	var tier := roll_rarity(luck, lowest)
 	return RELICS.keys().filter(func(id): return RELICS[id].rarity == tier and not RELICS[id].has("fused")).pick_random()
 
-static func roll_relics(luck: float, count := 3) -> Array:
+static func roll_relics(luck: float, count := 3, lowest := 0) -> Array:
 	var out := []
 	while out.size() < count:
-		var id := roll_relic(luck)
+		var id := roll_relic(luck, lowest)
 		if id not in out: out.append(id)
 	return out
 

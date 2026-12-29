@@ -15,8 +15,8 @@ const BUFFER := 0.14          # a press this early still counts
 const DASH_SPEED := 24.0
 const DASH_TIME := 0.17
 const DASH_RECHARGE := 1.5
-const SLIDE_SPEED := 15.0
-const SLIDE_TIME := 0.85
+const SPRINT := 1.5           # times the running speed
+const PLUNGE_WAIT := 4.0      # seconds between ground pounds
 const WALL_KICK := 9.5
 
 # --- Combat feel ---
@@ -111,9 +111,11 @@ var dash_left := 0.0
 var dash_after := 0.0 # a cut in this window becomes a thrust
 var dash_dir := Vector3.ZERO
 var dodge_paid := false
-var slide_left := 0.0
-var slide_dir := Vector3.ZERO
-var slide_held := false
+var sprinting := false
+var sprint_time := 0.0
+var still_time := 0.0
+var plunge_wait := 0.0
+var plunge_from := 0.0
 var air_jumps := 1
 var air_time := 0.0
 var jump_early := 0.0
@@ -220,7 +222,7 @@ func add_relic(id: String, count := 1) -> void:
 	if doll.visible: redress()
 
 func drain(amount: float) -> void:
-	## Life steal gives at most a tenth of your health each second.
+	## Life steal gives at most a twentieth of your health each second.
 	amount = minf(amount, drain_left)
 	drain_left -= amount
 	heal(amount)
@@ -242,7 +244,7 @@ func cut_power() -> float:
 
 func might() -> float:
 	## Damage from relics and legends that depends on the moment.
-	var extra: float = s("r_star") * 0.004 * game.kills + 0.6 * s("glass_heart")
+	var extra: float = s("r_star") * 0.002 * game.kills + 0.6 * s("glass_heart")
 	if hp < max_hp * 0.5: extra += 0.3 * s("r_mask")
 	if s("gold_blade") > 0: extra += minf(1.0, gold * 0.0005)
 	return extra
@@ -369,8 +371,7 @@ func read_buttons() -> void:
 	wish = Input.get_vector("left", "right", "back", "forward")
 	if Input.is_action_just_pressed("jump"): jump()
 	if Input.is_action_just_pressed("dash"): dash()
-	if Input.is_action_just_pressed("slide"): slide()
-	slide_held = Input.is_action_pressed("slide")
+	if Input.is_action_just_pressed("sprint"): sprint()
 	if Input.is_action_just_pressed("attack"): press_attack()
 	holding = Input.is_action_pressed("attack")
 	guarding = Input.is_action_pressed("guard")
@@ -396,10 +397,10 @@ func eye() -> Vector3:
 	return head.global_position
 
 func body_middle() -> Vector3:
-	return position + Vector3.UP * (0.45 if slide_left > 0.0 else 0.95)
+	return position + Vector3.UP * 0.95
 
 func body_half() -> float:
-	return 0.55 if slide_left > 0.0 else 1.05
+	return 1.05
 
 func wish_dir() -> Vector3:
 	return (global_basis.x * wish.x - global_basis.z * wish.y).limit_length(1.0)
@@ -437,9 +438,6 @@ func try_jump() -> void:
 		return
 	if is_on_floor() or air_time < COYOTE:
 		velocity.y = JUMP
-		if slide_left > 0.0:  # leaving a slide keeps its speed
-			slide_left = 0.0
-			velocity.y = JUMP * 0.92
 		air_time = 1.0
 	elif is_on_wall_only() and get_wall_normal().distance_to(last_wall) > 0.5:
 		last_wall = get_wall_normal()
@@ -466,7 +464,6 @@ func dash() -> void:
 	dashes -= 1.0
 	dash_left = DASH_TIME
 	dash_after = DASH_TIME + 0.15
-	slide_left = 0.0
 	dodge_paid = false
 	dash_dir = wish_dir().normalized() if wish != Vector2.ZERO else flat_aim()
 	if act in ["cut", "charge"]:
@@ -474,22 +471,34 @@ func dash() -> void:
 	game.fx.sound("dash")
 	game.on_dash(dash_dir)
 
-func slide() -> void:
-	## On the ground: slide. In the air: plunge.
+func sprint() -> void:
+	## On the ground: start or stop sprinting. In the air: ground pound.
 	if not is_on_floor():
-		if act != "plunge" and air_time > 0.1:
-			act = "plunge"
-			velocity = flat_aim() * 5.0 + Vector3.DOWN * 24.0
-			game.fx.sound("heavy")
+		if act == "plunge" or air_time <= 0.1: return
+		if plunge_wait > 0.0:
+			game.fx.sound("deny")
+			return
+		act = "plunge"
+		plunge_from = position.y
+		plunge_wait = PLUNGE_WAIT
+		velocity = flat_aim() * 5.0 + Vector3.DOWN * 24.0
+		game.fx.sound("heavy")
 		return
-	if slide_left <= 0.0:
-		slide_left = SLIDE_TIME
-		slide_dir = wish_dir().normalized() if wish != Vector2.ZERO else flat_aim()
-		slide_held = true
-		game.fx.sound("dash", 0.6)
+	sprinting = not sprinting
+	sprint_time = 0.0
+	still_time = 0.0
+	if sprinting: game.fx.sound("dash", 0.7)
+
+func keep_sprinting(dt: float) -> void:
+	## Lasts until you stop, back away, guard or cut.
+	if not sprinting: return
+	sprint_time += dt
+	still_time = 0.0 if wish.length() > 0.3 and wish.y > -0.3 else still_time + dt
+	if still_time > 0.2 or act in ["guard", "charge"]: sprinting = false
 
 func move(dt: float) -> void:
-	var speed := RUN * maxf(0.4, 1.0 + s("move"))
+	keep_sprinting(dt)
+	var speed := RUN * maxf(0.4, 1.0 + s("move")) * (SPRINT if sprinting else 1.0)
 	if act == "charge" or act == "guard":
 		speed *= 0.65
 	var target := wish_dir() * speed
@@ -504,11 +513,6 @@ func move(dt: float) -> void:
 		flat = dash_dir * DASH_SPEED
 		velocity.y = maxf(velocity.y, 0.0)
 		if dash_left <= 0.0: flat = dash_dir * speed * 1.25
-	elif slide_left > 0.0:
-		slide_left -= dt
-		if not slide_held: slide_left = minf(slide_left, 0.1)
-		slide_dir = slide_dir.slerp(flat_aim(), minf(1.0, 1.5 * dt)) if slide_dir.dot(flat_aim()) > 0.0 else slide_dir
-		flat = slide_dir * lerpf(RUN * 0.9, SLIDE_SPEED, slide_left / SLIDE_TIME)
 	velocity.x = flat.x + pull.x
 	velocity.z = flat.z + pull.z
 	if act == "plunge": velocity.y = -24.0
@@ -523,12 +527,12 @@ func move(dt: float) -> void:
 			dip = clampf(-falling * 0.012, 0.0, 0.25)
 			if s("r_geta") > 0 and act != "plunge":
 				game.fx.sphere(position, 3.0 * area(), Color(1, 0.7, 0.3))
-				game.blast(position, 3.0 * area(), cut_power() * 0.6 * s("r_geta"), "echo", 2.0)
+				game.blast(position, 3.0 * area(), cut_power() * 0.4 * s("r_geta"), "echo", 2.0)
 		air_time = 0.0
 		last_wall = Vector3.ZERO
 		air_jumps = 1 + int(s("triple_jump") + s("air_jump"))
 		if act == "plunge": land_plunge()
-		bob += Vector2(velocity.x, velocity.z).length() * dt * (0.0 if slide_left > 0.0 else 1.0)
+		bob += Vector2(velocity.x, velocity.z).length() * dt
 	else:
 		air_time += dt
 	try_jump()
@@ -540,7 +544,6 @@ func move(dt: float) -> void:
 		position = safe_spot + Vector3.UP * 0.5
 		velocity = Vector3.ZERO
 		act = "ready"
-		slide_left = 0.0
 		hp = maxf(1.0, hp - max_hp * 0.12)
 		hurt_safe = 1.0
 		game.hud.hurt = 1.0
@@ -558,6 +561,7 @@ func _physics_process(dt: float) -> void:
 	hurt_safe -= dt
 	chain_time -= dt
 	riposte_left -= dt
+	plunge_wait -= dt
 	dash_after -= dt
 	jump_early -= dt
 	queued -= dt
@@ -568,7 +572,7 @@ func _physics_process(dt: float) -> void:
 	for p in powers:
 		if p != null: p.wait -= dt
 	halo_wait -= dt
-	drain_left = minf(max_hp * 0.1, drain_left + max_hp * 0.1 * dt)
+	drain_left = minf(max_hp * 0.06, drain_left + max_hp * 0.05 * dt)
 	if s("regen") > 0.0: heal(s("regen") * dt)
 	if cry_left > 0.0:
 		cry_left -= dt
@@ -578,7 +582,7 @@ func _physics_process(dt: float) -> void:
 		orbit_beat -= dt
 		if orbit_beat <= 0.0:
 			orbit_beat = 0.4
-			game.blast(position, 2.7, cut_power() * 0.22 * orbiters.get_child_count(), "echo", 0.3)
+			game.blast(position, 2.7, cut_power() * 0.1 * orbiters.get_child_count(), "echo", 0.3)
 	if blade_element != "":
 		blade_time -= dt
 		if blade_time <= 0.0: blade_element = ""
@@ -617,17 +621,17 @@ func fight(dt: float) -> void:
 					act = "ready"
 
 func start_cut(forced := "") -> void:
-	## What you were doing decides the move: dash = thrust, slide = riser.
+	## What you were doing decides the move: dash = thrust, sprint = riser.
 	if forced != "": move_name = forced
 	elif dash_after > 0.0: move_name = "thrust"
-	elif slide_left > 0.0: move_name = "riser"
+	elif sprinting and sprint_time > 0.3 and is_on_floor(): move_name = "riser"
 	else:
 		var order: Array = weapon().chain
 		chain = (chain + 1) % order.size() if chain_time > 0.0 else 0
 		move_name = order[chain]
 	var m: Dictionary = MOVES[move_name]
+	sprinting = false
 	if move_name == "riser":
-		slide_left = 0.0
 		velocity.y = JUMP * 0.7
 		air_time = 1.0
 	cut_hits = []
@@ -708,15 +712,22 @@ func sweep() -> void:
 			game.lightning(e.middle(), magic_power(), 4, "echo")
 
 func land_plunge() -> void:
+	## An opener, not a finisher: hits harder from higher up, half as hard near the edge,
+	## and sets off nothing that a cut would.
 	act = "ready"
 	var big := s("big_plunge") > 0
-	var reach := (6.5 if big else 3.4) * area()
+	var reach := (3.9 if big else 2.9) * minf(1.5, area())
+	var power := cut_power() * clampf(0.35 + 0.2 * (plunge_from - position.y), 0.5, 1.2) * (1.25 if big else 1.0)
 	add_shake(0.12)
 	dip = 0.3
 	game.fx.sound("boom")
 	game.fx.sphere(position, reach, blade_color().lightened(0.3))
-	for e in game.blast(position, reach, cut_power() * (2.2 if big else 1.4), "blade", 4.0, blade_element):
-		if not e.dead: e.launch(5.0)
+	for e in game.enemies.duplicate():
+		var gap: float = e.flat_gap(self) - e.radius
+		if e.dead or gap > reach: continue
+		var close: bool = gap < reach * 0.45
+		game.hurt_enemy(e, power * (1.0 if close else 0.5), "echo", 2.0 if close else 1.0, blade_element)
+		if close and not e.dead: e.launch(4.0)
 
 func imbue(element: String) -> void:
 	if element == "":
@@ -1011,7 +1022,7 @@ func pose_sword(dt: float) -> void:
 		"guard": goal = GUARD
 		"plunge": goal = PLUNGE
 	var w := minf(1.0, quick * dt)
-	var sway := Vector3(sin(bob * 0.7) * 0.014, absf(cos(bob * 0.7)) * 0.016 - clampf(velocity.y, -10, 10) * 0.004, 0)
+	var sway := Vector3(sin(bob * 0.7) * 0.014, absf(cos(bob * 0.7)) * 0.016 - clampf(velocity.y, -10, 10) * 0.004, 0) * (2.2 if sprinting else 1.0)
 	arm.position = arm.position.lerp(goal[0] + sway, w)
 	arm.rotation_degrees = arm.rotation_degrees.lerp(goal[1], w)
 	off_arm.position = off_arm.position.lerp((Vector3(-0.16, -0.24, -0.6) if act == "guard" else Vector3(-0.44, -0.44, -0.72)) + Vector3(-sway.x, sway.y, 0), minf(1.0, 12.0 * dt))
@@ -1030,14 +1041,14 @@ func pose_sword(dt: float) -> void:
 	shake = move_toward(shake, 0.0, 0.35 * dt)
 	dip = lerpf(dip, 0.0, minf(1.0, 9.0 * dt))
 	kick = kick.lerp(Vector2.ZERO, minf(1.0, 9.0 * dt))
-	head.position.y = lerpf(head.position.y, 0.85 if slide_left > 0.0 else 1.62, minf(1.0, 14.0 * dt))
+	head.position.y = lerpf(head.position.y, 1.62, minf(1.0, 14.0 * dt))
 	camera.position = Vector3(0, -dip, 0)
 	if third:  # over the shoulder, closer when a wall is behind you
 		var back := head.global_basis * Vector3(0.75, 0.45, 3.6)
 		var hit: Dictionary = game.ray(eye(), eye() + back)
 		var room: float = 1.0 if hit.is_empty() else maxf(0.1, eye().distance_to(hit.position) / back.length() - 0.08)
 		camera.position = Vector3(0.75, 0.45 - dip, 3.6) * room
-	var lean := -wish.x * 0.018 + (0.06 if slide_left > 0.0 else 0.0)
+	var lean := -wish.x * 0.018
 	camera.rotation = Vector3(kick.y + randf_range(-shake, shake) * 0.3, kick.x + randf_range(-shake, shake) * 0.3, lerpf(camera.rotation.z, lean, minf(1.0, 10.0 * dt)))
 	var fast := Vector2(velocity.x, velocity.z).length()
 	camera.fov = lerpf(camera.fov, 84.0 + clampf(fast - RUN, 0.0, 16.0) * 0.8, minf(1.0, 11.0 * dt))

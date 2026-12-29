@@ -111,7 +111,7 @@ func run() -> void:
 	await ticks(60)
 	await tap(JOY_BUTTON_B); check(p.dash_left > 0, "B dashes")
 	await ticks(30)
-	await tap(JOY_BUTTON_LEFT_STICK); check(p.slide_left > 0, "L3 slides")
+	axis(JOY_AXIS_LEFT_Y, -1.0); await ticks(3); await tap(JOY_BUTTON_LEFT_STICK); check(p.sprinting, "L3 sprints"); axis(JOY_AXIS_LEFT_Y, 0.0)
 	await ticks(70)
 	axis(JOY_AXIS_TRIGGER_RIGHT, 1.0); await ticks(2)
 	check(p.act == "cut", "RT cuts")
@@ -150,9 +150,10 @@ func run() -> void:
 	await forge()
 	await win()
 	p.gold = 500
+	game.floor_number = 5
 	await tap(JOY_BUTTON_X); check(game.mode == "boon" and focused().begins_with(game.D.RELICS[game.boon_offer[0]].name), "X climbs, first relic is selected")
 	await tap(JOY_BUTTON_DPAD_RIGHT); var gift: String = game.boon_offer[1]; var had: int = p.relics.get(gift, 0); await tap(JOY_BUTTON_A)
-	check(game.floor_number == 2 and p.relics.get(gift, 0) == had + 1, "A takes a relic")
+	check(game.floor_number == 6 and p.relics.get(gift, 0) == had + 1, "A takes a relic")
 	p.phoenix_left = 0; p.stats.erase("r_halo")
 	p.hurt_safe = 0; p.take_hit(99999, Vector3.ZERO, false)
 	await tap(JOY_BUTTON_A)

@@ -112,9 +112,9 @@ func run() -> void:
 	check(game.menus.tab.sheet == "bag", "on the inventory")
 	await press("Options"); await press("Keep climbing"); check(game.mode == "play", "and its button goes back")
 	await win()
-	await tap(KEY_F); check(game.mode == "boon", "F on a ladder climbs")
+	game.floor_number = 5; await tap(KEY_F); check(game.mode == "boon", "F on a ladder climbs")
 	var gift: String = game.boon_offer[1]
-	await press(game.D.RELICS[gift].name); check(game.floor_number == 2 and p.relics.get(gift, 0) == 1, "click a relic")
+	await press(game.D.RELICS[gift].name); check(game.floor_number == 6 and p.relics.get(gift, 0) == 1, "click a relic")
 	p.phoenix_left = 0; p.stats.erase("r_halo")
 	p.hurt_safe = 0; p.take_hit(99999, Vector3.ZERO, false)
 	await press("Foot of the ladder"); check(game.mode == "hub", "back to the hub after death")
@@ -129,7 +129,7 @@ func run() -> void:
 func more() -> void:
 	await ticks(70)
 	key(KEY_W, true); await tap(KEY_CTRL)
-	check(p.slide_left > 0, "Ctrl slides"); key(KEY_W, false)
+	check(p.sprinting, "Ctrl sprints"); key(KEY_W, false)
 	await ticks(60)
 	await tap(KEY_SPACE); await ticks(12); await tap(KEY_CTRL)
 	check(p.act == "plunge", "Ctrl in the air plunges")

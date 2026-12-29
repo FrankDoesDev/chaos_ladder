@@ -43,7 +43,7 @@ var boon_offer := []
 var room = null        # the room you are locked in, see arena.gd
 var region := 0
 var next_group := 1
-var rebuilds := 0  # floors thrown away because a room was cut off
+var rebuilds := 0  # floors thrown away because a room or a large corner was cut off
 var dragon_wait := 8.0
 var twilight := false
 var star_kills := 0
@@ -105,10 +105,10 @@ func _ready() -> void:
 	go_to_hub()
 
 func add_inputs() -> void:
-	var keys := {left = KEY_A, right = KEY_D, forward = KEY_W, back = KEY_S, jump = KEY_SPACE, dash = KEY_SHIFT, slide = KEY_CTRL,
+	var keys := {left = KEY_A, right = KEY_D, forward = KEY_W, back = KEY_S, jump = KEY_SPACE, dash = KEY_SHIFT, sprint = KEY_CTRL,
 		power_1 = KEY_Q, power_2 = KEY_E, power_3 = KEY_X, power_4 = KEY_C, view = KEY_V, map = KEY_M, interact = KEY_F, interact_2 = KEY_G, flask = KEY_R, sheet = KEY_TAB, menu = KEY_ESCAPE}
 	var mouse := {attack = MOUSE_BUTTON_LEFT, guard = MOUSE_BUTTON_RIGHT}
-	var pad := {slide = JOY_BUTTON_LEFT_STICK, jump = JOY_BUTTON_A, dash = JOY_BUTTON_B, interact = JOY_BUTTON_X, flask = JOY_BUTTON_Y,
+	var pad := {sprint = JOY_BUTTON_LEFT_STICK, jump = JOY_BUTTON_A, dash = JOY_BUTTON_B, interact = JOY_BUTTON_X, flask = JOY_BUTTON_Y,
 		power_1 = JOY_BUTTON_LEFT_SHOULDER, power_2 = JOY_BUTTON_RIGHT_SHOULDER, interact_2 = JOY_BUTTON_DPAD_UP, power_3 = JOY_BUTTON_DPAD_LEFT, power_4 = JOY_BUTTON_DPAD_RIGHT, map = JOY_BUTTON_DPAD_DOWN, view = JOY_BUTTON_RIGHT_STICK,
 		sheet = JOY_BUTTON_BACK, menu = JOY_BUTTON_START}
 	var sticks := {left = [JOY_AXIS_LEFT_X, -1], right = [JOY_AXIS_LEFT_X, 1], forward = [JOY_AXIS_LEFT_Y, -1], back = [JOY_AXIS_LEFT_Y, 1],
@@ -258,7 +258,7 @@ func load_floor() -> void:
 	player.head.rotation = Vector3.ZERO
 	player.act = "ready"
 	player.dash_left = 0.0
-	player.slide_left = 0.0
+	player.sprinting = false
 	player.pull = Vector3.ZERO
 	player.dashes = player.max_dashes()
 	player.phoenix_left = int(player.s("phoenix"))
@@ -269,10 +269,15 @@ func load_floor() -> void:
 	set_mode("play")
 
 func price_at_floor(base: float) -> int:
-	return int(base * (1.0 + 0.16 * (floor_number - 1)))
+	return int(base * (1.0 + 0.2 * (floor_number - 1)))
 
 func stock_rooms() -> void:
 	## Everything that waits on a floor apart from its enemies.
+	## A floor's fights share out one relic, one piece of gear and one bit of magic. More fights pay gold.
+	var deck := ["relic", "gear", "magic"]
+	deck.shuffle()
+	for r in arena.rooms:
+		if r.kind == "fight": r.reward = deck.pop_back() if deck else "gold"
 	for r in arena.rooms:
 		var c: Vector3 = r.center
 		match r.kind:
@@ -281,28 +286,28 @@ func stock_rooms() -> void:
 					var types := D.WEAPONS.keys()
 					types.shuffle()
 					offer(range(3).map(func(i): return ["item", D.make_item(1, 0.0, "weapon", 1, types[i], 1)]), c + Vector3(0, 0, -1))
-				elif floor_number % 2 == 0: offer(D.roll_relics(luck()).map(func(x): return ["relic", x]), c + Vector3(0, 0, -1))
-			"treasure":
-				add_pickup("chest", 0, c + Vector3(0, 0, -2))
-				add_pickup("chest", 0, c + Vector3(-3.4, 0, 0.5)).set_cost(price_at_floor(30))
-				add_pickup("chest", 1, c + Vector3(3.4, 0, 0.5)).set_cost(price_at_floor(70))
-				if randf() < 0.6: add_pickup("chest", 2, c + Vector3(0, 0, 3)).set_cost(price_at_floor(150))
+			"treasure":  # one key: open one chest and the others stay shut
+				next_group += 1
+				for rank in 3:
+					var box = add_pickup("chest", rank, c + Vector3((rank - 1) * 3.4, 0, -1.0 if rank == 1 else 0.5))
+					box.set_cost(price_at_floor([0, 60, 170][rank]))
+					box.group = next_group
 			"forge": add_pickup("forge", null, c)
 			"shop":
-				var goods := [["item", D.make_item(floor_number, luck() + 0.6)], ["item", D.make_item(floor_number, luck() + 0.6)],
-					["relic", D.roll_relic(luck() + 0.5)], ["relic", D.roll_relic(luck() + 0.5)],
-					["tome", D.POWERS.keys().pick_random()], ["rune", D.RUNES.keys().pick_random()], ["flask", null]]
+				var goods := [["item", D.make_item(floor_number, luck() + 0.4, "", 1)], ["relic", D.roll_relic(luck() + 0.3, 1)], magic(), ["flask", null]]
 				for i in goods.size():
 					var g: Array = goods[i]
-					var worth: float = {item = 34.0, relic = 40.0, tome = 45.0, rune = 45.0, flask = 40.0}[g[0]]
-					if g[0] == "item": worth *= [0.7, 1.0, 1.7, 3.0, 5.5][g[1].rarity]
-					if g[0] == "relic": worth *= [1.0, 1.5, 2.4, 4.0, 7.0][D.RELICS[g[1]].rarity]
-					add_pickup(g[0], g[1], c + Vector3((i % 4 - 1.5) * 2.6 + (1.3 if i > 3 else 0.0), 0, -1.6 if i < 4 else 1.8)).set_cost(price_at_floor(worth))
+					var worth: float = {item = 40.0, relic = 50.0, tome = 75.0, rune = 65.0, flask = 45.0}[g[0]]
+					if g[0] == "item": worth *= [0.7, 1.2, 2.2, 3.8, 6.0][g[1].rarity]
+					if g[0] == "relic": worth *= [1.0, 1.5, 2.6, 4.2, 7.0][D.RELICS[g[1]].rarity]
+					add_pickup(g[0], g[1], c + Vector3((i - 1.5) * 2.6, 0, 0)).set_cost(price_at_floor(worth))
 			"shrine":
 				var kinds := ["blood", "chance", "mirror"]
 				for i in 3:
 					var p = add_pickup("shrine", kinds[i], c + Vector3((i - 1) * 3.6, 0, -absf(i - 1) * 1.0))
-					if kinds[i] != "blood": p.set_cost(price_at_floor(35 if kinds[i] == "chance" else 90))
+					p.group = next_group + 1  # one prayer a room
+					if kinds[i] != "blood": p.set_cost(price_at_floor(50 if kinds[i] == "chance" else 150))
+				next_group += 1
 
 func offer(list: Array, at: Vector3) -> void:
 	## Several things side by side, of which you may take one.
@@ -367,17 +372,22 @@ func finish_room() -> void:
 	player.heal(player.max_hp * 0.08)
 	var at := reward_spot(r)
 	fx.sphere(at + Vector3.UP, 3.0, Color(1, 0.9, 0.6))
-	var better := {fight = 0.0, elite = 1.2, exit = 0.4, boss = 2.5}[r.kind] as float
-	offer(D.roll_relics(luck() + better).map(func(x): return ["relic", x]), at)
-	var extra := []
 	match r.kind:
-		"fight": extra = [random_loot()]
-		"elite": extra = [["item", D.make_item(floor_number, luck() + 0.8, "", 2)], random_loot()]
-		"exit": extra = [random_loot(), random_loot()]
+		"fight":
+			match r.reward:
+				"relic": offer(D.roll_relics(luck()).map(func(x): return ["relic", x]), at)
+				"gear": offer(gear_choice(3, luck() + 0.2, 0), at)
+				"magic": offer([magic("tome"), magic("rune"), magic()], at)
+				"gold": purse(30)
+		"elite":
+			offer(D.roll_relics(luck() + 0.7, 2).map(func(x): return ["relic", x]) + gear_choice(1, luck() + 0.7, 2), at)
+			purse(20)
+		"exit": purse(25)
 		"boss":
-			extra = [["item", D.make_item(floor_number, luck() + 1.0, "", 3)], ["item", D.make_item(floor_number, luck() + 0.5, "", 2)], ["tome", D.POWERS.keys().pick_random()], ["rune", D.RUNES.keys().pick_random()]]
+			offer(gear_choice(3, luck() + 0.4, 3), at)
+			offer(D.roll_relics(luck() + 1.0, 3, 2).map(func(x): return ["relic", x]), at + Vector3(0, 0, 2.8))
+			purse(60)
 			player.flasks += 1
-	for i in extra.size(): add_pickup(extra[i][0], extra[i][1], at + Vector3((i - (extra.size() - 1) / 2.0) * 2.3, 0, 2.6))
 	if r.kind in ["exit", "boss"]:
 		cleared = true
 		hud.banner("FLOOR %d OPENS" % (floor_number + 1), "Two ladders come down", "Climb now, or search the rest of this floor")
@@ -390,12 +400,23 @@ func reward_spot(r: Dictionary) -> Vector3:
 	var hit := ray(r.center + Vector3.UP * 4.5, r.center - Vector3.UP)
 	return hit.position + Vector3.UP * 0.05 if hit else r.center
 
-func random_loot() -> Array:
-	var roll := randf()
-	if roll < 0.55: return ["item", D.make_item(floor_number, luck())]
-	if roll < 0.75: return ["tome", D.POWERS.keys().pick_random()]
-	if roll < 0.95: return ["rune", D.RUNES.keys().pick_random()]
-	return ["flask", null]
+func gear_choice(count: int, luck_now: float, lowest: int) -> Array:
+	## Different slots, so that the choice is what to improve.
+	var slots := ["weapon", "weapon", "offhand", "helm", "chest", "gloves", "boots", "cape", "amulet", "ring"]
+	slots.shuffle()
+	var out := []
+	for slot in slots:
+		if out.size() < count and not out.any(func(x): return x[1].slot == slot): out.append(["item", D.make_item(floor_number, luck_now, slot, lowest)])
+	return out
+
+func magic(kind := "") -> Array:
+	if kind == "": kind = ["tome", "rune"].pick_random()
+	return [kind, (D.POWERS if kind == "tome" else D.RUNES).keys().pick_random()]
+
+func purse(base: float) -> void:
+	var sum := int(price_at_floor(base) * (1.0 + player.s("gold")))
+	player.gold += sum
+	say("+%d gold" % sum, Color.GOLD)
 
 func change(key: String) -> float:
 	var sum := 0.0
@@ -419,7 +440,7 @@ func roll_changes(count: int) -> Array:
 	return out
 
 func luck() -> float:
-	return player.s("luck") + 0.04 * floor_number + (0.6 if risky else 0.0)
+	return player.s("luck") + 0.03 * floor_number + (0.4 if risky else 0.0)
 
 func _process(dt: float) -> void:
 	if Engine.time_scale < 1.0 and Time.get_ticks_msec() >= slow_until:
@@ -519,28 +540,41 @@ func use(p, slot: int) -> void:
 			if lost != "": say("%s is forgotten" % D.POWERS[lost].name, Color.LIGHT_GRAY)
 			fx.sound("pickup", 1.3)
 		"forge":
+			if p.heat <= 0:
+				fx.sound("deny")
+				say("This forge has gone cold", Color.LIGHT_GRAY)
+				return
 			fx.sound("block", 0.8)
+			anvil = p
 			set_mode("forge")
 			return
 		"chest":
 			player.gold -= p.cost
+			take_group(p)
 			open_chest(p)
 			return
 		"ladder":
 			next_changes = p.changes
 			risky = p.changes.size() > base_changes()
-			boon_offer = D.roll_relics(luck() + 0.3)
 			fx.sound("level", 0.8)
 			save.write()
+			if floor_number % 5 != 0:
+				climb()
+				return
+			boon_offer = D.roll_relics(luck() + 0.3)  # a gift for beating a boss
 			set_mode("boon")
 			return
 	player.gold -= p.cost
-	if p.group > 0:
-		for o in pickups.duplicate():
-			if o != p and o.group == p.group:
-				fx.burst(o.position + Vector3.UP, o.color, 8, 3.0)
-				drop_pickup(o)
+	take_group(p)
 	drop_pickup(p)
+
+func take_group(p) -> void:
+	## You took one of several things: the others vanish.
+	if p.group == 0: return
+	for o in pickups.duplicate():
+		if o != p and o.group == p.group:
+			fx.burst(o.position + Vector3.UP, o.color, 8, 3.0)
+			drop_pickup(o)
 
 func drop_pickup(p) -> void:
 	pickups.erase(p)
@@ -557,7 +591,7 @@ func take_relic(id: String) -> void:
 func open_chest(p) -> void:
 	pickups.erase(p)
 	focus = null
-	if p.rank == 0 and p.cost > 0 and randf() < 0.12:
+	if p.rank == 1 and p.group > 0 and randf() < 0.1:
 		fx.sound("crit", 0.6)
 		say("The chest has teeth!", Color.TOMATO)
 		var e = spawn_enemy("mimic", p.position + Vector3.UP * 0.1)
@@ -572,9 +606,9 @@ func open_chest(p) -> void:
 	fx.burst(p.position + Vector3.UP, p.color, 20, 7.0)
 	var f := floor_number
 	var loot: Array = [
-		[["relic", D.roll_relic(luck())]] if p.rank == 0 and randf() < 0.6 else [["item", D.make_item(f, luck() + 0.2)]],
-		[["relic", D.roll_relic(luck() + 0.6, 1)], ["item", D.make_item(f, luck() + 0.5, "", 1)]],
-		[["relic", D.roll_relic(luck() + 1.0, 2)], ["item", D.make_item(f, luck() + 0.8, "", 2)], ["rune", D.RUNES.keys().pick_random()]]][p.rank]
+		[["relic", D.roll_relic(luck())]] if randf() < 0.5 else [["item", D.make_item(f, luck() + 0.2)]],
+		[["relic", D.roll_relic(luck() + 0.4, 1)]] if randf() < 0.5 else [["item", D.make_item(f, luck() + 0.4, "", 2)]],
+		[["relic", D.roll_relic(luck() + 0.6, 2)], ["item", D.make_item(f, luck() + 0.6, "", 2)]]][p.rank]
 	for i in loot.size():
 		var n = add_pickup(loot[i][0], loot[i][1], p.position + Vector3((i - (loot.size() - 1) / 2.0) * 1.7, 0, -1.6))
 		n.rise = 0.5
@@ -588,7 +622,8 @@ func pray(p) -> void:
 				say("You have too little blood to give", Color.TOMATO)
 				return
 			player.hp -= toll
-			offer(D.roll_relics(luck() + 0.8).map(func(x): return ["relic", x]), p.position + Vector3(0, 0, 2.6))
+			take_group(p)
+			offer(D.roll_relics(luck() + 0.4).map(func(x): return ["relic", x]), p.position + Vector3(0, 0, 2.6))
 			fx.sound("hurt")
 			drop_pickup(p)
 			return
@@ -610,7 +645,8 @@ func pray(p) -> void:
 			else:
 				say("The shrine keeps your gold", Color.LIGHT_GRAY)
 				fx.sound("deny", 0.8)
-	p.cost = int(p.cost * 1.5)
+	take_group(p)
+	p.cost = int(p.cost * 2.0)
 	for c in p.get_children():
 		if c is Label3D: c.text = "%d gold" % p.cost
 	fx.burst(p.position + Vector3.UP * 2, p.color, 16, 5.0)
@@ -628,11 +664,23 @@ func scrap_common() -> void:
 
 # --- The forge ---
 
+const WORKS := 2   # how much one forge does before it is cold
+var anvil = null   # the forge you are at
+
+func hot() -> bool:
+	return anvil == null or not is_instance_valid(anvil) or anvil.heat > 0
+
+func cool() -> void:
+	if anvil != null and is_instance_valid(anvil): anvil.heat -= 1
+
+func fusion_price() -> int:
+	return price_at_floor(100)
+
 func temper_price(it: Dictionary) -> int:
-	return int((22 + 4 * floor_number) * pow(1.4, it.plus) * (1.0 if it.slot == "weapon" else 0.6))
+	return int((40 + 9 * floor_number) * pow(1.4, it.plus) * (1.0 if it.slot == "weapon" else 0.6))
 
 func reforge_price(it: Dictionary) -> int:
-	return int(price_at_floor(18) * [1, 1.3, 1.8, 2.6, 4.0][it.rarity])
+	return int(price_at_floor(30) * [1, 1.3, 1.8, 2.6, 4.0][it.rarity])
 
 func temper(it: Dictionary) -> bool:
 	return pay(temper_price(it), func(): it.plus += 1)
@@ -641,10 +689,11 @@ func reforge(it: Dictionary) -> bool:
 	return pay(reforge_price(it), func(): D.roll_affixes(it))
 
 func pay(cost: int, run: Callable) -> bool:
-	if player.gold < cost:
+	if player.gold < cost or not hot():
 		fx.sound("deny")
 		return false
 	player.gold -= cost
+	cool()
 	run.call()
 	player.refresh()
 	player.redress()
@@ -659,7 +708,8 @@ func to_fuse(rarity: int) -> Array:
 
 func fuse_items(rarity: int) -> Variant:
 	var parts := to_fuse(rarity)
-	if parts.is_empty(): return null
+	if parts.is_empty() or not hot(): return null
+	cool()
 	for it in parts: player.bag.remove_at(player.bag.find(it))
 	var made := D.make_item(floor_number, 0.0, parts.pick_random().slot, 0, "", rarity + 1)
 	player.bag.append(made)
@@ -667,7 +717,9 @@ func fuse_items(rarity: int) -> Variant:
 	return made
 
 func fuse_relics(id: String) -> bool:
-	if id not in D.fusions_for(player.relics): return false
+	if id not in D.fusions_for(player.relics) or player.gold < fusion_price() or not hot(): return false
+	player.gold -= fusion_price()
+	cool()
 	for x in D.RELICS[id].fused: player.add_relic(x, -1)
 	take_relic(id)
 	fx.sound("level", 0.8)
@@ -822,15 +874,15 @@ func on_cut(e, power: float, crit: bool) -> void:
 		twilight = not twilight
 		e.apply_element("fire" if twilight else "frost")
 	if p.s("r_talisman") > 0:
-		for i in mini(6, roll_times(0.08 * p.s("r_talisman") * fate)): homing("talisman", p.eye() + Vector3.UP * 0.4, power * 0.7)
-	if p.s("r_chain") > 0 and randf() < 0.2 * fate and not e.dead: lightning(e.middle(), power * 0.5, 2 + int(p.s("r_chain")), "echo", null, "storm")
+		for i in mini(6, roll_times(0.08 * p.s("r_talisman") * fate)): homing("talisman", p.eye() + Vector3.UP * 0.4, power * 0.5)
+	if p.s("r_chain") > 0 and randf() < 0.2 * fate and not e.dead: lightning(e.middle(), power * 0.4, 2 + int(p.s("r_chain")), "echo", null, "storm")
 	if p.s("r_twin") > 0 and not e.dead:
 		for i in mini(4, roll_times(0.1 * p.s("r_twin") * fate)):
 			if not e.dead: hurt_enemy(e, power, "echo", 0.0)
 	if crit and p.s("r_dice") > 0:
 		for x in p.powers:
 			if x != null: x.wait -= 0.4 * p.s("r_dice")
-	if p.s("r_needle") > 0 and not e.dead and not e.boss and e.hp < e.max_hp * minf(0.4, 0.08 * p.s("r_needle")):
+	if p.s("r_needle") > 0 and not e.dead and not e.boss and e.hp < e.max_hp * minf(0.25, 0.06 * p.s("r_needle")):
 		fx.number(e.middle(), "EXECUTED", Color(1, 0.3, 0.4), true)
 		kill_enemy(e, "echo")
 
@@ -841,9 +893,9 @@ func on_dash(way: Vector3) -> void:
 	var p = player
 	if p.s("r_kunai") > 0:
 		var count := mini(15, int(3 * p.s("r_kunai")))
-		for i in count: shoot(p, "kunai", p.eye() - Vector3.UP * 0.3, way.rotated(Vector3.UP, (i - (count - 1) / 2.0) * 0.12), p.cut_power() * 0.5, "")
+		for i in count: shoot(p, "kunai", p.eye() - Vector3.UP * 0.3, way.rotated(Vector3.UP, (i - (count - 1) / 2.0) * 0.12), p.cut_power() * 0.35, "")
 	if p.s("r_tails") > 0:
-		for i in 9: shoot(p, "foxfire", p.eye(), Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 9) + Vector3.UP * 0.3, p.cut_power() * 0.5 * p.s("r_tails"), "fire")
+		for i in 9: shoot(p, "foxfire", p.eye(), Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 9) + Vector3.UP * 0.3, p.cut_power() * 0.3 * p.s("r_tails"), "fire")
 	if p.s("dash_blast") > 0:
 		var at: Vector3 = p.position
 		delayed.append({time = 0.2, run = func():
@@ -851,17 +903,18 @@ func on_dash(way: Vector3) -> void:
 			fx.sound("boom", 1.3)
 			blast(at, 3.5 * p.area(), p.cut_power() * 1.2, "echo", 3.0)})
 
-func on_kill(e, at: Vector3) -> void:
+func on_kill(e, at: Vector3, by: String) -> void:
+	## Explosions do not set off more explosions, or one cut would clear a room.
 	var p = player
 	var fate: float = 1.0 + p.s("r_fate")
-	if p.s("r_gourd") > 0:
+	if p.s("r_gourd") > 0 and by != "echo":
 		fx.sphere(at + Vector3.UP, 3.2 * p.area(), Color(1, 0.6, 0.2))
 		fx.sound("boom", 1.4)
 		# A moment later, so that chains of explosions can be seen.
-		delayed.append({time = 0.08, run = func(): blast(at, 3.2 * p.area(), p.cut_power() * 0.7 * p.s("r_gourd"), "echo", 2.0)})
-	if p.s("r_firework") > 0:
-		for i in int(3 * p.s("r_firework")): homing("foxfire", at + Vector3.UP * 1.5, p.magic_power() * 0.8)
-	if p.s("r_lantern") > 0: p.heal(3.0 * p.s("r_lantern"))
+		delayed.append({time = 0.08, run = func(): blast(at, 3.2 * p.area(), p.cut_power() * 0.5 * p.s("r_gourd"), "echo", 2.0)})
+	if p.s("r_firework") > 0 and by != "echo":
+		for i in int(3 * p.s("r_firework")): homing("foxfire", at + Vector3.UP * 1.5, p.magic_power() * 0.6)
+	if p.s("r_lantern") > 0: p.heal(2.0 * p.s("r_lantern"))
 	if p.s("r_wolf") > 0 and randf() < 0.06 * p.s("r_wolf") * fate and summons.size() < 8: summon("wolf", 1, at)
 	if p.s("r_void") > 0 and randf() < 0.08 * p.s("r_void") * fate: zone("void", at, 5.0 * p.area(), 2.0, p.magic_power() * 0.5, "")
 
@@ -941,21 +994,21 @@ func kill_enemy(e, by: String) -> void:
 	if by == "none":
 		return
 	kills += 1
-	player.gold += int(ceil(e.info.gold * (1.0 + 0.1 * floor_number) * (2.0 if e.elite else 1.0) * (1.0 + player.s("gold"))))
+	player.gold += int(ceil(e.info.gold * 0.7 * (1.0 + 0.1 * floor_number) * (2.0 if e.elite else 1.0) * (1.0 + player.s("gold"))))
 	if by == "power" and player.s("overflow") > 0:
 		for p in player.powers:
 			if p != null: p.wait = minf(p.wait, 0.4)
 	var at: Vector3 = ground(e.position) + Vector3.UP * 0.05
 	if arena.over_pit(at): at = ground(player.safe_spot) + Vector3.UP * 0.05
-	on_kill(e, at)
+	on_kill(e, at, by)
 	if e.has_meta("loot"):
 		add_pickup("relic", D.roll_relic(luck() + 1.0, 1), at)
 		add_pickup("item", D.make_item(floor_number, luck() + 0.8, "", 2), at + Vector3(1.6, 0, 0))
-	if e.elite or randf() < 0.06 * (1.0 + player.s("luck") * 0.5):
+	if randf() < (0.3 if e.elite else 0.015) * (1.0 + player.s("luck") * 0.5):
 		add_pickup("item", D.make_item(floor_number, luck(), "", 1 if e.elite else 0), at)
-	elif randf() < 0.05: add_pickup("relic", D.roll_relic(luck()), at)
+	elif randf() < 0.006: add_pickup("relic", D.roll_relic(luck()), at)
 	elif randf() < 0.14: add_pickup("orb", null, at)
-	if player.s("kill_blast") > 0:
+	if player.s("kill_blast") > 0 and by != "echo":
 		fx.sphere(e.middle(), 3.0, Color.ORANGE)
 		blast(at, 3.0, player.magic_power(), "echo", 1.0)
 	if change("w_raise") > 0 and randf() < change("w_raise") and summons.size() < 8:

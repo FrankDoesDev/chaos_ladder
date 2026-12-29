@@ -10,6 +10,7 @@ var kind := ""          # item, relic, rune, tome, flask, orb, chest, shrine, fo
 var item := {}          # kind "item"
 var power := ""         # kind "tome"
 var id := ""            # relic, rune or shrine
+var heat := 2           # forge: works left
 var rank := 0           # chest: 0 wooden, 1 silver, 2 golden
 var changes := []       # kind "ladder"
 var cost := 0

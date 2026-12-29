@@ -63,7 +63,7 @@ func build(floor_number: int, boss: bool, dark: bool, region_index: int, hub := 
 # --- Planning ---
 
 func new_room(slot: Vector2i, kind: String) -> Dictionary:
-	return {id = rooms.size(), slot = slot, kind = kind, center = Vector3.ZERO, y = 0.0, box = Rect2i(), tiles = [], links = [], state = "new", seen = false, doors = [], waves = [], shape = ""}
+	return {id = rooms.size(), slot = slot, kind = kind, center = Vector3.ZERO, y = 0.0, box = Rect2i(), tiles = [], links = [], state = "new", seen = false, doors = [], waves = [], shape = "", reward = ""}
 
 func link(a: int, b: int) -> void:
 	halls.append({a = a, b = b, shift = randi_range(-1, 1), tiles = [], from = Vector3.ZERO, to = Vector3.ZERO})
@@ -71,7 +71,7 @@ func link(a: int, b: int) -> void:
 	rooms[b].links.append(a)
 
 func plan(floor_number: int, boss: bool) -> void:
-	var count := 6 if boss else 8 + mini(4, int(floor_number / 3.0))
+	var count := 6 if boss else 7 + mini(4, int((floor_number + 1) / 3.0))
 	var taken := {Vector2i.ZERO: 0}
 	rooms = [new_room(Vector2i.ZERO, "start")]
 	while rooms.size() < count:
@@ -87,7 +87,11 @@ func plan(floor_number: int, boss: bool) -> void:
 	var ends := rooms.filter(func(r): return r.links.size() == 1 and r.id != 0)
 	ends.sort_custom(func(a, b): return far[a.id] > far[b.id])
 	ends[0].kind = "boss" if boss else "exit"
-	var special := ["treasure", "forge"] if boss else ["treasure", "forge", "shrine", "shop", "treasure"]
+	var special := ["treasure", "forge"]
+	if not boss:  # one treasure, and two of the other three
+		special = ["forge", "shrine", "shop"]
+		special.remove_at(randi() % 3)
+		special.push_front("treasure")
 	var spots := ends.slice(1)
 	var others := rooms.filter(func(r): return r.id != 0 and r.kind == "fight" and r not in spots)
 	others.shuffle()
@@ -234,39 +238,63 @@ func raise_room(r: Dictionary) -> void:
 func is_floor(t: Vector2i, id: int) -> bool:
 	return tiles.has(t) and tiles[t].room == id and not tiles[t].pit
 
+func wall_end(t: Vector2i, step: Vector2i, out: Vector2i) -> String:
+	## What a wall runs into past its last tile: a doorway, an inner corner of the room or an outer one.
+	if not tiles.has(t + step): return "inner"
+	return "door" if tiles[t].room != tiles[t + step].room or not tiles.has(t + step + out) or tiles[t + step + out].hall != null else "outer"
+
 func raise_wall(r: Dictionary, from: Vector2i, step: Vector2i, count: int, out: Vector2i) -> void:
+	## Walls meet without overlapping: at a corner the one along x runs through and the
+	## other stops at it. Two surfaces in one place would flicker.
 	var long := count * TILE
 	var away := Vector3(out.x, 0, out.y)
 	var along := Vector3(step.x, 0, step.y)
 	var start := middle_of(from, r.y) + away * TILE / 2 - along * TILE / 2
 	var mid := start + along * long / 2 + away * 0.3
 	var turn := 0.0 if step.x else PI / 2
-	add_box(mid + Vector3.UP * (WALL / 2 - 1.0), Vector3(long + 0.6, WALL + 2.0, 0.6), turn, wall_skin)
-	add_part(Fx.box(Vector3(long + 0.9, 0.4, 0.95)), trim_skin, mid + Vector3.UP * (WALL + 0.2), turn)
-	add_part(Fx.box(Vector3(long + 0.6, 0.45, 0.75)), dark_skin, mid + Vector3.UP * 0.2, turn)
+	var ends := [wall_end(from, -step, out), wall_end(from + step * (count - 1), step, out)]
+	# kind of end: how far past it a layer reaches, given how far its inner and outer face are out
+	var strip := func(inner: float, outer: float, y: float, tall: float, skin: Material) -> void:
+		var past := []
+		for e in ends:
+			match e:
+				"door": past.append(0.0)
+				"inner": past.append(outer if step.x else inner)
+				"outer": past.append(-inner if step.x else -outer)
+		add_part(Fx.box(Vector3(long + past[0] + past[1], tall, outer - inner)), skin,
+			start + along * (long + past[1] - past[0]) / 2 + away * (inner + outer) / 2 + Vector3.UP * y, turn)
+	strip.call(0.0, 0.6, WALL / 2 - 1.0, WALL + 2.0, wall_skin)
+	strip.call(-0.2, 0.8, WALL + 0.2, 0.4, trim_skin)
+	strip.call(-0.2, 0.5, 0.2, 0.5, dark_skin)
+	var solid := BoxShape3D.new()
+	solid.size = Vector3(long + 0.6, WALL + 2.0, 0.6)
+	add_solid(solid, mid + Vector3.UP * (WALL / 2 - 1.0), turn)
 	var tall := BoxShape3D.new()
 	tall.size = Vector3(long + 0.6, 60, 0.6)
 	add_solid(tall, mid + Vector3.UP * (WALL + 30), turn, barrier)
-	# Dressing: posts between tiles, then windows and banners in turn.
+	# Dressing: posts between tiles, then windows and banners in turn. Doors have frames of
+	# their own, and the wall along x brings the post of a shared corner.
 	for i in count + 1:
 		var at := start + along * i * TILE
-		add_part(Fx.box(Vector3(0.55, WALL + 0.9, 0.5)), dark_skin, at + Vector3.UP * (WALL / 2 + 0.2), turn)
+		var edge: String = ends[0] if i == 0 else (ends[1] if i == count else "")
+		if edge == "": add_part(Fx.box(Vector3(0.6, WALL + 0.9, 0.8)), dark_skin, at + Vector3.UP * (WALL / 2 + 0.2), turn)
+		elif edge != "door" and step.x: add_part(Fx.box(Vector3(0.8, WALL + 0.9, 0.8)), dark_skin, at + Vector3.UP * (WALL / 2 + 0.2), turn)
 		if i == count: break
-		var face := at + along * TILE / 2 - away * 0.04
+		var face := at + along * TILE / 2
 		if (i + from.x + from.y) % 2 == 0: banner(face, turn, away)
 		else: window(face, turn)
 
 func window(at: Vector3, turn: float) -> void:
 	var arch := PackedVector2Array([Vector2(-0.6, 0), Vector2(0.6, 0), Vector2(0.6, 1.8), Vector2(0.35, 2.4), Vector2(0, 2.7), Vector2(-0.35, 2.4), Vector2(-0.6, 1.8)])
-	add_part(Fx.plate(arch, 0.12), trim_skin, at + Vector3.UP * 2.0, turn)
+	add_part(Fx.plate(arch, 0.3), trim_skin, at + Vector3.UP * 2.0, turn)
 	var inner := PackedVector2Array()
 	for p in arch: inner.append(p * 0.78 + Vector2(0, 0.24))
-	add_part(Fx.plate(inner, 0.18), light_skin, at + Vector3.UP * 2.0, turn)
+	add_part(Fx.plate(inner, 0.5), light_skin, at + Vector3.UP * 2.0, turn)
 
-func banner(at: Vector3, turn: float, away: Vector3) -> void:
-	add_part(Fx.box(Vector3(1.7, 0.12, 0.2)), dark_skin, at + Vector3.UP * 5.0, turn)
-	add_part(Fx.plate(PackedVector2Array([Vector2(-0.7, 0), Vector2(0.7, 0), Vector2(0.7, -2.6), Vector2(0, -3.2), Vector2(-0.7, -2.6)]), 0.06), trim_skin, at + Vector3.UP * 4.95 - away * 0.05, turn)
-	add_part(Fx.plate(Look.star(0.42, 0.2, 4), 0.1), light_skin, at + Vector3.UP * 3.6 - away * 0.07, turn)
+func banner(at: Vector3, turn: float, _away: Vector3) -> void:
+	add_part(Fx.box(Vector3(1.7, 0.16, 0.6)), dark_skin, at + Vector3.UP * 5.0, turn)
+	add_part(Fx.plate(PackedVector2Array([Vector2(-0.7, 0), Vector2(0.7, 0), Vector2(0.7, -2.6), Vector2(0, -3.2), Vector2(-0.7, -2.6)]), 0.3), trim_skin, at + Vector3.UP * 4.95, turn)
+	add_part(Fx.plate(Look.star(0.42, 0.2, 4), 0.5), light_skin, at + Vector3.UP * 3.6, turn)
 
 func raise_hall(h: Dictionary, dark: bool) -> void:
 	var run: Vector3 = h.to - h.from
@@ -288,8 +316,11 @@ func raise_hall(h: Dictionary, dark: bool) -> void:
 	var tall := absf(run.y) + WALL + 1.0
 	for s in [-1, 1]:
 		var at: Vector3 = Vector3(mid.x, low - 1.0 + tall / 2, mid.z) + side * s * (TILE / 2 + 0.3)
-		add_box(at, Vector3(0.6, tall, flat.length()), turn, wall_skin)
-		add_part(Fx.box(Vector3(0.95, 0.4, flat.length())), trim_skin, at + Vector3.UP * (tall / 2 + 0.2), turn)
+		var solid := BoxShape3D.new()
+		solid.size = Vector3(0.6, tall, flat.length())
+		add_solid(solid, at, turn)
+		add_part(Fx.box(Vector3(0.6, tall, flat.length() - 1.2)), wall_skin, at, turn)
+		add_part(Fx.box(Vector3(1.0, 0.4, flat.length() - 1.62)), trim_skin, at + Vector3.UP * (tall / 2 + 0.2), turn)
 		var shape2 := BoxShape3D.new()
 		shape2.size = Vector3(0.6, 60, flat.length())
 		add_solid(shape2, at + Vector3.UP * (tall / 2 + 30), turn, barrier)
@@ -303,10 +334,10 @@ func add_door(r: Dictionary, at: Vector3, turn: float) -> void:
 	var side := Vector3(cos(turn), 0, -sin(turn))
 	var out := Vector3(sin(turn), 0, cos(turn))
 	at += out * 0.3
-	for s in [-1, 1]: add_part(Fx.box(Vector3(0.7, 4.3, 0.95)), trim_skin, at + side * s * (TILE / 2 + 0.1) + Vector3.UP * 2.1, turn)
+	for s in [-1, 1]: add_part(Fx.box(Vector3(0.8, 4.3, 1.3)), trim_skin, at + side * s * (TILE / 2 + 0.15) + Vector3.UP * 2.1, turn)
 	add_box(at + Vector3.UP * (WALL + 4.0) / 2, Vector3(TILE, WALL - 4.0, 0.6), turn, wall_skin)
-	add_part(Fx.box(Vector3(TILE + 1.6, 0.6, 1.0)), trim_skin, at + Vector3.UP * 4.1, turn)
-	add_part(Fx.box(Vector3(TILE + 1.0, 0.4, 0.95)), trim_skin, at + Vector3.UP * (WALL + 0.2), turn)
+	add_part(Fx.box(Vector3(TILE + 1.8, 0.7, 1.6)), trim_skin, at + Vector3.UP * 4.15, turn)
+	add_part(Fx.box(Vector3(TILE, 0.4, 1.0)), trim_skin, at + Vector3.UP * (WALL + 0.2), turn)
 	var over := BoxShape3D.new()
 	over.size = Vector3(TILE, 60, 0.6)
 	add_solid(over, at + Vector3.UP * (WALL + 30), turn, barrier)
@@ -628,9 +659,13 @@ func check_paths(nav: NavigationMesh) -> void:
 		return not path.is_empty() and Vector2(path[-1].x - at.x, path[-1].z - at.z).length() < 2.2
 	whole = halls.all(func(h): return gets_to.call(h.from) and gets_to.call(h.to))
 	if whole:  # small walled-off corners: nothing may appear there
+		var cut := 0
 		for t in tiles:
 			var info: Dictionary = tiles[t]
-			if info.room >= 0 and not info.pit and not gets_to.call(middle_of(t, rooms[info.room].y)): info.cut = true
+			if info.room >= 0 and not info.pit and not gets_to.call(middle_of(t, rooms[info.room].y)):
+				info.cut = true
+				cut += 1
+		whole = cut < 8
 	NavigationServer3D.free_rid(ground)
 	NavigationServer3D.free_rid(map)
 

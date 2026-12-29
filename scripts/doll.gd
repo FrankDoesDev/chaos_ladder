@@ -128,12 +128,11 @@ func pose(dt: float, p) -> void:
 		air = not p.is_on_floor()
 		swing = sin(p.bob * 1.6) * clampf(fast / 8.0, 0, 1) * 0.85
 		lean = -clampf(-p.velocity.dot(p.global_basis.z), -9, 14) * 0.022
-		if p.slide_left > 0.0: lean = 0.95
+		if p.sprinting: lean = -0.42
 	var w := minf(1.0, 14.0 * dt)
 	for i in 2:
 		var goal := swing * (1 if i else -1)
 		if air: goal = 0.5 if i else -0.35
-		if lean > 0.9: goal = 0.6
 		legs[i].rotation.x = lerpf(legs[i].rotation.x, goal, w)
 	torso.rotation.x = lerpf(torso.rotation.x, lean, w)
 	torso.position.y = 0.72 + sin(time * 2.4) * 0.008

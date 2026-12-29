@@ -1,12 +1,12 @@
 # Chaos Ladder
 
-A first-person fantasy sword roguelike where **loot is the whole loop**. You climb a tower that
+A first- and third-person fantasy sword roguelike where **loot is the whole loop**. You climb a tower that
 never ends. Every floor is a different maze of rooms, and everything you find changes how you
 fight, how you move and how you look.
 
 ## The loop
 Explore the floor's rooms -> fight, open, buy, pray, forge -> grow a stranger and stronger
-character -> find the ladder -> choose the next floor's rules -> climb. A boss guards every fifth floor.
+character -> find the ladder -> choose the next floor's rules -> climb. A boss guards every fifth floor and leaves a gift of relics.
 
 ## The look
 Flat bright colors, dark outlines, simple shapes. Every item has its own model, and its menu
@@ -17,6 +17,16 @@ Eight regions, each with its own colors and furniture.
 6 to 12 rooms joined by corridors, doors and ramps, at different heights. A door's color and sign
 say what is behind it: fight, elite, treasure, shop, forge, shrine, exit. The game checks that every
 room can be reached and builds another floor if not.
+
+One treasure room a floor and two of forge, shop and shrine. Never all of them.
+
+## Loot is scarce, so that it matters
+- A floor's first three fights share out one relic, one piece of gear and one bit of magic. Other fights pay gold.
+- Treasure room: three chests, open one. Shrine: pray at one. Forge: two works, then it is cold.
+- Ordinary enemies almost never drop loot. An elite gives one choice of two relics or a rare piece of gear.
+- Target: 3 to 4 relics a floor, and an ordinary enemy takes 3 cuts on floor 1 and about 8 on floor 12.
+  `tests/curve.sh` measures this. The version before gave 8 relics a floor and one-cut kills from floor 8.
+- Neither standing still nor ground pounding alone may win rooms. `run_all.sh` tests both.
 
 ## Loot
 | Kind | How many | How it grows |
@@ -32,13 +42,14 @@ room can be reached and builds another floor if not.
   next, fuse two relics into a new one.
 - **Wardrobe**: wear the look of any gear you have found, plus hair, eyes, skin and dyes.
 - Bonus damage from relics never sets off other relics, so stacks grow without endless chains.
-- Life steal heals at most a tenth of your health each second.
+- Life steal heals at most a twentieth of your health each second.
 
 ## Kept after death
 Arts, techniques, echoes, the looks you found and the relics you discovered.
 
 ## Combat
-A dash turns your cut into a thrust, a slide into a rising cut, a leap into a plunge.
+A dash turns your cut into a thrust, a sprint into a rising cut. In the air the sprint
+button is a ground pound: harder from higher up, ready again after 4 seconds, an opener and not a finisher.
 Colored bolts can be cut or parried back. Two elements on one enemy react.
 
 ## Code map
@@ -48,15 +59,19 @@ pictures, `arena.gd` floors, `game.gd` rules, `player.gd`, `enemy.gd`, `ui.gd` m
 
 ## Checks
 - `tests/run_all.sh <godot> [seed]` rules, loot, floors, controls and bot climbs
+- `tests/curve.sh <godot> [seed]` relics, cuts per enemy and danger, floor by floor
+- `tests/planes.gd` finds surfaces that share a place and would flicker
+- `tests/closeups.gd` pictures of corners and doorways, with a number for shimmer
 - `tests/deep.sh <godot> <floors...>` how hard the tower is further up
 - `tests/shots.sh <godot> <folder>` screenshots
 
 ## Questions for the next play session
-1. Do you want to open one more door, every time?
+1. Do you stop and think before you take or buy something?
 2. Can you tell items apart at a glance?
-3. When does a build feel broken in a good way, and when does it get dull?
+3. On which floor does it get too easy, or too hard?
 
 ## Ideas for later
 Music, real character animation, secrets and events, more enemies and bosses, a story.
 
-Older versions: `archive/2d-graybox`, `archive/3d-first`, `archive/3d-second` (one arena a floor).
+Older versions: `archive/2d-graybox`, `archive/3d-first`, `archive/3d-second` (one arena a floor),
+`archive/3d-third` (loot everywhere, slide).

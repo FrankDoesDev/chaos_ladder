@@ -8,11 +8,11 @@ class SmallMap extends Control:
 	var paint: Callable
 	func _draw() -> void: paint.call(self)
 
-const KEYS := {attack = "Left click", guard = "Right click", jump = "Space", dash = "Shift", slide = "Ctrl", power_1 = "Q", power_2 = "E",
+const KEYS := {attack = "Left click", guard = "Right click", jump = "Space", dash = "Shift", sprint = "Ctrl", power_1 = "Q", power_2 = "E",
 	flask = "R", interact = "F", interact_2 = "G", power_3 = "X", power_4 = "C", view = "V", map = "M", sheet = "Tab", move = "WASD", confirm = "Click", scrap = "Right click"}
-const XBOX := {attack = "RT", guard = "LT", jump = "A", dash = "B", slide = "L3", power_1 = "LB", power_2 = "RB",
+const XBOX := {attack = "RT", guard = "LT", jump = "A", dash = "B", sprint = "L3", power_1 = "LB", power_2 = "RB",
 	flask = "Y", interact = "X", interact_2 = "D-pad up", power_3 = "D-pad left", power_4 = "D-pad right", view = "R3", map = "D-pad down", sheet = "Menu", move = "Left stick", confirm = "A", scrap = "X"}
-const PLAYSTATION := {attack = "R2", guard = "L2", jump = "Cross", dash = "Circle", slide = "L3", power_1 = "L1", power_2 = "R1",
+const PLAYSTATION := {attack = "R2", guard = "L2", jump = "Cross", dash = "Circle", sprint = "L3", power_1 = "L1", power_2 = "R1",
 	flask = "Triangle", interact = "Square", interact_2 = "D-pad up", power_3 = "D-pad left", power_4 = "D-pad right", view = "R3", map = "D-pad down", sheet = "Options", move = "Left stick", confirm = "Cross", scrap = "Square"}
 
 var game
@@ -125,6 +125,9 @@ func crosshair(p, c: Vector2) -> void:
 		var t: float = minf(1.0, p.act_time / p.CHARGE_TIME)
 		draw_arc(c, 20, -PI / 2, -PI / 2 + TAU * t, 32, Ui.BRIGHT if t >= 1.0 else Color(1, 1, 1, 0.6), 4, true)
 	if p.parry_left > 0.0: draw_arc(c, 28, 0, TAU, 40, Ui.BRIGHT, 3, true)
+	var pound := 1.0 - clampf(p.plunge_wait / p.PLUNGE_WAIT, 0, 1)  # an arrow: ground pound ready or not
+	var drop := c + Vector2(0, 60)
+	draw_colored_polygon(PackedVector2Array([drop + Vector2(-7, -4), drop + Vector2(7, -4), drop + Vector2(0, 5)]), Color(1, 0.75, 0.35, 0.9) if pound >= 1.0 else Color(0.35, 0.32, 0.36, 0.7))
 	var full: int = int(p.max_dashes())
 	for i in full:
 		var at := c + Vector2((i - (full - 1) / 2.0) * 17, 44)
@@ -267,7 +270,7 @@ func statuses(e, at: Vector2, px: float) -> void:
 
 func lesson() -> void:
 	## Shown on the first floor of the first two climbs.
-	var rows := [[names.attack, "Cut, hold to charge"], [names.guard, "Guard, tap to parry"], [names.dash, "Dash, cut to thrust"], [names.slide, "Slide, cut to launch"],
+	var rows := [[names.attack, "Cut, hold to charge"], [names.guard, "Guard, tap to parry"], [names.dash, "Dash, cut to thrust"], [names.sprint, "Sprint, cut to launch"],
 		[names.power_1, "Power"], [names.sheet, "Gear, relics, runes"]]
 	var at := Vector2(24, size.y / 2 - 130)
 	Ui.fill(self, Rect2(at, Vector2(296, 244)), 12, Color(0.09, 0.085, 0.125, 0.8), Color(0.05, 0.047, 0.07, 0.85))
@@ -316,11 +319,11 @@ func tooltip(t) -> void:
 			var info: Dictionary = D.RUNES[t.id]
 			card(t.id, info.name, "Rune for a power", [info.text], t.color, [[names.interact, verb]])
 		"flask": card("flask", "Healing Flask", "You carry %d" % p.flasks, ["Heals part of your health"], t.color, [[names.interact, verb]])
-		"chest": card("chest_box", ["Wooden Chest", "Silver Chest", "Golden Chest"][t.rank], ["Gear or a relic", "Fine gear and a relic", "Rare gear, a rare relic and a rune"][t.rank], [], t.color, [[names.interact, "Open for %d" % t.cost if t.cost > 0 else "Open"]])
-		"forge": card("temper", "The Forge", "Temper, reforge, fuse", ["Join three pieces of gear, or two matching relics"], t.color, [[names.interact, "Work"]])
+		"chest": card("chest_box", ["Wooden Chest", "Silver Chest", "Golden Chest"][t.rank], ["Gear or a relic", "Rare gear or a finer relic", "Rare gear and a rare relic"][t.rank], ["You may open only one"] if t.group > 0 else [], t.color, [[names.interact, "Open for %d" % t.cost if t.cost > 0 else "Open"]])
+		"forge": card("temper", "The Forge", "Hot enough for %d more" % t.heat if t.heat > 0 else "Gone cold", ["Temper or reforge a piece, join three, or fuse two matching relics"], t.color, [[names.interact, "Work"]])
 		"shrine":
 			var info: Array = {blood = ["Shrine of Blood", "Lose 35% of your health, choose a relic", "Bleed"], chance = ["Shrine of Chance", "A little over half the time it gives a relic", "Offer %d" % t.cost], mirror = ["Shrine of Mirrors", "Copies one of your relics at random", "Offer %d" % t.cost]}[t.id]
-			card("shrine", info[0], "Shrine", [info[1]], t.color, [[names.interact, info[2]]])
+			card("shrine", info[0], "Shrine. You may pray at only one" if t.group > 0 else "Shrine", [info[1]], t.color, [[names.interact, info[2]]])
 		"tome":
 			var info: Dictionary = D.POWERS[t.power]
 			var has: Array = p.powers

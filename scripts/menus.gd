@@ -449,7 +449,7 @@ func map_page() -> Control:
 	paint(Rect2(60, 144, 840, 510), func(c): draw_map(c, Rect2(0, 0, 840, 510), 1.0))
 	panel(Rect2(936, 84, 304, 588), "Doors")
 	paint(Rect2(936, 84, 304, 588), func(c):
-		var rows := [["fight", "Fight, then pick a relic"], ["elite", "A fierce foe, fine gear"], ["treasure", "Chests"], ["forge", "Forge: temper, fuse, reforge"], ["shop", "Shop"], ["shrine", "Shrines: gamble or bleed"], ["exit", "The way up"], ["boss", "Boss"]]
+		var rows := [["fight", "Fight for a relic, gear, magic or gold"], ["elite", "A fierce foe, a fine relic"], ["treasure", "Three chests, open one"], ["forge", "Forge, two works each"], ["shop", "Shop"], ["shrine", "Shrines: gamble or bleed"], ["exit", "The way up"], ["boss", "Boss"]]
 		for i in rows.size():
 			var k: Array = a.KIND[rows[i][0]]
 			Ui.medallion(c, Vector2(42, 88 + i * 46), 15, k[1], k[0], k[0])
@@ -634,7 +634,7 @@ func options_page() -> Control:
 	panel(Rect2(140, 90, 560, 580), "Controls")
 	paint(Rect2(140, 90, 560, 580), func(c):
 		var rows := [[n.attack, "Cut. Keep holding for a charged cut"], [n.guard, "Guard. Tap just in time to parry"], [n.jump, "Jump, jump again in the air, kick off walls"],
-			[n.dash, "Dash. Cut during it to thrust"], [n.slide, "Slide. Cut during it to throw enemies up"], [n.slide, "In the air: plunge"],
+			[n.dash, "Dash. Cut during it to thrust"], [n.sprint, "Sprint. Cut out of it to throw enemies up"], [n.sprint, "In the air: ground pound, every 4 seconds"],
 			[n.power_1 + "  " + n.power_2 + "  " + n.power_3.replace("D-pad ", "") + "  " + n.power_4.replace("D-pad ", ""), "Powers"], [n.flask, "Healing flask"], [n.interact, "Take, open, climb"], [n.interact_2, "Wear at once"], [n.map, "Map"], [n.view, "See yourself from behind, or not"]]
 		for i in rows.size():
 			Ui.keycap(c, Vector2(34, 80 + i * 41), rows[i][0], 15)
@@ -702,7 +702,9 @@ func boon_page() -> Control:
 
 func forge_page() -> Control:
 	var p = game.player
-	heading("The Forge", "Temper, reforge and fuse what you found")
+	var hot: bool = game.hot()
+	var left: int = game.anvil.heat if game.anvil != null and is_instance_valid(game.anvil) else game.WORKS
+	heading("The Forge", "Hot enough for %d more work%s. Choose well" % [left, "" if left == 1 else "s"] if hot else "The forge has gone cold")
 	paint(Rect2(1010, 40, 220, 40), func(c):
 		Ui.picture(c, "golden", Rect2(0, 4, 28, 28), Ui.BRIGHT)
 		Ui.text(c, Vector2(38, 27), "%d gold" % p.gold, 23, Ui.BRIGHT, Ui.bold))
@@ -721,9 +723,9 @@ func forge_page() -> Control:
 	var temper: int = game.temper_price(forge_item)
 	var reforge: int = game.reforge_price(forge_item)
 	slab("row", Rect2(322, 506, 298, 72), {title = "Temper", sub = "+8% to all it gives", art = "temper", tint = Ui.BRIGHT, cost = str(temper), cost_art = "golden"},
-		func(): game.temper(forge_item); again(), p.gold >= temper)
+		func(): game.temper(forge_item); again(), hot and p.gold >= temper)
 	slab("row", Rect2(322, 588, 298, 72), {title = "Reforge", sub = "Roll its bonuses anew", art = "scrap", tint = Ui.BRIGHT, cost = str(reforge), cost_art = "golden"},
-		func(): game.reforge(forge_item); again(), p.gold >= reforge and forge_item.rarity > 0)
+		func(): game.reforge(forge_item); again(), hot and p.gold >= reforge and forge_item.rarity > 0)
 	panel(Rect2(652, 126, 280, 546), "Fuse gear")
 	paint(Rect2(652, 126, 280, 100), func(c): Ui.wrap(c, Vector2(20, 58), "Three of a kind of rarity from your bag become one of the next. The weakest go first.", 240, 15, Ui.DIM, true))
 	for i in 4:
@@ -733,12 +735,12 @@ func forge_page() -> Control:
 			func():
 				var made = game.fuse_items(i)
 				if made != null: forge_item = made
-				again(), have >= 3)
-	panel(Rect2(948, 126, 292, 546), "Fuse relics")
+				again(), hot and have >= 3)
+	panel(Rect2(948, 126, 292, 546), "Fuse relics, %d gold" % game.fusion_price())
 	var all := D.RELICS.keys().filter(func(id): return D.RELICS[id].has("fused"))
 	for i in all.size():
 		var id: String = all[i]
-		var can: bool = id in D.fusions_for(p.relics)
+		var can: bool = hot and p.gold >= game.fusion_price() and id in D.fusions_for(p.relics)
 		var parts: Array = D.RELICS[id].fused
 		var y := 180 + i * 48
 		var b := slab("button", Rect2(962, y, 264, 42), {}, func(): game.fuse_relics(id); again(), can)

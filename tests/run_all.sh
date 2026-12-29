@@ -6,10 +6,11 @@ G="$1"; SEED="${2:-1}"; OUT="$(mktemp -d)"
 BAD="$(timeout 30 "$G" --headless --path . --check-only --script res://scripts/game.gd 2>&1 | grep -A1 'SCRIPT ERROR')"
 [ -n "$BAD" ] && { echo "$BAD"; exit 1; }
 go() { timeout 58 "$G" --headless --fixed-fps 60 --path . --script res://tests/bot.gd -- "$@" > "$OUT/$3_$2_$4.log" 2>&1 || echo "exit $? : $*"; }
-for part in rules moves loot floors; do go "$SEED" swordsman 1 $part & done
+for part in rules moves loot floors still pound; do go "$SEED" swordsman 1 $part & done
 for t in input pad; do
 	(timeout 50 "$G" --headless --fixed-fps 60 --path . --script res://tests/$t.gd > "$OUT/$t.log" 2>&1 || echo "$t checks failed") &
 done
+(timeout 55 "$G" --headless --path . --script res://tests/planes.gd -- 8 "$SEED" > "$OUT/planes.log" 2>&1 || echo 'surfaces flicker') &
 for c in swordsman caller; do go "$SEED" $c 1 climb & done
 for c in spellblade vanguard; do go "$SEED" $c 8 climb & done
 wait
