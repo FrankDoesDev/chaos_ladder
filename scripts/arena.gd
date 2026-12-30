@@ -7,14 +7,17 @@ const Fx := preload("res://scripts/fx.gd")
 const Look := preload("res://scripts/look.gd")
 
 const TILE := 4.0
-const PITCH := 9          # tiles from one room's middle to the next
+const PITCH := 10         # tiles from one room's middle to the next
 const WALL := 6.0
 const DIRS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
-const FIGHTS := ["fight", "elite", "exit", "boss"]
+const FIGHTS := ["fight", "elite", "exit", "boss", "trial", "miniboss"]
+const Hazard := preload("res://scripts/hazard.gd")
 const KIND := {  # color and icon of the doors, and of the map
 	start = [Color(0.8, 0.85, 0.95), "climb"], fight = [Color(1, 0.36, 0.32), "fight"], elite = [Color(1, 0.55, 0.1), "skull"],
 	treasure = [Color(1, 0.82, 0.25), "chest_box"], forge = [Color(0.35, 0.7, 1), "temper"], shop = [Color(0.4, 0.95, 0.5), "shop"],
 	shrine = [Color(0.8, 0.5, 1), "shrine"], exit = [Color(1, 1, 1), "climb"], boss = [Color(1, 0.15, 0.3), "skull"],
+	event = [Color(0.7, 0.55, 1), "event"], trial = [Color(0.3, 0.9, 0.95), "trial"], vault = [Color(0.95, 0.35, 0.75), "vault"], miniboss = [Color(0.95, 0.25, 0.15), "miniboss"],
+	rest = [Color(1, 0.62, 0.3), "rest"], library = [Color(0.45, 0.55, 1), "library"], gamble = [Color(0.95, 0.75, 0.2), "gamble"], hidden = [Color(0.45, 0.42, 0.5), "hidden"],
 }
 
 var region: Dictionary
@@ -27,9 +30,14 @@ var blocks := []    # {at, radius}: keeps things from overlapping
 var solids: StaticBody3D
 var barrier: StaticBody3D  # unseen walls above the walls
 var player_at := Vector3.ZERO
+var fx              # sounds
 var plans := {}     # walker: the path it is on
 var gifts := ["treasure"]   # rooms without a fight, chosen by the game
 var whole := true   # every room can be walked to
+var plan_kind := ""  # how the rooms are strung together
+var secret := false  # doors do not say what is behind them
+var game             # vents need it
+var depth := 1
 
 var floor_skin: Material
 var wall_skin: Material
@@ -39,6 +47,7 @@ var light_skin: Material
 
 func build(floor_number: int, boss: bool, dark: bool, region_index: int, hub := false) -> void:
 	region = D.REGIONS[region_index]
+	depth = floor_number
 	solids = StaticBody3D.new()
 	solids.collision_layer = 1
 	solids.collision_mask = 0
@@ -71,38 +80,74 @@ func link(a: int, b: int) -> void:
 	rooms[a].links.append(b)
 	rooms[b].links.append(a)
 
+func can_build(slot: Vector2i, taken: Dictionary) -> bool:
+	return not taken.has(slot) and absi(slot.x) <= 3 and slot.y <= 1 and slot.y >= -4
+
 func plan(floor_number: int, boss: bool) -> void:
-	var count := 6 if boss else 7 + mini(4, int((floor_number + 1) / 3.0))
+	## A few ways to string rooms together, so that floors differ in more than their colors.
+	var count := 7 if boss else 8 + mini(4, int(floor_number / 3.0)) + randi_range(0, 2)
+	plan_kind = "wander" if floor_number == 1 else ["wander", "spine", "ring", "star", "block", "snake"].pick_random()
 	var taken := {Vector2i.ZERO: 0}
 	rooms = [new_room(Vector2i.ZERO, "start")]
-	while rooms.size() < count:
-		var from: Dictionary = rooms[-1] if randf() < 0.5 else rooms.pick_random()
-		var slot: Vector2i = from.slot + DIRS.pick_random()
-		if taken.has(slot) or absi(slot.x) > 2 or slot.y > 1 or slot.y < -3:
-			continue
+	var add := func(from: Dictionary, way: Vector2i) -> bool:
+		var slot: Vector2i = from.slot + way
+		if not can_build(slot, taken): return false
 		taken[slot] = rooms.size()
 		rooms.append(new_room(slot, "fight"))
 		link(from.id, rooms[-1].id)
+		return true
+	var up := Vector2i(0, -1)
+	match plan_kind:
+		"spine":  # one long way, with rooms at its sides
+			for i in 4: add.call(rooms[-1], up)
+		"ring":  # all the way around and back
+			var wide: int = [1, 2].pick_random()
+			var side: int = [1, -1].pick_random()
+			var steps := []
+			for i in wide: steps.append(Vector2i(side, 0))
+			for i in 2: steps.append(up)
+			for i in wide: steps.append(Vector2i(-side, 0))
+			for s in steps: add.call(rooms[-1], s)
+			link(rooms[-1].id, 0) if rooms[-1].slot + Vector2i(0, 1) == Vector2i.ZERO else null
+			if rooms[-1].slot == Vector2i(0, -2) and add.call(rooms[-1], Vector2i(0, 1)): link(rooms[-1].id, 0)
+		"star":  # arms from one middle room
+			add.call(rooms[0], up)
+			for w in [Vector2i(1, 0), Vector2i(-1, 0), up]:
+				var last: Dictionary = rooms[1]
+				for i in 2:
+					if rooms.size() < count and add.call(last, w): last = rooms[-1]
+		"block":  # a dense quarter with many ways through
+			for i in 60:
+				if rooms.size() >= count: break
+				var from: Dictionary = rooms.pick_random()
+				var way: Vector2i = DIRS.pick_random()
+				if absi(from.slot.x + way.x) <= 1 and from.slot.y + way.y <= 0 and from.slot.y + way.y >= -3: add.call(from, way)
+	for attempt in 600:
+		if rooms.size() >= count: break
+		var from: Dictionary = rooms[-1] if plan_kind == "snake" and attempt % 9 or randf() < 0.4 else rooms.pick_random()
+		add.call(from, DIRS.pick_random())
 	# The way up is as far from the start as possible.
 	var far := distances(0)
-	var ends := rooms.filter(func(r): return r.links.size() == 1 and r.id != 0)
-	ends.sort_custom(func(a, b): return far[a.id] > far[b.id])
-	ends[0].kind = "boss" if boss else "exit"
+	var by_far := rooms.filter(func(r): return r.id != 0)
+	by_far.sort_custom(func(a, b): return far[a.id] + (0.5 if a.links.size() == 1 else 0.0) > far[b.id] + (0.5 if b.links.size() == 1 else 0.0))
+	by_far[0].kind = "boss" if boss else "exit"
 	var special := gifts
-	var spots := ends.slice(1)
+	var spots := rooms.filter(func(r): return r.links.size() == 1 and r.kind == "fight" and r.id != 0)
 	var others := rooms.filter(func(r): return r.id != 0 and r.kind == "fight" and r not in spots)
+	spots.shuffle()
 	others.shuffle()
 	spots.append_array(others)
-	var room_for := mini(special.size(), rooms.size() - 4)  # at least two fights remain
+	var room_for := mini(special.size(), rooms.size() - 5)  # at least three fights remain
 	for i in room_for: spots[i].kind = special[i]
 	if floor_number >= D.FROM.elite and not boss and randf() < 0.75:
 		var fights := rooms.filter(func(r): return r.kind == "fight")
 		fights.pick_random().kind = "elite"
 	# A few loops, so that the floor is not only branches.
+	var loops: float = {block = 0.75, wander = 0.35, star = 0.15, spine = 0.25, ring = 0.2, snake = 0.0}[plan_kind]
 	for r in rooms:
 		for way in [Vector2i(1, 0), Vector2i(0, 1)]:
 			var o: int = taken.get(r.slot + way, -1)
-			if o >= 0 and o not in r.links and rooms[o].kind not in ["exit", "boss"] and r.kind not in ["exit", "boss"] and randf() < 0.35:
+			if o >= 0 and o not in r.links and rooms[o].kind not in ["exit", "boss"] and r.kind not in ["exit", "boss"] and randf() < loops:
 				link(r.id, o)
 
 func distances(from: int) -> Dictionary:
@@ -118,25 +163,38 @@ func distances(from: int) -> Dictionary:
 
 func shape_rooms(hub: bool) -> void:
 	for r in rooms:
-		var w := randi_range(5, 7)
-		var d := randi_range(5, 7)
-		if r.kind in ["treasure", "forge", "shop", "shrine", "start"]:
+		var w := randi_range(5, 8)
+		var d := randi_range(5, 8)
+		if r.kind not in FIGHTS:
 			w = 5
 			d = 5
 		if r.kind == "exit":
 			w = 7
 			d = 7
 		if r.kind == "boss" or hub:
-			w = 8
-			d = 8
+			w = 9
+			d = 9
+		if r.kind == "miniboss":
+			w = 7
+			d = 7
+		r.shape = ["square", "eight", "cross", "bridge", "moat", "hall", "corner", "pits"].pick_random()
+		if r.kind not in FIGHTS or r.kind in ["boss", "miniboss"]: r.shape = "eight"
+		if r.kind == "exit": r.shape = "square"
+		if r.shape == "hall":
+			w = 5
+			d = 9
+			if randf() < 0.5:
+				w = 9
+				d = 5
+		if r.shape == "moat":
+			w = 9
+			d = 9
 		var mid: Vector2i = r.slot * PITCH
 		r.box = Rect2i(mid.x - w / 2, mid.y - d / 2, w, d)
 		r.y = 0.0 if r.id == 0 else [0.0, 1.5, 3.0].pick_random()
 		r.center = Vector3((mid.x + 0.5) * TILE, r.y, (mid.y + 0.5) * TILE)
-		r.shape = ["square", "eight", "cross", "bridge", "eight", "square"].pick_random()
-		if r.kind in ["boss", "treasure", "shop", "forge", "shrine", "start"]: r.shape = "eight"
-		if r.kind == "exit": r.shape = "square"
-		if r.shape == "bridge" and mini(w, d) < 6: r.shape = "cross"
+		if r.shape in ["bridge", "corner", "pits"] and mini(w, d) < 6: r.shape = "cross"
+		var gone := Vector2i([1, -1].pick_random(), [1, -1].pick_random())
 		for x in range(r.box.position.x, r.box.end.x):
 			for z in range(r.box.position.y, r.box.end.y):
 				var ex: int = mini(x - r.box.position.x, r.box.end.x - 1 - x)
@@ -149,6 +207,12 @@ func shape_rooms(hub: bool) -> void:
 						if ex < (w - 3) / 2 and ez < (d - 3) / 2: continue
 					"bridge":
 						pit = ex > 0 and ez > 0 and x != mid.x and z != mid.y
+					"moat":  # an island in the middle
+						pit = mini(ex, ez) == 2 and x != mid.x and z != mid.y
+					"corner":  # one quarter is missing
+						if (x - mid.x) * gone.x > 1 and (z - mid.y) * gone.y > 1: continue
+					"pits":
+						pit = absi(x - mid.x) == 2 and absi(z - mid.y) == 2 and mini(ex, ez) > 0
 				set_tile(Vector2i(x, z), r, pit)
 	for h in halls:
 		var a: Dictionary = rooms[h.a]
@@ -201,7 +265,7 @@ func ground_y(at: Vector3) -> float:
 # --- Building ---
 
 func raise_room(r: Dictionary) -> void:
-	var thick := 7.0 if r.shape == "bridge" else 1.5
+	var thick := 7.0 if r.shape in ["bridge", "moat", "pits"] else 1.5
 	var box: Rect2i = r.box
 	for z in range(box.position.y, box.end.y):  # floor, one strip at a time
 		var x := box.position.x
@@ -230,7 +294,7 @@ func raise_room(r: Dictionary) -> void:
 		if r.id not in [h.a, h.b]: continue
 		var here: Vector3 = h.from if h.a == r.id else h.to
 		var out: Vector3 = (h.to - h.from) * (1 if h.a == r.id else -1)
-		add_door(r, here, atan2(out.x, out.z))
+		add_door(r, rooms[h.b if h.a == r.id else h.a], here, atan2(out.x, out.z))
 
 func is_floor(t: Vector2i, id: int) -> bool:
 	return tiles.has(t) and tiles[t].room == id and not tiles[t].pit
@@ -326,8 +390,8 @@ func raise_hall(h: Dictionary, dark: bool) -> void:
 	add_part(Fx.box(Vector3(TILE + 1.4, 0.7, 0.8)), trim_skin, mid + Vector3.UP * 4.6, turn)
 	if not dark: lamp(mid + Vector3.UP * 3.0, region.light, 9.0, 0.8)
 
-func add_door(r: Dictionary, at: Vector3, turn: float) -> void:
-	var color: Color = KIND[r.kind][0]
+func add_door(r: Dictionary, next: Dictionary, at: Vector3, turn: float) -> void:
+	## Each side shows the room you would walk into: the next one from within, this one from the corridor.
 	var side := Vector3(cos(turn), 0, -sin(turn))
 	var out := Vector3(sin(turn), 0, cos(turn))
 	at += out * 0.3
@@ -349,19 +413,18 @@ func add_door(r: Dictionary, at: Vector3, turn: float) -> void:
 	c.shape = shape
 	c.position.y = 2.0
 	gate.add_child(c)
-	var skin := Fx.stone(color.darkened(0.25))
-	for x in [-1, 1]:
-		gate.add_child(Fx.mesh(Fx.box(Vector3(1.94, 3.8, 0.24)), skin, Vector3(x, 1.95, 0)))
-		for z in [-0.14, 0.14]: gate.add_child(Fx.mesh(Fx.box(Vector3(1.4, 3.1, 0.06)), Fx.stone(color), Vector3(x, 1.95, z)))
 	for z in [-1, 1]:
-		var sign := Sprite3D.new()  # what waits behind the door
-		sign.texture = load("res://assets/icons/%s.svg" % KIND[r.kind][1])
-		sign.pixel_size = 0.011
-		sign.modulate = Color.WHITE
+		var ahead: Dictionary = r if z > 0 else next
+		var face: Array = KIND.hidden if secret and ahead.kind not in ["start", "exit", "boss"] else KIND[ahead.kind]
+		var color: Color = face[0]
+		for x in [-1, 1]:
+			gate.add_child(Fx.mesh(Fx.box(Vector3(1.94, 3.8, 0.12)), Fx.stone(color.darkened(0.25)), Vector3(x, 1.95, z * 0.06)))
+			gate.add_child(Fx.mesh(Fx.box(Vector3(1.4, 3.1, 0.06)), Fx.stone(color), Vector3(x, 1.95, z * 0.14)))
+		var sign := Look.sign(face[1], 1.4, Color.WHITE)  # what waits behind the door
 		sign.position = Vector3(0, 2.1, z * 0.22)
 		gate.add_child(sign)
 	add_child(gate)
-	var door := {body = gate, room = r, base = at.y, open = 0.0, locked = false, shape = c}
+	var door := {body = gate, room = r, next = next, base = at.y, open = 0.0, locked = false, shape = c}
 	doors.append(door)
 	r.doors.append(door)
 
@@ -370,6 +433,7 @@ func _physics_process(dt: float) -> void:
 		var near: bool = d.body.position.distance_to(player_at) < 6.5 + d.open * 1.5
 		var goal := 1.0 if near and not d.locked else 0.0
 		if d.open != goal:
+			if fx != null and d.open == 0.0 and not d.locked: fx.sound("door", 1.0, d.body.position)
 			d.open = move_toward(d.open, goal, dt * 4.5)
 			d.body.position.y = d.base - 4.05 * d.open
 			d.shape.disabled = d.open > 0.6
@@ -385,8 +449,9 @@ func furnish(r: Dictionary, hub: bool, dark: bool) -> void:
 	lamp(r.center + Vector3.UP * 5.0, region.light.lerp(KIND[r.kind][0], 0.35), 20.0, 0.35 if dark else 1.1)
 	blocks.append({at = r.center, radius = 3.0 if r.kind in FIGHTS else 5.0})
 	for d in r.doors: blocks.append({at = d.body.position, radius = 3.4})
-	if r.kind == "exit": for i in 2: blocks.append({at = ladder_spot(i), radius = 2.6})
-	if r.kind in ["fight", "elite", "exit", "boss"] and r.shape != "bridge" and not hub:
+	if r.kind in ["exit", "boss"]: for i in 4: blocks.append({at = ladder_spot(i, 4), radius = 2.2})
+	if r.kind in ["fight", "trial", "elite"] and depth >= 3 and randf() < 0.3: for i in randi_range(2, 4): vent(r)
+	if r.kind in FIGHTS and r.shape not in ["bridge", "moat", "pits", "hall"] and not hub:
 		match randi() % (5 if r.kind != "boss" else 1) if mini(r.box.size.x, r.box.size.y) > 5 else randi_range(2, 3):
 			0:
 				for i in 6: pillar(r, r.center + Vector3(sin(TAU * i / 6), 0, cos(TAU * i / 6)) * r.box.size.x * TILE * 0.31)
@@ -403,6 +468,18 @@ func furnish(r: Dictionary, hub: bool, dark: bool) -> void:
 	for i in (10 if hub else 5):  # the region's own scenery, near the edges
 		var at := edge_spot(r)
 		if at != Vector3.INF: prop(region.prop, at)
+
+func vent(r: Dictionary) -> void:
+	for attempt in 12:
+		var at := middle_of(r.tiles.pick_random(), r.y)
+		if not is_clear(at, 1.6) or not solid_ground(at, 2.1): continue
+		var h := Hazard.new()
+		h.game = game
+		h.color = [Color(1, 0.4, 0.1), Color(0.5, 0.9, 0.3), Color(0.6, 0.7, 1)][int(depth / 4.0) % 3]
+		h.position = at
+		add_child(h)
+		blocks.append({at = at, radius = 1.9})
+		return
 
 func edge_spot(r: Dictionary) -> Vector3:
 	for attempt in 12:
@@ -690,8 +767,8 @@ func exit_room() -> Dictionary:
 		if r.kind in ["exit", "boss"]: return r
 	return rooms[0]
 
-func ladder_spot(i: int) -> Vector3:
-	return exit_room().center + Vector3(-3.0 if i == 0 else 3.0, 0, -9.5)
+func ladder_spot(i: int, count := 2) -> Vector3:
+	return exit_room().center + Vector3((i - (count - 1) / 2.0) * 4.2, 0, -9.5)
 
 func free_spot(away: float, from: Vector3, room = null) -> Vector3:
 	## A clear place to stand, in the given room or the one nearest to "from".

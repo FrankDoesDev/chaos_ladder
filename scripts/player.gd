@@ -3,6 +3,7 @@ extends CharacterBody3D
 
 const D := preload("res://scripts/data.gd")
 const Fx := preload("res://scripts/fx.gd")
+const Models := preload("res://scripts/models.gd")
 const Look := preload("res://scripts/look.gd")
 const Doll := preload("res://scripts/doll.gd")
 
@@ -52,10 +53,32 @@ const MOVES := {
 		from = [Vector3(0.5, -0.2, -0.4), Vector3(5, -95, 0)], to = [Vector3(-0.45, -0.3, -0.45), Vector3(0, 120, 0)]},
 }
 
+# What a weapon does with its edge. 1: the edge is on top as it is held, like an axe. -1: below, like a katana.
+const EDGE := {axe = 1, scythe = 1, hammer = 1}
+const ROLL := {right = 85.0, left = -85.0, spin = 85.0, down = 180.0, charged = 150.0}  # turns that edge into the cut
+# These are held with both hands while the off hand is free: where the other hand goes along the shaft.
+const LONG := {spear = 0.36, scythe = 0.42, glaive = 0.36, axe = 0.32, hammer = 0.32, greatsword = -0.17, nodachi = -0.17}
+const REAP := {  # a scythe swings low and wide, with its blade ahead of it
+	right = {from = [Vector3(0.5, -0.24, -0.5), Vector3(14, -72, 0)], to = [Vector3(-0.3, -0.36, -0.62), Vector3(-6, 64, 0)]},
+	left = {from = [Vector3(-0.32, -0.24, -0.5), Vector3(14, 76, 0)], to = [Vector3(0.42, -0.36, -0.6), Vector3(-6, -64, 0)]},
+	spin = {from = [Vector3(0.5, -0.2, -0.45), Vector3(10, -100, 0)], to = [Vector3(-0.35, -0.3, -0.55), Vector3(0, 110, 0)]},
+}
+
 var game
+var held: Node3D          # the weapon, which can turn in the hand
+var held_left: Node3D
+var first_hit := true     # of this fight, for the Iron Thimble
+var first_cast := true    # and for the Last Page
+var ribbon := false       # you dodged, and the next cut is stronger
+var ribbon_cut := false
+var decoy_wait := 0.0
+var ferry_paid := false   # the Third Coin works once a floor
+var comet := {}           # while you fly: {from, to, time, long, hits, land}
+var rush_view := 0.0      # widens the view for a moment
 var head: Node3D
 var camera: Camera3D
 var arm: Node3D
+var grip: Node3D
 var off_arm: Node3D       # what your left hand holds
 var doll
 var third := false        # seen from behind
@@ -89,7 +112,13 @@ var move_name := "right"
 var chain := 0
 var chain_time := 0.0
 var cut_hits := []
+var off_cut := false  # the left hand makes this cut
+var stabbed := false  # an off-hand dagger has followed up
+var step_left := 0.0  # until the next footstep
 var cuts_landed := 0
+var rush := 0.0       # kills since you were last hit, up to 10
+var flow := 0.0       # cuts since you were last hit
+var hour_wait := 0.0
 var queued := 0.0     # an attack pressed a little early
 var holding := false
 var guarding := false
@@ -157,6 +186,9 @@ func setup(new_game) -> void:
 	lamp.light_color = Color(1, 0.9, 0.75)
 	head.add_child(lamp)
 	Fx.add_ink(camera)
+	grip = Node3D.new()  # where your hands are when seen from behind: lower than before the eyes
+	grip.position = Vector3(-0.06, -0.22, 0.24)
+	head.add_child(grip)
 	arm = Node3D.new()
 	camera.add_child(arm)
 	off_arm = Node3D.new()
@@ -180,11 +212,15 @@ func setup(new_game) -> void:
 	flasks = 2 + int(s("flasks"))
 	dashes = max_dashes()
 	redress()
+	arm.position = REST[0]  # or the first picture is taken from inside the sword
+	arm.rotation_degrees = REST[1]
+	pose_left(1.0, Vector3.ZERO)
 
 # --- Stats ---
 
 func s(key: String) -> float:
-	return stats.get(key, 0.0)
+	## What a stat is worth. High sums are worth less than they say, see D.SOFT.
+	return D.soft(key, stats.get(key, 0.0))
 
 func refresh() -> void:
 	stats = {}
@@ -201,11 +237,13 @@ func refresh() -> void:
 		if set_count[id] >= 2: add_up(D.SETS[id].two, 1.0)
 		if set_count[id] >= 4: add_up(D.SETS[id].four, 1.0)
 	for id in relics: add_up(D.RELICS[id].mods, relics[id])
-	for c in game.changes: add_up(D.CHANGES[c].mods, 1.0)
+	for mods in game.burdens(): add_up(mods, 1.0)
+	if s("ponderous") > 0: add_up({damage = 1.1, speed = -0.3}, 1.0)
+	if s("rush") > 0: add_up({speed = 0.06 * rush}, 1.0)
 	if cry_left > 0.0: add_up({damage = 0.4, speed = 0.4, move = 0.15}, 1.0)
 	var part := hp / max_hp
 	var hurt := wounds / max_hp
-	max_hp = maxf(20.0, (100.0 + s("health")) * (1.0 + s("health_pct")))
+	max_hp = maxf(20.0, (100.0 + s("health") + 4.0 * game.floor_number * s("r_tooth")) * (1.0 + s("health_pct")))
 	hp = minf(max_hp, part * max_hp)
 	wounds = hurt * max_hp
 	max_mana = 60.0 + s("mana")
@@ -246,8 +284,17 @@ func might() -> float:
 	## Damage from relics and legends that depends on the moment.
 	var extra: float = s("r_star") * 0.002 * game.kills + 0.6 * s("glass_heart")
 	if hp < max_hp * 0.5: extra += 0.3 * s("r_mask")
+	if s("last_stand") > 0 and hp < max_hp / 3.0: extra += 1.0
+	if s("rooted") > 0 and Vector2(velocity.x, velocity.z).length() < 1.0: extra += 0.45
+	if s("gallop") > 0 and (sprint_time > 0.3 and (sprinting or move_name == "riser") or dash_after > 0.0 or move_name == "thrust"): extra += 0.45
+	if s("flow") > 0: extra += minf(0.75, flow * 0.03)
+	if air_time > 0.1: extra += 0.25 * s("r_fish")
+	extra += minf(0.5 * s("r_purse"), gold * 0.00025 * s("r_purse"))
+	extra += 0.02 * game.trophies * s("r_trophy")
+	extra += 0.12 * int(game.nerve - 1.0) * s("r_nerve")
 	if s("gold_blade") > 0: extra += minf(1.0, gold * 0.0005)
-	return extra
+	extra += 0.04 * game.floor_number * s("r_tooth")
+	return extra if extra <= 0.8 else 0.8 + 0.7 * log(1.0 + (extra - 0.8) / 0.7)
 
 func magic_power() -> float:
 	# Based on item level rather than weapon type, so slow swords gain no edge.
@@ -289,43 +336,44 @@ func equip_from_bag(i: int) -> void:
 	if old != null: bag.insert(i, old)
 
 func max_dashes() -> float:
-	return 2.0 + s("more_dash")
+	return maxf(1.0, 2.0 + s("more_dash"))
 
 func redress() -> void:
 	## Rebuilds everything you can see of yourself.
 	for c in arm.get_children() + off_arm.get_children(): c.queue_free()
 	blade_material = Look.blade_skin(gear.weapon)
-	var held := Look.weapon(gear.weapon, blade_material)
+	held = Look.weapon(gear.weapon, blade_material)
 	held.scale = Vector3.ONE * (1.4 if s("giant_blade") > 0 else 1.0)
 	arm.add_child(held)
 	var look: Dictionary = game.save.look
 	var g: Array = Doll.worn(gear, look, "gloves")
-	for i in 2:
-		var hand: Node3D = Look.glove(g[0], g[1], g[2]) if g else Node3D.new()
-		if not g:
-			Look.part(hand, "ball", Vector3(0.05, 0.06, 0.05), Vector3.ZERO, Doll.SKIN[look.skin])
-			Look.part(hand, "tube", Vector3(0.05, 0.3, 0.07), Vector3(0, 0.2, 0), Color(0.93, 0.93, 0.97))
-		hand.scale = Vector3.ONE * 0.62
-		hand.rotation = Vector3(1.9, 0, 0)
-		hand.position = Vector3(0, -0.01, 0.06)
+	for i in 0 if third else 2:  # seen from behind, the body has its own hands
+		var colors := {skin = Models.paint(Doll.SKIN[look.skin])}
+		if g: colors = {main = Models.paint(g[1]), main2 = Models.paint(g[1].darkened(0.3)), accent = Models.paint(g[2]), gem = Fx.glow(g[2].lightened(0.3), 1.2)}
+		var hand := Models.build("fist_armored" if g else "fist_bare", colors)
+		if i == 1:
+			hand.scale.x = -1.0
+			hand.visible = Doll.twin(gear) or gear.has("offhand") or two_handed()
+			if gear.has("offhand") and gear.offhand.type in Doll.HANGING and not Doll.twin(gear): hand.rotation.x = -0.75  # the arm is held out straight
 		(arm if i == 0 else off_arm).add_child(hand)
-	if gear.weapon.type == "daggers":
-		off_arm.add_child(Look.weapon(gear.weapon, blade_material))
-	elif gear.has("offhand"):
-		var off := Look.offhand(gear.offhand)
-		off.scale = Vector3.ONE * 0.6
-		off.position = Vector3(0, 0.12, -0.05)
-		off_arm.add_child(off)
+	held_left = null
+	if Doll.twin(gear) or gear.has("offhand"):
+		var left := Doll.left_hold(gear, blade_material)
+		if "game" in left: left.game = game
+		off_arm.add_child(left)
+		if Doll.twin(gear): held_left = left
 	for part in arm.find_children("*", "MeshInstance3D", true, false) + off_arm.find_children("*", "MeshInstance3D", true, false):
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	doll.dress(gear, look, relics)
+	doll.dress(gear, look, relics, true)
+
+func two_handed() -> bool:
+	return LONG.has(gear.weapon.type) and not gear.has("offhand")
 
 func set_view(behind: bool) -> void:
 	third = behind
 	doll.visible = third
-	off_arm.visible = not third
-	arm.reparent(head if third else camera, false)
-	if third: redress()
+	for a in [arm, off_arm]: a.reparent(grip if third else camera, false)
+	redress()
 
 func arrange_orbit() -> void:
 	var count := mini(12, int(s("r_orbit") + 2 * s("orbit_two")))
@@ -419,16 +467,27 @@ func press_guard() -> void:
 		parry_wait = 0.45
 
 func drink() -> void:
+	if s("w_dry") > 0:
+		game.fx.sound("deny")
+		game.say("The flask is dry on this floor", Color.TOMATO)
+		return
 	if flasks > 0 and hp < max_hp:
 		flasks -= 1
-		heal(max_hp * 0.4, true)
-		game.fx.sound("pickup", 0.7)
+		heal(max_hp * 0.4 * maxf(0.2, 1.0 + s("flask")), true)
+		if s("r_bread") > 0:
+			mana = max_mana
+			stamina = 100.0
+		if s("drunk") > 0:
+			cry_left = maxf(cry_left, 8.0)
+			refresh()
+		game.fx.sound("drink")
 
 const WOUND := 0.6   # this part of every hit stays
 
 func heal(amount: float, deep := false) -> void:
 	## Relics, life steal and powers only heal up to your wounds. Flasks, orbs, bosses and
 	## climbing are deep: they close wounds too.
+	if s("w_thin") > 0: amount *= 0.5
 	if deep: wounds = maxf(0.0, wounds - amount)
 	hp = maxf(hp, minf(max_hp - wounds, hp + amount))
 
@@ -444,6 +503,7 @@ func try_jump() -> void:
 	if is_on_floor() or air_time < COYOTE:
 		velocity.y = JUMP
 		air_time = 1.0
+		game.fx.sound("jump")
 	elif is_on_wall_only() and get_wall_normal().distance_to(last_wall) > 0.5:
 		last_wall = get_wall_normal()
 		velocity = last_wall * WALL_KICK + wish_dir() * 4.0
@@ -451,6 +511,9 @@ func try_jump() -> void:
 		game.fx.sound("dash", 0.8)
 	elif air_jumps > 0:
 		air_jumps -= 1
+		if s("r_frog") > 0:
+			game.fx.sphere(position, 3.2 * area(), Color(0.45, 0.9, 0.4))
+			game.blast(position, 3.2 * area(), cut_power() * 0.45 * s("r_frog"), "echo", 2.0)
 		velocity.y = JUMP * 0.95
 		var flat := Vector2(velocity.x, velocity.z).length()
 		if wish != Vector2.ZERO:  # a second jump can change direction
@@ -489,6 +552,9 @@ func sprint() -> void:
 		velocity = flat_aim() * 5.0 + Vector3.DOWN * 24.0
 		game.fx.sound("heavy")
 		return
+	if s("no_sprint") > 0:
+		game.fx.sound("deny")
+		return
 	sprinting = not sprinting
 	sprint_time = 0.0
 	still_time = 0.0
@@ -501,7 +567,62 @@ func keep_sprinting(dt: float) -> void:
 	still_time = 0.0 if wish.length() > 0.3 and wish.y > -0.3 else still_time + dt
 	if still_time > 0.2 or act in ["guard", "charge"]: sprinting = false
 
+func take_off_as_comet(power: float, size: float, element: String, color: Color) -> void:
+	## You really fly: up, ahead and down again, on fire. Nothing can hit you on the way.
+	var to := position + flat_aim() * blink_way(11.0)
+	to.y = game.arena.ground_y(to)
+	comet = {from = position, to = to, time = 0.0, long = 0.34 + 0.018 * position.distance_to(to), hits = [], power = power, size = size, element = element, color = color, last = 0.0}
+	act = "ready"
+	sprinting = false
+	dash_left = 0.0
+	velocity = Vector3.ZERO
+	game.fx.sound("fire", 0.8)
+	game.fx.sphere(position + Vector3.UP * 0.6, 2.2, color)
+	game.rumble(0.8, 0.4, 0.3)
+
+func fly(dt: float) -> void:
+	var c := comet
+	c.time += dt
+	hurt_safe = maxf(hurt_safe, 0.25)
+	var t: float = minf(1.0, c.time / c.long)
+	var was := position
+	position = c.from.lerp(c.to, t * t * (1.6 - 0.6 * t))  # slow at first, then faster and faster
+	position.y += sin(PI * pow(t, 0.8)) * 1.7
+	velocity = (position - was) / maxf(dt, 0.001)
+	air_time = 1.0
+	rush_view = 1.0
+	c.last -= dt
+	if c.last <= 0.0:
+		c.last = 0.02
+		if not third:  # tongues of fire rush past you
+			var side := randf() * TAU
+			game.fx.ember(eye() + aim() * randf_range(2.0, 4.5) + global_basis.x * sin(side) * 1.5 + Vector3.UP * cos(side) * 1.1, c.color.lerp(Color(1, 0.9, 0.4), randf()), randf_range(0.12, 0.26), 0.3)
+		for i in 2: game.fx.ember(was + Vector3(randf_range(-0.45, 0.45), randf_range(0.2, 1.5), randf_range(-0.45, 0.45)), c.color.lerp(Color(1, 0.95, 0.6), randf() * 0.6), randf_range(0.16, 0.34))
+	for e in game.enemies.duplicate():
+		if e in c.hits or e.dead or e.flat_gap(self) > 1.6 + e.radius: continue
+		c.hits.append(e)
+		game.hurt_enemy(e, c.power * 0.8, "power", 3.0, c.element)
+	if t < 1.0: return
+	comet = {}
+	position = c.to + Vector3.UP * 0.05
+	velocity = flat_aim() * 3.0
+	hurt_safe = 0.3
+	dip = 0.35
+	add_shake(0.2)
+	game.rumble(1.0, 1.0, 0.3)
+	game.hit_stop(0.06)
+	game.fx.sphere(position + Vector3.UP * 0.5, 4.0 * c.size, c.color)
+	game.fx.scorch(position, 3.2 * c.size, c.color)
+	game.fx.burst(position + Vector3.UP * 0.4, c.color.lightened(0.3), 40, 11.0)
+	game.fx.sound("slam")
+	game.fx.sound("boom")
+	for e in game.blast(position, 4.0 * c.size, c.power * 1.9, "power", 4.0, c.element):
+		if not e.dead: e.launch(7.0)
+
 func move(dt: float) -> void:
+	if comet:
+		fly(dt)
+		return
 	keep_sprinting(dt)
 	var speed := RUN * maxf(0.4, 1.0 + s("move")) * (SPRINT if sprinting else 1.0)
 	if act == "charge" or act == "guard":
@@ -529,6 +650,7 @@ func move(dt: float) -> void:
 	pull = pull.lerp(Vector3.ZERO, minf(1.0, 12.0 * dt))
 	if is_on_floor():
 		if air_time > 0.2:
+			if act != "plunge": game.fx.sound("land", 1.0 if falling < -9.0 else 1.2)
 			dip = clampf(-falling * 0.012, 0.0, 0.25)
 			if s("r_geta") > 0 and act != "plunge":
 				game.fx.sphere(position, 3.0 * area(), Color(1, 0.7, 0.3))
@@ -538,6 +660,10 @@ func move(dt: float) -> void:
 		air_jumps = 1 + int(s("triple_jump") + s("air_jump"))
 		if act == "plunge": land_plunge()
 		bob += Vector2(velocity.x, velocity.z).length() * dt
+		step_left -= Vector2(velocity.x, velocity.z).length() * dt
+		if step_left <= 0.0 and dash_left <= 0.0:
+			step_left = 3.1 if not sprinting else 3.9
+			game.fx.sound("step")
 	else:
 		air_time += dt
 	try_jump()
@@ -577,6 +703,9 @@ func _physics_process(dt: float) -> void:
 	for p in powers:
 		if p != null: p.wait -= dt
 	halo_wait -= dt
+	hour_wait -= dt
+	if s("r_second") > 0: wounds = maxf(0.0, wounds - max_hp * 0.006 * s("r_second") * dt)
+	if s("r_hunger") > 0 and game.room != null: hp = maxf(1.0, hp - max_hp * 0.01 * s("r_hunger") * dt)
 	drain_left = minf(max_hp * 0.06, drain_left + max_hp * 0.05 * dt)
 	if s("regen") > 0.0: heal(s("regen") * dt)
 	if cry_left > 0.0:
@@ -611,6 +740,7 @@ func fight(dt: float) -> void:
 		"cut":
 			var t := act_time / cut_length
 			if t >= 0.2 and t <= 0.62: sweep()
+			if t >= 0.6 and not stabbed and off_dagger(): off_stab()
 			if t >= 1.0:
 				act = "ready"
 				chain_time = 0.45
@@ -640,7 +770,15 @@ func start_cut(forced := "") -> void:
 		velocity.y = JUMP * 0.7
 		air_time = 1.0
 	cut_hits = []
-	pose_from = [arm.position, arm.rotation_degrees]
+	ribbon_cut = ribbon
+	ribbon = false
+	if move_name == "charged" and s("r_hook") > 0: reel_in()
+	stabbed = false
+	# Two blades take turns. Spins and charged cuts use both.
+	off_cut = Doll.twin(gear) and move_name not in ["spin", "charged"] and not off_cut
+	var hand := off_arm if off_cut else arm
+	pose_from = [hand.position, hand.rotation_degrees]
+	if off_cut: pose_from = mirror(pose_from)
 	act = "cut"
 	act_time = 0.0
 	cut_length = weapon().time * m.time / (1.0 + maxf(-0.5, s("speed")))
@@ -648,14 +786,25 @@ func start_cut(forced := "") -> void:
 	game.fx.sound("heavy" if m.poise >= 3.0 else "swing", 1.0 / weapon().size)
 	step_in(m)
 	var color := blade_color()
+	var left := off_cut
 	get_tree().create_timer(cut_length * 0.22, false).timeout.connect(func():
-		if is_instance_valid(camera): game.fx.slash(head if third else camera, m.tilt, minf(PI, deg_to_rad(weapon().arc * m.arc)), cut_reach() * m.reach, color, m.back))
+		if is_instance_valid(camera): game.fx.slash(head if third else camera, m.tilt * (-1 if left else 1), minf(PI, deg_to_rad(weapon().arc * m.arc)), cut_reach() * m.reach, color, m.back != left))
 	if move_name == "charged" and s("sword_light") > 0:
 		game.shoot(self, "wave", eye(), aim(), cut_power() * 1.5, blade_element)
 	elif s("rune_wave") > 0 and chain == weapon().chain.size() - 1 and move_name == weapon().chain[-1]:
 		game.shoot(self, "wave", eye(), aim(), cut_power() * 1.3, blade_element)
 	elif s("all_wave") > 0:
 		game.shoot(self, "wave", eye(), aim(), cut_power() * 0.5, blade_element)
+
+func reel_in() -> void:
+	## The fishhook: whoever stands ahead of you comes along.
+	var far := 4.0 + 3.5 * s("r_hook")
+	for e in game.enemies:
+		var gap: Vector3 = e.position - position
+		gap.y = 0
+		if e.boss or e.out_of_reach() or gap.length() > far or gap.length() < 2.2 or flat_aim().angle_to(gap) > 1.0 or not game.clear_path(eye(), e.middle()): continue
+		e.knock = -gap.normalized() * (gap.length() - 1.8) * 7.0 * (0.5 if e.mini else 1.0)
+		game.fx.beam(eye() - Vector3.UP * 0.4, e.middle(), Color(0.8, 0.95, 1), 0.05)
 
 func step_in(m: Dictionary) -> void:
 	## Close a small gap to the enemy you are looking at.
@@ -698,10 +847,22 @@ func sweep() -> void:
 			continue
 		cut_hits.append(e)
 		var power: float = cut_power() * m.power
+		if s("spender") > 0 and gold >= 2:
+			gold -= 2
+			power *= 1.7
+		if s("rainbow") > 0: blade_with(D.ELEMENTS.keys().pick_random())
 		if riposte_left > 0.0 and s("riposte") > 0:
 			power *= 2.0
 			riposte_left = 0.0
 		cuts_landed += 1
+		flow += 1.0
+		if s("r_metro") > 0 and cuts_landed % 5 == 0: power *= 1.0 + 0.8 * s("r_metro")
+		if ribbon_cut: power *= 1.0 + 0.8 * s("r_ribbon")
+		if move_name == "charged": power *= 1.0 + 0.3 * s("r_spring") + 1.1 * s("r_fork")
+		elif move_name in ["thrust", "riser"]: power *= 1.0 + 0.35 * s("r_knight") + 1.1 * s("r_fork")
+		if s("hundred") > 0 and cuts_landed % 100 == 0:
+			power *= 30.0
+			game.fx.number(e.middle(), "HUNDRED", Color.GOLD, true)
 		var strong: bool = m.poise >= 3.0 or s("heavy") > 0
 		mana = minf(max_mana, mana + 2.0)
 		add_shake(0.05 if strong else 0.025)
@@ -716,16 +877,29 @@ func sweep() -> void:
 		if s("storm_third") > 0 and cuts_landed % 3 == 0:
 			game.lightning(e.middle(), magic_power(), 4, "echo")
 
+func off_dagger() -> bool:
+	return gear.has("offhand") and gear.offhand.type == "dagger" and not Doll.twin(gear)
+
+func off_stab() -> void:
+	## The off-hand dagger follows every cut. It sets off nothing, like all echoes.
+	stabbed = true
+	game.fx.sound("swing", 1.5)
+	for e in game.enemies.duplicate():
+		if e.dead or not in_reach(e.position, e.radius, maxf(2.7, cut_reach() * 0.8), 45.0) or absf(e.position.y - position.y) > 3.0 or not game.clear_path(eye(), e.middle()): continue
+		game.hurt_enemy(e, cut_power() * 0.25, "echo", 0.5, blade_element)
+		game.fx.sound("hit", 1.3)
+		return
+
 func land_plunge() -> void:
 	## An opener, not a finisher: hits harder from higher up, half as hard near the edge,
 	## and sets off nothing that a cut would.
 	act = "ready"
 	var big := s("big_plunge") > 0
 	var reach := (3.9 if big else 2.9) * minf(1.5, area())
-	var power := cut_power() * clampf(0.35 + 0.2 * (plunge_from - position.y), 0.5, 1.2) * (1.25 if big else 1.0)
+	var power := cut_power() * clampf(0.35 + 0.2 * (plunge_from - position.y), 0.5, 1.2) * (1.25 if big else 1.0) * (1.0 + 0.4 * s("r_anchor"))
 	add_shake(0.12)
 	dip = 0.3
-	game.fx.sound("boom")
+	game.fx.sound("slam")
 	game.fx.sphere(position, reach, blade_color().lightened(0.3))
 	for e in game.enemies.duplicate():
 		var gap: float = e.flat_gap(self) - e.radius
@@ -733,6 +907,11 @@ func land_plunge() -> void:
 		var close: bool = gap < reach * 0.45
 		game.hurt_enemy(e, power * (1.0 if close else 0.5), "echo", 2.0 if close else 1.0, blade_element)
 		if close and not e.dead: e.launch(4.0)
+
+func blade_with(element: String) -> void:
+	## Without a word, for blades that change with every cut.
+	blade_element = element
+	blade_time = 1.0
 
 func imbue(element: String) -> void:
 	if element == "":
@@ -751,6 +930,7 @@ func deflected(shot, perfect: bool) -> void:
 	game.reflects += 1
 	imbue(shot.element)
 	shot.reflect(perfect)
+	shot.power *= 1.0 + 0.6 * s("r_mitt")
 	if perfect and s("split_return") > 0:
 		for turn in [-0.25, 0.25]:
 			game.shoot(self, "returned", shot.position, shot.way.rotated(Vector3.UP, turn), shot.power, shot.element)
@@ -771,6 +951,11 @@ func take_hit(amount: float, from: Vector3, can_parry: bool, attacker = null) ->
 			dodge_paid = true
 			game.train("footwork", 8.0)
 			game.fx.number(eye() + aim() * 2, "DODGE", Color.LIGHT_SKY_BLUE)
+			if s("graceful") > 0: heal(max_hp * 0.06, true)
+			ribbon = s("r_ribbon") > 0
+			if s("r_eye") > 0 and attacker != null and is_instance_valid(attacker) and attacker.has_method("freeze"):
+				attacker.freeze(1.0 + 0.5 * s("r_eye"))
+				game.fx.sound("ice", 1.3)
 		return "dodged"
 	var to := from - position
 	to.y = 0
@@ -784,9 +969,19 @@ func take_hit(amount: float, from: Vector3, can_parry: bool, attacker = null) ->
 		game.fx.sound("block", 1.5)
 		game.fx.number(eye() + aim() * 2, "HALO", Color(1, 0.9, 0.5), true)
 		return "safe"
+	if s("r_umbrella") > 0 and randf() < 1.0 - pow(0.93, s("r_umbrella")):
+		hurt_safe = 0.35
+		game.fx.sound("block", 1.6)
+		game.fx.number(eye() + aim() * 2, "UMBRELLA", Color(1, 0.8, 0.9))
+		return "safe"
+	stung(attacker)
 	var armor := maxf(0.0, s("armor"))
 	amount *= 1.25 if s("glass_heart") > 0 else 1.0
 	amount *= 1.0 - armor / (armor + 60.0 + 12.0 * game.floor_number)
+	if first_hit: amount *= pow(0.5, minf(3.0, s("r_thimble")))
+	first_hit = false
+	if s("r_hermit") > 0 and Vector2(velocity.x, velocity.z).length() < 1.0: amount *= pow(0.7, minf(4.0, s("r_hermit")))
+	if s("r_doll") > 0: amount = minf(amount, max_hp * 0.45 / (1.0 + 0.15 * (s("r_doll") - 1.0)))
 	if can_parry and facing and guarding and stamina > 0.0:
 		stamina = maxf(0.0, stamina - 25.0)
 		amount *= 0.3
@@ -812,12 +1007,45 @@ func take_hit(amount: float, from: Vector3, can_parry: bool, attacker = null) ->
 			game.say("The phoenix burns. You stand back up.", Color.ORANGE)
 			game.fx.sphere(position + Vector3.UP, 6.0, Color.ORANGE)
 			game.blast(position, 6.0, magic_power() * 3.0, "echo", 5.0)
+		elif s("r_ferry") > 0 and gold >= 150 and not ferry_paid:
+			ferry_paid = true
+			gold = int(gold / 2.0)
+			hp = max_hp * 0.35
+			wounds = minf(wounds, max_hp * 0.5)
+			hurt_safe = 1.5
+			game.say("The ferryman takes half your gold, and looks away", Color.GOLD)
+			game.fx.sound("gold")
+			game.fx.sphere(position + Vector3.UP, 4.0, Color.GOLD)
 		else:
 			hp = 0.0
 			game.die()
 	return "hit"
 
+func stung(attacker) -> void:
+	## What being hit sets off.
+	rush = 0.0
+	flow = 0.0
+	if s("rush") > 0: refresh()
+	if game.room != null: game.room.clean = false
+	if s("w_tax") > 0 and gold > 0:
+		game.say("-%d gold" % ceili(gold * 0.1), Color.TOMATO)
+		gold -= ceili(gold * 0.1)
+	if s("thorns") > 0 and attacker != null and is_instance_valid(attacker): game.hurt_enemy(attacker, cut_power() * 0.8 * s("thorns"), "echo", 1.0)
+	for i in mini(12, int(3 * s("r_bees"))): game.homing("talisman", eye() + Vector3.UP * 0.3, cut_power() * 0.45)
+	if s("wrath") > 0:
+		game.fx.sphere(position + Vector3.UP, 5.0, Color(1, 0.4, 0.15))
+		game.blast(position, 5.0, magic_power() * 1.6, "echo", 4.0, "fire")
+	if s("r_hour") > 0 and hour_wait <= 0.0:
+		hour_wait = 20.0 / (1.0 + 0.4 * (s("r_hour") - 1.0))
+		game.fx.sphere(position + Vector3.UP, 7.0, Color(0.7, 0.9, 1))
+		for e in game.enemies: if e.position.distance_to(position) < 7.0: e.freeze(1.8)
+
 func parry(attacker) -> void:
+	if s("answer") > 0: for p in powers: if p != null: p.wait = 0.0
+	if s("bell_ring") > 0:
+		game.fx.sound("parry", 0.5)
+		game.fx.sphere(position + Vector3.UP, 6.0, Color(1, 0.85, 0.4))
+		game.blast(position, 6.0, cut_power() * 0.3, "echo", 5.0)
 	parry_left = 0.0
 	parry_wait = 0.0
 	hurt_safe = 0.15
@@ -833,6 +1061,12 @@ func parry(attacker) -> void:
 	game.train("guard", 10.0)
 	if attacker != null and is_instance_valid(attacker):
 		attacker.parried()
+	if s("r_squid") + s("r_abyss") > 0:
+		var ink := (4.0 + s("r_squid")) * area()
+		game.fx.sphere(position + Vector3.UP, ink, Color(0.45, 0.4, 0.95))
+		for e in game.enemies.duplicate(): if e.flat_gap(self) < ink + e.radius:
+			if s("r_abyss") > 0: e.freeze(1.2)
+			else: e.apply_element("frost")
 	if s("parry_nova") > 0:
 		nova(magic_power() * 1.0, 5.0 * area(), "frost")
 	for i in int(3 * s("r_mirror")):
@@ -841,30 +1075,47 @@ func parry(attacker) -> void:
 # --- Powers ---
 
 func power_cost(p: Dictionary) -> float:
-	return D.POWERS[p.id].cost * (2.0 if s("w_silence") > 0 else 1.0) * pow(0.4, p.runes.count("frugal"))
+	return 0.0 if pays_blood(p) else D.POWERS[p.id].cost * (2.0 if s("w_silence") > 0 else 1.0) * pow(0.4, p.runes.count("frugal"))
 
 func power_wait(p: Dictionary) -> float:
-	return D.POWERS[p.id].cooldown * (1.0 - s("cooldown") / (0.6 + s("cooldown")) * 0.85) * pow(0.65, p.runes.count("swift"))
+	var fast := maxf(-0.3, s("cooldown"))
+	return D.POWERS[p.id].cooldown * (1.0 - fast / (0.6 + fast) * 0.85) * pow(0.65, p.runes.count("swift")) * (1.0 + p.runes.count("heavy_rune"))
 
 func power_element(p: Dictionary) -> String:
 	for id in p.runes:
 		if D.RUNES[id].has("element"): return id
 	return D.POWERS[p.id].get("element", "")
 
+func pays_blood(p: Dictionary) -> bool:
+	return s("blood_mage") > 0 or "blood_rune" in p.runes
+
 func cast(slot: int) -> bool:
 	var p = powers[slot]
-	if p == null or p.wait > 0.0 or mana < power_cost(p):
+	var free: bool = first_cast and s("r_page") > 0 and game.room != null
+	if p == null or p.wait > 0.0 or (mana < power_cost(p) and not free):
 		game.fx.sound("deny")
 		return false
 	if s("free_cast") > 0 and randf() < 0.25: p.wait = 0.2
 	else:
-		mana -= power_cost(p)
+		if not free: mana -= power_cost(p)
 		p.wait = power_wait(p)
+	if pays_blood(p):
+		hp = maxf(1.0, hp - max_hp * D.POWERS[p.id].cost * 0.0012)
+		game.hud.hurt = maxf(game.hud.hurt, 0.3)
+	game.books += 1
+	if "lucky_rune" in p.runes and randf() < 0.25 * p.runes.count("lucky_rune"): p.wait = 0.2
 	var element := power_element(p)
 	var size: float = area() * (1.0 + 0.5 * p.runes.count("giant"))
 	var power: float = magic_power() * (1.0 + 0.35 * (p.level - 1)) * (1.0 + 0.2 * p.runes.count("giant"))
 	for id in p.runes:
 		if D.RUNES[id].has("element"): power *= 1.15
+	if free:
+		power *= 1.0 + s("r_page")
+		game.fx.number(eye() + aim() * 2, "LAST PAGE", Color(0.75, 0.6, 1), true)
+	first_cast = false
+	power *= 1.0 + 0.03 * game.books * s("r_book")
+	power *= (1.6 if s("blood_mage") > 0 else 1.0) * (1.0 + 0.25 * p.runes.count("blood_rune")) * (1.0 + p.runes.count("heavy_rune")) * (1.0 + 0.3 * p.runes.count("wild"))
+	for i in p.runes.count("wave_rune"): game.shoot(self, "wave", eye(), aim(), cut_power() * 1.0, blade_element)
 	heal(max_hp * 0.04 * p.runes.count("thirst"))
 	var times: int = 1 + p.runes.count("twin")
 	if times > 1: power *= 0.65
@@ -880,6 +1131,7 @@ func later(seconds: float, p: Dictionary, power: float, size: float, element: St
 
 func release(p: Dictionary, power: float, size: float, element: String) -> void:
 	## What each power does. Runes and relics have already set its strength, size and element.
+	if s("r_wild") > 0 or "wild" in p.runes: element = D.ELEMENTS.keys().pick_random()
 	var color: Color = D.ELEMENTS[element].color if element != "" else D.POWERS[p.id].color
 	var hand := eye() + aim() * 0.6 - Vector3.UP * 0.2
 	game.fx.sound("cast")
@@ -942,6 +1194,54 @@ func release(p: Dictionary, power: float, size: float, element: String) -> void:
 			game.fx.sphere(position + Vector3.UP, 14.0, color, 0.8)
 			game.fx.sound("ice", 0.5)
 			for e in game.enemies: e.freeze((1.2 if e.boss else 3.0) * size)
+		"comet_rush":
+			if comet: game.delayed.append({time = 0.25, run = func(): release(p, power, size, element)})  # one flight at a time
+			else: take_off_as_comet(power, size, element, color)
+		"soul_harvest":
+			game.fx.slash(head, 0.0, PI, 6.0 * size, color, false)
+			game.fx.sphere(position + Vector3.UP, 6.0 * size, color)
+			heal(max_hp * 0.03 * mini(8, game.blast(position, 6.0 * size, power * 1.7, "power", 1.5, element).size()))
+		"hailstorm":
+			for i in 10: game.delayed.append({time = i * 0.09, run = func():
+				if not game.enemies.is_empty(): game.meteor(game.ground(game.enemies.pick_random().position), power * 0.75, element, 0.36 * size, 0.4)})
+		"thorn_ring":
+			for i in 12:
+				var at := position + Vector3(sin(i * TAU / 12), 0, cos(i * TAU / 12)) * (2.6 + (i % 2) * 1.6) * size
+				at.y = game.arena.ground_y(at)
+				game.fx.spike(at, color, 0.8 * size)
+			game.fx.sound("block", 0.7)
+			for e in game.blast(position, 5.4 * size, power * 1.5, "power", 3.0, element):
+				if not e.dead: e.launch(7.5)
+		"collapse":
+			game.fx.sphere(position + Vector3.UP, 11.0 * size, color, 0.6)
+			for e in game.enemies:
+				var gap: Vector3 = position - e.position
+				gap.y = 0
+				if gap.length() < 11.0 * size and not e.boss: e.knock += gap * 5.5
+			game.delayed.append({time = 0.55, run = func():
+				game.fx.sphere(position + Vector3.UP, 4.5 * size, color)
+				game.fx.sound("boom")
+				game.blast(position, 4.5 * size, power * 2.4, "power", 5.0, element)})
+		"blood_rite":
+			hp = maxf(1.0, hp - max_hp / 6.0)
+			cry_left = 16.0 * size
+			game.fx.sphere(position + Vector3.UP, 4.0, color)
+			refresh()
+		"storm_cage":
+			for i in 9: game.delayed.append({time = i * 0.45, run = func():
+				if game.enemies.is_empty(): return
+				var at: Vector3 = game.ground(game.enemies.pick_random().position)
+				game.fx.bolt(at + Vector3.UP * 14, at, color)
+				game.fx.sound("thunder", 1.2, at)
+				game.blast(at, 2.0 * size, power * 0.95, "power", 1.5, element)})
+		"sky_hammer":
+			var at := aim_point(16.0)
+			game.fx.beam(at + Vector3.UP * 16, at, color, 1.6 * size)
+			game.fx.sphere(at, 4.2 * size, color)
+			game.fx.sound("slam", 0.7)
+			add_shake(0.2)
+			for e in game.enemies: if e.shield and e.flat_gap_to(at) < 4.2 * size: e.break_shield()
+			game.blast(at, 4.2 * size, power * 4.2, "power", 7.0, element)
 		"war_cry":
 			cry_left = 8.0 * size
 			game.fx.sphere(position + Vector3.UP, 4.0, color)
@@ -968,12 +1268,20 @@ func nova(power: float, reach: float, element: String) -> void:
 	game.fx.sphere(position + Vector3.UP, reach, D.ELEMENTS[element].color if element != "" else Color.WHITE, 0.5)
 	game.blast(position, reach, power, "power", 2.0, element)
 
+func blink_way(reach: float) -> float:
+	## How far ahead you can go in one leap.
+	var way := flat_aim()
+	var hit: Dictionary = game.ray(eye(), eye() + way * reach)
+	var far: float = maxf(0.0, (eye().distance_to(hit.position) if hit else reach) - 0.7)
+	while far > 0.5 and game.arena.over_pit(position + way * far): far -= 0.5
+	return far
+
 func blink(power: float, element: String) -> void:
 	var from := position
 	var way := flat_aim()
-	var hit: Dictionary = game.ray(eye(), eye() + way * 9.5)
-	var far: float = maxf(0.0, (eye().distance_to(hit.position) if hit else 9.5) - 0.7)
-	while far > 0.5 and game.arena.over_pit(from + way * far): far -= 0.5
+	var far := blink_way(9.5)
+	rush_view = 0.8
+	for i in 7: game.fx.ember(from + way * far * i / 7.0 + Vector3.UP * randf_range(0.4, 1.5), Color(0.7, 0.4, 1), 0.22, 0.3)
 	position += way * far
 	hurt_safe = 0.3
 	game.fx.bolt(from + Vector3.UP, position + Vector3.UP, Color(0.7, 0.4, 1))
@@ -1018,24 +1326,27 @@ func pose_sword(dt: float) -> void:
 	var quick := 14.0
 	match act:
 		"cut":
-			var m: Dictionary = MOVES[move_name]
-			var t := act_time / cut_length
-			if t < 0.2: goal = mix(pose_from, m.from, ease(t / 0.2, 0.4))
-			elif t < 0.52: goal = mix(m.from, m.to, ease((t - 0.2) / 0.32, 0.35))
-			else: goal = mix(m.to, REST, smoothstep(0.6, 1.0, t))
-			quick = 1000.0
+			if not off_cut:
+				goal = cut_pose()
+				quick = 1000.0
 		"charge": goal = CHARGE
 		"guard": goal = GUARD
 		"plunge": goal = PLUNGE
+	if comet: goal = [Vector3(0.34, -0.2, -0.85), Vector3(12, 14, 40)]
+	turn_edge(dt)
 	var w := minf(1.0, quick * dt)
 	var sway := Vector3(sin(bob * 0.7) * 0.014, absf(cos(bob * 0.7)) * 0.016 - clampf(velocity.y, -10, 10) * 0.004, 0) * (2.2 if sprinting else 1.0)
 	arm.position = arm.position.lerp(goal[0] + sway, w)
 	arm.rotation_degrees = arm.rotation_degrees.lerp(goal[1], w)
-	off_arm.position = off_arm.position.lerp((Vector3(-0.16, -0.24, -0.6) if act == "guard" else Vector3(-0.44, -0.44, -0.72)) + Vector3(-sway.x, sway.y, 0), minf(1.0, 12.0 * dt))
-	off_arm.rotation_degrees = Vector3(50, -14, 0) if gear.weapon.type == "daggers" else Vector3(8, 18, 6)
+	pose_left(dt, sway)
 	if third:
+		var round := 0.0  # a spin turns the whole body
+		if act == "cut" and move_name == "spin": round = TAU * smoothstep(0.15, 0.62, act_time / cut_length)
+		doll.rotation.y = round
+		grip.rotation.y = round
 		doll.pose(dt, self)
-		doll.reach_for(doll.torso.to_local(arm.global_position))
+		doll.reach_for(doll.right_arm, doll.torso.to_local(arm.global_position))
+		doll.reach_for(doll.left_arm, doll.torso.to_local(off_arm.global_position))
 	var shine: float = 0.03 + 0.05 * gear.weapon.rarity
 	if blade_element != "": shine = 0.7 if blade_time > 2.0 or fmod(blade_time, 0.4) > 0.2 else 0.5
 	if act == "charge" and act_time >= CHARGE_TIME: shine += 2.5
@@ -1044,6 +1355,7 @@ func pose_sword(dt: float) -> void:
 	blade_material.emission_energy_multiplier = shine
 	blade_light.light_color = blade_color()
 	blade_light.light_energy = 1.4 if blade_element != "" else 0.0
+	rush_view = move_toward(rush_view, 0.0, 4.0 * dt)
 	shake = move_toward(shake, 0.0, 0.35 * dt)
 	dip = lerpf(dip, 0.0, minf(1.0, 9.0 * dt))
 	kick = kick.lerp(Vector2.ZERO, minf(1.0, 9.0 * dt))
@@ -1057,7 +1369,54 @@ func pose_sword(dt: float) -> void:
 	var lean := -wish.x * 0.018
 	camera.rotation = Vector3(kick.y + randf_range(-shake, shake) * 0.3, kick.x + randf_range(-shake, shake) * 0.3, lerpf(camera.rotation.z, lean, minf(1.0, 10.0 * dt)))
 	var fast := Vector2(velocity.x, velocity.z).length()
-	camera.fov = lerpf(camera.fov, 84.0 + clampf(fast - RUN, 0.0, 16.0) * 0.8, minf(1.0, 11.0 * dt))
+	camera.fov = lerpf(camera.fov, 84.0 + clampf(fast - RUN, 0.0, 16.0) * 0.8 * float(comet.is_empty()) + 24.0 * rush_view, minf(1.0, 11.0 * dt))
+
+func turn_edge(dt: float) -> void:
+	## Turns the weapon in the hand, so that it cuts with its edge and not with its flat.
+	var side: int = EDGE.get(gear.weapon.type, -1)
+	var goal := 0.0
+	if act == "cut" and act_time < cut_length * 0.75: goal = ROLL.get(move_name, 0.0) * side if move_name not in ["down", "charged"] else (ROLL[move_name] if side > 0 else 0.0)
+	elif act == "charge" and side > 0: goal = ROLL.charged
+	for h in [held, held_left]:
+		if h == null or not is_instance_valid(h): continue
+		var mine: bool = act != "cut" or not Doll.twin(gear) or move_name in ["spin", "charged"] or (h == held_left) == off_cut
+		h.rotation_degrees.z = lerpf(h.rotation_degrees.z, (goal if h == held else -goal) if mine else 0.0, minf(1.0, 22.0 * dt))
+
+func cut_pose() -> Array:
+	var m: Dictionary = MOVES[move_name]
+	if gear.weapon.type == "scythe": m = REAP.get(move_name, m)
+	var t := act_time / cut_length
+	if t < 0.2: return mix(pose_from, m.from, ease(t / 0.2, 0.4))
+	if t < 0.52: return mix(m.from, m.to, ease((t - 0.2) / 0.32, 0.35))
+	return mix(m.to, REST, smoothstep(0.6, 1.0, t))
+
+static func mirror(pose: Array) -> Array:
+	return [pose[0] * Vector3(-1, 1, 1), pose[1] * Vector3(1, -1, -1)]
+
+func pose_left(dt: float, sway: Vector3) -> void:
+	if two_handed():  # the other hand follows along the shaft
+		var along: float = LONG[gear.weapon.type]
+		off_arm.transform = arm.transform * Transform3D(Basis(Vector3.BACK, -0.5), Vector3(0, 0, -along))
+		return
+	var twin := Doll.twin(gear)
+	var goal := [Vector3(-0.44, -0.44, -0.72), Vector3(8, 18, 6)]
+	var quick := 12.0
+	if not twin and gear.has("offhand") and gear.offhand.type in Doll.HANGING: goal = [Vector3(-0.42, -0.2, -0.74), Vector3(8, 18, 6)]
+	if twin or off_dagger():
+		goal = mirror(REST)
+		var t := act_time / cut_length
+		if act == "cut" and (off_cut or (twin and move_name in ["spin", "charged"])):
+			goal = mirror(cut_pose())
+			quick = 1000.0
+		elif act == "cut" and stabbed:
+			goal = mirror(mix(MOVES.stab.to, REST, smoothstep(0.75, 1.0, t)))
+			quick = 30.0
+		elif act == "charge": goal = mirror(CHARGE)
+		elif act == "plunge": goal = mirror(PLUNGE)
+	if act == "guard": goal = mirror(GUARD) if twin or off_dagger() else [Vector3(-0.16, -0.24, -0.6), Vector3(8, 18, 6)]
+	var w := minf(1.0, quick * dt)
+	off_arm.position = off_arm.position.lerp(goal[0] + sway * Vector3(-1, 1, 1), w)
+	off_arm.rotation_degrees = off_arm.rotation_degrees.lerp(goal[1], w)
 
 func mix(a: Array, b: Array, t: float) -> Array:
 	return [a[0].lerp(b[0], t), a[1].lerp(b[1], t)]

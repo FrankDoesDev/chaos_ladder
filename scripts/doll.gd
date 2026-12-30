@@ -3,59 +3,82 @@ extends Node3D
 
 const D := preload("res://scripts/data.gd")
 const Look := preload("res://scripts/look.gd")
+const Models := preload("res://scripts/models.gd")
+const Fx := preload("res://scripts/fx.gd")
+const Dangle := preload("res://scripts/dangle.gd")
 
 const HAIR := [Color(0.12, 0.1, 0.16), Color(0.95, 0.9, 0.95), Color(1, 0.82, 0.4), Color(0.9, 0.3, 0.3), Color(0.4, 0.6, 1), Color(1, 0.6, 0.8), Color(0.45, 0.85, 0.6), Color(0.6, 0.4, 0.9), Color(0.5, 0.3, 0.2)]
 const EYES := [Color(0.3, 0.6, 1), Color(0.9, 0.25, 0.3), Color(0.35, 0.85, 0.45), Color(1, 0.75, 0.2), Color(0.75, 0.4, 1), Color(0.4, 0.3, 0.25)]
-const SKIN := [Color(1, 0.87, 0.77), Color(0.93, 0.74, 0.58), Color(0.72, 0.5, 0.36), Color(0.45, 0.3, 0.22), Color(0.8, 0.85, 1)]
+const SKIN := [Color(0.96, 0.78, 0.66), Color(0.87, 0.65, 0.49), Color(0.72, 0.5, 0.36), Color(0.45, 0.3, 0.22), Color(0.68, 0.73, 0.92)]
 const DYES := [null, Color(0.92, 0.2, 0.2), Color(1, 0.55, 0.15), Color(1, 0.85, 0.3), Color(0.35, 0.8, 0.4), Color(0.25, 0.75, 0.85), Color(0.25, 0.4, 0.95), Color(0.6, 0.3, 0.9), Color(1, 0.5, 0.75), Color(0.96, 0.95, 0.92), Color(0.14, 0.13, 0.18)]
+const HANGING := ["lantern", "censer", "bell"]  # held from above
+# The skeleton, in metres
+const HIP := 0.84
+const THIGH := 0.4
+const UPPER := 0.25       # upper arm
+const LOWER := 0.31       # elbow to the middle of the hand
 const HAIR_STYLES := ["Spiky", "Long", "Twin tails", "Short", "Ponytail"]
 
 var head: Node3D
 var torso: Node3D
 var legs := []
-var left_arm: Node3D
+var knees := []
+var left_arm: Node3D      # from the shoulder. Its forearm is "Fore", and "Hand" is where it holds things
 var right_arm: Node3D
+var left_hand: Node3D
+var right_hand: Node3D
+var tail: Node3D          # the loose ends of the scarf
 var cape: Node3D
 var relics: Node3D
 var time := 0.0
 
-func dress(gear: Dictionary, look: Dictionary, owned := {}) -> void:
+func dress(gear: Dictionary, look: Dictionary, owned := {}, armed := false) -> void:
+	## armed: the player holds the weapons, the hands here stay empty.
 	for c in get_children(): c.queue_free()
 	legs = []
+	knees = []
 	cape = null
+	tail = null
 	var skin: Color = SKIN[look.skin]
 	torso = Node3D.new()
-	torso.position.y = 0.72
+	torso.position.y = HIP + 0.02
 	add_child(torso)
-	Look.part(torso, "tube", Vector3(0.14, 0.46, 0.18), Vector3(0, 0.22, 0), Color(0.93, 0.93, 0.97))
-	Look.part(torso, "tube", Vector3(0.2, 0.2, 0.15), Vector3(0, -0.02, 0), Color(0.2, 0.22, 0.4))
-	Look.part(torso, "tube", Vector3(0.06, 0.14, 0.06), Vector3(0, 0.5, 0), skin)
+	var flesh := {skin = Models.paint(skin)}
+	torso.add_child(Models.build("h_torso", flesh))
 	for x in [-1, 1]:
-		var leg := Node3D.new()
-		leg.position = Vector3(x * 0.1, 0.7, 0)
-		add_child(leg)
-		Look.part(leg, "tube", Vector3(0.07, 0.6, 0.09), Vector3(0, -0.32, 0), Color(0.2, 0.22, 0.4))
+		var leg := joint(self, Vector3(x * 0.088, HIP, 0), "h_leg")
+		var shin := joint(leg, Vector3(0, -THIGH, 0), "h_shin")
 		var b := worn(gear, look, "boots")
-		if b.is_empty(): Look.part(leg, "box", Vector3(0.13, 0.1, 0.24), Vector3(0, -0.65, -0.04), Color(0.3, 0.2, 0.18))
-		else:
-			var boot := Look.boot(b[0], b[1], b[2])
-			boot.position.y = -0.7
-			leg.add_child(boot)
+		var boot: Node3D = Models.build("h_shoe") if b.is_empty() else Look.boot(b[0], b[1], b[2])
+		boot.position.y = THIGH - HIP
+		shin.add_child(boot)
 		legs.append(leg)
-		var arm := Node3D.new()
-		arm.position = Vector3(x * 0.24, 0.42, 0)
-		torso.add_child(arm)
-		Look.part(arm, "tube", Vector3(0.05, 0.5, 0.065), Vector3(0, -0.24, 0), Color(0.93, 0.93, 0.97))
+		knees.append(shin)
+		var arm := joint(torso, Vector3(x * 0.215, 0.41, 0), "h_arm", flesh)
+		var fore := joint(arm, Vector3(0, -UPPER, 0), "h_fore", flesh)
+		fore.name = "Fore"
 		var g := worn(gear, look, "gloves")
-		if g.is_empty(): Look.part(arm, "ball", Vector3.ONE * 0.065, Vector3(0, -0.5, 0), skin)
+		var hand: Node3D = Models.build("h_hand", flesh) if g.is_empty() else Look.glove(g[0], g[1], g[2])
+		hand.position.y = -0.23
+		if x < 0: hand.scale.x = -1.0
+		fore.add_child(hand)
+		var hold := Node3D.new()
+		hold.position.y = -LOWER
+		fore.add_child(hold)
+		if x < 0:
+			left_arm = arm
+			left_hand = hold
 		else:
-			var glove := Look.glove(g[0], g[1], g[2])
-			glove.position.y = -0.46
-			arm.add_child(glove)
-		if x < 0: left_arm = arm
-		else: right_arm = arm
+			right_arm = arm
+			right_hand = hold
 	var c := worn(gear, look, "chest")
 	if not c.is_empty(): torso.add_child(Look.chest(c[0], c[1], c[2]))
+	else:
+		var red := {scarf = Models.paint(DYES[look.main] if look.main > 0 else Color(0.86, 0.2, 0.2))}
+		torso.add_child(Models.build("h_coat", red))
+		tail = Models.build("h_tail", red)
+		tail.position = Vector3(-0.04, 0.5, 0.13)
+		torso.add_child(tail)
 	var k := worn(gear, look, "cape")
 	if not k.is_empty():
 		cape = Look.cape(k[0], k[1], k[2])
@@ -63,11 +86,16 @@ func dress(gear: Dictionary, look: Dictionary, owned := {}) -> void:
 		torso.add_child(cape)
 	if gear.has("amulet"): Look.part(torso, "gem", Vector3(0.045, 0.11, 0), Vector3(0, 0.36, -0.22), Color.from_hsv(gear.amulet.hue, 0.75, 1), Vector3.ZERO, 0.8)
 	build_head(skin, HAIR[look.hair_color], EYES[look.eyes], look.hair, worn(gear, look, "helm"))
-	if gear.has("offhand"):
+	if gear.has("offhand") and twin(gear):  # both hands are full: it hangs from the belt
 		var off := Look.offhand(gear.offhand)
-		off.position = Vector3(-0.03, -0.52, -0.12)
-		off.scale = Vector3.ONE * 0.85
-		left_arm.add_child(off)
+		off.position = Vector3(-0.24, -0.1, 0.1)
+		off.rotation.y = PI / 2
+		off.scale = Vector3.ONE * 0.6
+		torso.add_child(off)
+	elif not armed and (gear.has("offhand") or twin(gear)):
+		var hand := left_hold(gear, null if not twin(gear) else Look.blade_skin(gear.weapon))
+		hand.scale *= 1.15
+		left_hand.add_child(hand)
 	relics = Node3D.new()  # your rarest relics float around you
 	relics.position.y = 1.15
 	add_child(relics)
@@ -79,6 +107,50 @@ func dress(gear: Dictionary, look: Dictionary, owned := {}) -> void:
 		r.scale = Vector3.ONE * 0.24
 		r.position = Vector3(sin(TAU * i / ids.size()), sin(i * 2.4) * 0.2, cos(TAU * i / ids.size())) * 0.85
 		relics.add_child(r)
+
+func joint(root: Node3D, at: Vector3, model: String, roles := {}) -> Node3D:
+	var n := Node3D.new()
+	n.position = at
+	root.add_child(n)
+	n.add_child(Models.build(model, roles))
+	return n
+
+static func twin(gear: Dictionary) -> bool:
+	return gear.has("weapon") and D.WEAPONS[gear.weapon.type].get("twin", false)
+
+static func left_hold(gear: Dictionary, blade: Material) -> Node3D:
+	## What the left hand holds, with the hand at the origin. Blades point ahead, a lantern hangs from its ring.
+	if twin(gear): return Look.weapon(gear.weapon, blade)
+	var root := Node3D.new()
+	var off := Look.offhand(gear.offhand)
+	off.scale = Vector3.ONE * 0.62
+	match gear.offhand.type:
+		"dagger":
+			off.rotation.x = -PI / 2
+			off.position = Vector3(0, 0, -0.08)
+			off.scale = Vector3.ONE * 0.72
+		"lantern":
+			root.free()
+			root = Dangle.new()
+			root.position = Vector3(0, -0.04, -0.07)
+			off.position.y = -0.24
+			off.scale = Vector3.ONE * 0.75
+		"shield": off.position = Vector3(0, 0.04, -0.12)
+		"orb": off.position = Vector3(0, 0.24, -0.05)
+		"fan": off.position = Vector3(0, 0.14, -0.04)
+		"grimoire": off.position = Vector3(0, 0.16, -0.05)
+		"bell": off.position = Vector3(0, -0.12, 0)
+		"skull":
+			off.position = Vector3(0, 0.2, -0.05)
+			off.rotation.y = PI - 0.5  # it likes to look at you
+		"banner": off.position = Vector3(0, 0.12, 0)
+		"censer":
+			root.free()
+			root = Dangle.new()
+			root.position = Vector3(0, -0.04, -0.07)
+			off.position.y = -0.3
+	root.add_child(off)
+	return root
 
 static func worn(gear: Dictionary, look: Dictionary, slot: String) -> Array:
 	## Style and colors to show for a slot, or nothing. The wardrobe can override both.
@@ -92,55 +164,97 @@ static func worn(gear: Dictionary, look: Dictionary, slot: String) -> Array:
 
 func build_head(skin: Color, hair: Color, eyes: Color, style: int, hat: Array) -> void:
 	head = Node3D.new()
-	head.position = Vector3(0, 0.76, 0)
+	head.position = Vector3(0, 0.755, -0.005)
+	head.scale = Vector3.ONE * 0.86
 	torso.add_child(head)
-	Look.part(head, "ball", Vector3(0.25, 0.26, 0.24), Vector3.ZERO, skin)
-	for x in [-1, 1]:  # big anime eyes
-		Look.part(head, "ball", Vector3(0.06, 0.085, 0.03), Vector3(x * 0.1, -0.02, -0.215), Color(0.1, 0.07, 0.12), Vector3(0, -x * 0.35, 0))
-		Look.part(head, "ball", Vector3(0.046, 0.062, 0.03), Vector3(x * 0.099, -0.035, -0.225), eyes, Vector3(0, -x * 0.35, 0), 0.4)
-		Look.part(head, "ball", Vector3.ONE * 0.02, Vector3(x * 0.085, 0.01, -0.25), Color.WHITE, Vector3.ZERO, 0.8)
-		Look.part(head, "box", Vector3(0.1, 0.018, 0.02), Vector3(x * 0.1, 0.1, -0.225), hair.darkened(0.3), Vector3(0, -x * 0.35, x * 0.15))
-	Look.part(head, "box", Vector3(0.05, 0.012, 0.01), Vector3(0, -0.14, -0.21), Color(0.7, 0.3, 0.3))
-	Look.part(head, "ball", Vector3(0.275, 0.26, 0.265), Vector3(0, 0.06, 0.05), hair)
-	for i in 5:  # bangs
-		Look.part(head, "tube", Vector3(0.0, 0.2, 0.07), Vector3((i - 2) * 0.095, 0.13 - absf(i - 2) * 0.02, -0.22 + absf(i - 2) * 0.03), hair, Vector3(-0.2, 0, (i - 2) * 0.12))
-	match style:
-		0: for i in 9: Look.part(head, "tube", Vector3(0.11, 0.3, 0.0), Vector3(sin(i * 0.7) * 0.18, 0.16 + (i % 3) * 0.05, 0.1 + cos(i * 0.7) * 0.12), hair, Vector3(0.9 + cos(i * 0.7) * 0.5, 0, -sin(i * 0.7) * 1.0)) if hat.is_empty() or i % 3 == 0 else null
-		1: Look.part(head, "tube", Vector3(0.2, 0.75, 0.25), Vector3(0, -0.28, 0.13), hair)
-		2: for x in [-1, 1]:
-			Look.part(head, "ball", Vector3.ONE * 0.09, Vector3(x * 0.27, 0.1, 0.05), hair)
-			Look.part(head, "tube", Vector3(0.02, 0.65, 0.1), Vector3(x * 0.36, -0.22, 0.07), hair, Vector3(0, 0, x * 0.2))
-		3: for x in [-1, 1]: Look.part(head, "ball", Vector3(0.08, 0.17, 0.15), Vector3(x * 0.22, -0.06, 0.03), hair)
-		4:
-			Look.part(head, "ball", Vector3.ONE * 0.1, Vector3(0, 0.2, 0.26), hair)
-			Look.part(head, "tube", Vector3(0.02, 0.75, 0.12), Vector3(0, -0.12, 0.4), hair, Vector3(-0.25, 0, 0))
+	var dark := Models.paint(hair.darkened(0.35))
+	head.add_child(Models.build("h_head", {skin = Models.paint(skin), iris = Fx.glow(eyes, 0.45), irisdark = Fx.glow(eyes.darkened(0.55), 0.2), hair2 = dark}))
+	head.add_child(Models.build("hair_%d%s" % [style, "" if hat.is_empty() else "_hat"], {hair = Models.paint(hair), hair2 = dark, accent = Models.paint(hat[2] if not hat.is_empty() else Color(0.9, 0.25, 0.3))}))
 	if not hat.is_empty(): head.add_child(Look.helm(hat[0], hat[1], hat[2]))
 
 func pose(dt: float, p) -> void:
-	## Follows the player's state. Without a player it just breathes.
+	## Follows the player's state. Without a player it stands at ease.
 	time += dt
 	if relics != null: relics.rotation.y += dt * 0.8
-	var swing := 0.0
+	var w := minf(1.0, 14.0 * dt)
+	var goals := [0.1, -0.06]      # thighs: forward is positive
+	var bends := [-0.14, -0.05]    # knees
 	var lean := 0.0
+	var twist := -0.12
+	var drop := 0.0
+	var wind := 0.0
 	var air := false
 	if p != null:
 		var fast := Vector2(p.velocity.x, p.velocity.z).length()
+		var pace := clampf(fast / 8.0, 0.0, 1.0)
+		var beat: float = p.bob * 1.6
 		air = not p.is_on_floor()
-		swing = sin(p.bob * 1.6) * clampf(fast / 8.0, 0, 1) * 0.85
-		lean = -clampf(-p.velocity.dot(p.global_basis.z), -9, 14) * 0.022
+		lean = -clampf(-p.velocity.dot(p.global_basis.z), -9, 14) * 0.02
 		if p.sprinting: lean = -0.42
-	var w := minf(1.0, 14.0 * dt)
+		twist = sin(beat) * 0.14 * pace
+		wind = pace
+		for i in 2:
+			var phase: float = beat + PI * i
+			goals[i] = sin(phase) * 0.85 * pace + (0.1 if i == 0 else -0.06) * (1.0 - pace) - lean * 0.3
+			bends[i] = -0.14 - (0.95 * maxf(0.0, cos(phase)) + 0.15) * pace
+		drop = -absf(cos(beat)) * 0.03 * pace
+		if p.act in ["cut", "charge", "guard"] and pace < 0.3:  # a fighter's stance
+			goals = [0.42, -0.3]
+			bends = [-0.5, -0.32]
+			drop = -0.07
+		if air:
+			goals = [0.75, -0.15]
+			bends = [-1.15, -0.6]
+		if p.act == "plunge" or p.comet:
+			goals = [0.25, -0.35]
+			bends = [-0.4, -0.3]
+			wind = 1.4
+			lean = -0.75 if p.comet else 0.0
 	for i in 2:
-		var goal := swing * (1 if i else -1)
-		if air: goal = 0.5 if i else -0.35
-		legs[i].rotation.x = lerpf(legs[i].rotation.x, goal, w)
+		legs[i].rotation.x = lerpf(legs[i].rotation.x, goals[i], w)
+		legs[i].rotation.z = (0.05 if i else -0.05)
+		legs[i].position.y = lerpf(legs[i].position.y, HIP + drop, w)
+		knees[i].rotation.x = lerpf(knees[i].rotation.x, bends[i], w)
 	torso.rotation.x = lerpf(torso.rotation.x, lean, w)
-	torso.position.y = 0.72 + sin(time * 2.4) * 0.008
-	left_arm.rotation = left_arm.rotation.lerp(Vector3(1.2 if p != null and p.act == "guard" else -swing * 0.8 + 0.12, 0, -0.18), w)
-	if cape != null: cape.rotation.x = lerpf(cape.rotation.x, 0.12 + absf(lean) * 2.6 + sin(time * 3.0) * 0.05 + (0.5 if air else 0.0), w * 0.6)
+	torso.rotation.y = lerpf(torso.rotation.y, twist, w)
+	torso.position.y = lerpf(torso.position.y, HIP + 0.02 + drop + sin(time * 2.4) * 0.006, w)
+	if head != null: head.rotation = head.rotation.lerp(Vector3(-lean * 0.6 + sin(time * 1.3) * 0.015, -twist * 0.8, 0.0), w)
+	if p == null:  # at ease, elbows a little bent
+		for a in [left_arm, right_arm]:
+			var s := -1.0 if a == left_arm else 1.0
+			a.rotation = Vector3(0.05 + sin(time * 1.6) * 0.02, 0, s * 0.2)
+			a.get_node("Fore").rotation = Vector3(0.38, 0, -s * 0.16)
+	var flutter := sin(time * 7.0) * 0.12 * wind + sin(time * 2.1) * 0.04
+	if cape != null: cape.rotation.x = lerpf(cape.rotation.x, 0.1 - lean * 1.6 + wind * 0.25 + flutter * 0.5 + (0.5 if air else 0.0), w * 0.6)
+	if tail != null:
+		tail.rotation.x = lerpf(tail.rotation.x, 0.12 + wind * 0.95 + flutter + (0.6 if air else 0.0), w * 0.6)
+		tail.rotation.z = lerpf(tail.rotation.z, 0.12 + sin(time * 3.1) * 0.12 * (0.3 + wind), w)
 
-func reach_for(at: Vector3) -> void:
-	## Points the sword arm at a place, given in the torso's space.
-	var way := at - right_arm.position
-	right_arm.quaternion = Quaternion(Vector3.DOWN, way.normalized()) if way.length() > 0.05 else Quaternion.IDENTITY
-	right_arm.scale = Vector3(1, clampf(way.length() / 0.5, 0.7, 1.5), 1)
+func reach_for(arm: Node3D, at: Vector3) -> void:
+	## Puts a hand at a place given in the torso's space. The elbow bends down and outward.
+	var way := at - arm.position
+	var far := maxf(0.08, way.length())
+	var size := clampf(far / (UPPER + LOWER) * 1.01, 1.0, 1.45)
+	var a := UPPER * size
+	var b := LOWER * size
+	far = clampf(far, absf(a - b) + 0.01, a + b - 0.002)
+	var ahead := way.normalized()
+	var side := 1.0 if arm == right_arm else -1.0
+	var pole := Vector3(side * 0.55, -1.0, 0.35)
+	pole = (pole - ahead * pole.dot(ahead)).normalized()
+	var turn := acos(clampf((a * a + far * far - b * b) / (2.0 * a * far), -1.0, 1.0))
+	var elbow := ahead * cos(turn) + pole * sin(turn)          # directions
+	var lower := (ahead * far - elbow * a).normalized()
+	arm.basis = along(elbow, pole)
+	arm.get_child(0).scale.y = size
+	var fore: Node3D = arm.get_node("Fore")
+	fore.position.y = -a
+	fore.scale = Vector3.ONE
+	fore.basis = (along(elbow, pole).inverse() * along(lower, pole)).orthonormalized().scaled_local(Vector3(1, size, 1))
+
+static func along(down: Vector3, back: Vector3) -> Basis:
+	## A limb that points one way, with its back (+Z) as near to another as it can be.
+	var y := -down
+	var z := (back - y * back.dot(y))
+	z = z.normalized() if z.length() > 0.01 else y.cross(Vector3.RIGHT).normalized()
+	return Basis(y.cross(z), y, z)

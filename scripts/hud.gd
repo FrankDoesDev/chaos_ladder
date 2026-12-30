@@ -2,6 +2,7 @@ extends Control
 ## What you see while fighting. Also knows which device you are holding.
 
 const D := preload("res://scripts/data.gd")
+const Events := preload("res://scripts/events.gd")
 const Ui := preload("res://scripts/ui.gd")
 
 class SmallMap extends Control:
@@ -237,11 +238,21 @@ func floor_corner(p) -> void:
 	Ui.picture(self, "climb", Rect2(36, 32, 36, 36), Ui.BRIGHT)
 	Ui.text(self, Vector2(82, 46), head, 21, Ui.BRIGHT, Ui.cinzel)
 	Ui.text(self, Vector2(82, 68), name, 17)
-	for i in game.changes.size():
-		var ch: Dictionary = D.CHANGES[game.changes[i]]
-		Ui.picture(self, game.changes[i], Rect2(34, 92 + i * 32, 26, 26), Color(1, 0.8, 0.55))
-		Ui.text(self, Vector2(70, 111 + i * 32), ch.name, 17, Color(1, 0.85, 0.65), Ui.bold)
-		if title_life > -4.0: Ui.text(self, Vector2(78 + Ui.width_of(ch.name, 17, Ui.bold), 111 + i * 32), ch.text, 15, Color(Ui.PARCHMENT, clampf(title_life + 4.0, 0, 1)))
+	var said: Array = game.changes.map(func(x): return [x, D.CHANGES[x].name, D.CHANGES[x].text, Color(1, 0.55, 0.42) if D.CHANGES[x].has("grim") else Color(1, 0.85, 0.65)])
+	for i in said.size():
+		Ui.picture(self, said[i][0], Rect2(34, 92 + i * 28, 23, 23), said[i][3])
+		Ui.text(self, Vector2(66, 109 + i * 28), said[i][1], 16, said[i][3], Ui.bold)
+		if title_life > -4.0: Ui.text(self, Vector2(74 + Ui.width_of(said[i][1], 16, Ui.bold), 109 + i * 28), said[i][2], 15, Color(Ui.PARCHMENT, clampf(title_life + 4.0, 0, 1)))
+	var x := 34.0  # what hangs over the whole climb
+	for id in ([game.omen] if game.omen != "o_clear" else []) + range(game.scars.size()).map(func(_i): return "cursed"):
+		Ui.picture(self, id, Rect2(x, 96 + said.size() * 28, 23, 23), Color(1, 0.45, 0.4) if id == "cursed" else Ui.ECHO.lightened(0.15))
+		x += 28
+	# The score, and what multiplies it
+	Ui.text(self, Vector2(24 + wide + 16, 46), Ui.commas(int(game.score)), 24, Ui.GOOD if game.beaten else Ui.BRIGHT, Ui.cinzel)
+	Ui.picture(self, "nerve", Rect2(24 + wide + 15, 54, 18, 18), Color(1, 0.55, 0.4))
+	Ui.text(self, Vector2(24 + wide + 38, 69), "x%s" % String.num(game.nerve, 2), 17, Color(1, 0.7, 0.55), Ui.bold)
+	if game.room != null and game.room.get("clock", 0.0) > 0.0:
+		Ui.text(self, Vector2(size.x / 2, 108 if p.relics.size() > 16 else 78), "%.0f" % ceilf(game.room.clock), 44, Color(1, 0.4, 0.3) if game.room.clock < 5.0 and game.room.trial == "swift" else Ui.BRIGHT, Ui.cinzel, 1)
 	var map := Rect2(size.x - 194, 18, 170, 170)
 	Ui.fill(self, map, 14, Color(0.09, 0.085, 0.125, 0.75), Color(0.05, 0.047, 0.07, 0.8))
 	Ui.outline(self, map, 14, Ui.GOLD, 2)
@@ -264,7 +275,7 @@ func enemy_bars(p) -> void:
 		draw_rect(r.grow(2), Color(0, 0, 0, 0.75))
 		draw_rect(Rect2(r.position, Vector2(wide * clampf(e.hp / e.max_hp, 0, 1), 7)), Ui.BRIGHT.lerp(Ui.BLOOD, 0.3) if e.elite else Color(0.85, 0.2, 0.2))
 		if e.element != "": Ui.picture(self, e.element, Rect2(r.position - Vector2(23, 7), Vector2(20, 20)), D.ELEMENTS[e.element].color)
-		if e.elite: Ui.text(self, at - Vector2(0, 11), e.title, 15, Ui.BRIGHT, Ui.bold, 1)
+		if e.elite or e.mini: Ui.text(self, at - Vector2(0, 11), e.title, 15, Ui.BRIGHT, Ui.bold, 1)
 		statuses(e, at - Vector2(0, 38 if e.elite else 22), 20)
 
 func statuses(e, at: Vector2, px: float) -> void:
@@ -294,6 +305,7 @@ func item_lines(item: Dictionary) -> Array:
 	if item.slot == "weapon":
 		var w: Dictionary = D.WEAPONS[item.type]
 		out.append("%.0f damage, %.1f cuts a second" % [item.damage * (1.0 + 0.08 * item.plus), 1.0 / w.time])
+	if item.slot == "offhand" and D.OFFHANDS[item.type].has("text"): out.append(D.OFFHANDS[item.type].text)
 	out.append_array(Array(D.describe(item.mods)))
 	if item.unique != "": out.append(item.unique)
 	return out
@@ -323,7 +335,7 @@ func tooltip(t) -> void:
 		"rune":
 			var info: Dictionary = D.RUNES[t.id]
 			card(t.id, info.name, "Rune for a power", [info.text], t.color, [[names.interact, verb]])
-		"flask": card("flask", "Healing Flask", "You carry %d" % p.flasks, ["Heals 40% of your health, wounds too"], t.color, [[names.interact, verb]])
+		"flask": card("flask", "Healing Flask", "You carry %d" % p.flasks, ["Heals %d%% of your health, wounds too" % roundi(40 * maxf(0.2, 1.0 + p.s("flask")))], t.color, [[names.interact, verb]])
 		"chest": card("chest_box", ["Wooden Chest", "Silver Chest", "Golden Chest"][t.rank], ["Gear or a relic", "Rare gear or a finer relic", "Rare gear and a rare relic"][t.rank], ["You may open only one"] if t.group > 0 else [], t.color, [[names.interact, "Open for %d" % t.cost if t.cost > 0 else "Open"]])
 		"forge": card("temper", "The Forge", "Hot enough for %d more" % t.heat if t.heat > 0 else "Gone cold", ["Temper or reforge a piece, join three, or fuse two matching relics"], t.color, [[names.interact, "Work"]])
 		"shrine":
@@ -337,10 +349,19 @@ func tooltip(t) -> void:
 			elif has[3] != null: keys = [[names.interact, "Replace " + D.POWERS[has[3].id].name], [names.interact_2, "Replace " + D.POWERS[has[2].id].name]]
 			card(t.power, info.name, "Power", [info.text, "%d mana, %.0f seconds" % [info.cost, info.cooldown]], info.color, keys)
 		"ladder":
-			var rows: Array = t.changes.map(func(x): return [x, "%s: %s" % [D.CHANGES[x].name, D.CHANGES[x].text]])
-			var harder: bool = t.changes.size() > game.base_changes()
-			if harder: rows.append(["luck", "Better loot and relics"])
-			card("climb", "Floor %d" % (game.floor_number + 1), "The risky ladder" if harder else "The steady ladder", rows, t.color, [[names.interact, "Climb"]])
+			var way: Dictionary = t.way
+			var Wild = game.Wild
+			var up: int = game.floor_number + (2 if way.prize == "leap" and not way.hidden else 1)
+			if way.hidden:
+				card("hidden", "Floor %d, perhaps" % up, Wild.HIDDEN.name, ["It shows you nothing", "It may ruin this climb. It may be the best thing that ever happened to it"], Color(0.75, 0.7, 0.95), [[names.interact, "Climb"]])
+				return
+			var rows: Array = [["prize" if Wild.PRIZES[way.prize].tier > 0 else "rest", Wild.PRIZES[way.prize].text]]
+			for x in way.changes: rows.append([x, "%s: %s" % [D.CHANGES[x].name, D.CHANGES[x].text]])
+			if way.danger > 0: rows.append(["skull", "Enemies hit %d%% harder and last %d%% longer" % [way.danger * 12, way.danger * 18]])
+			if way.scar != "": rows.append(["cursed", "Scar for the whole climb: " + Wild.SCARS[way.scar].text.to_lower()])
+			if way.danger > 0: rows.append(["nerve", "Your score multiplier grows by %s" % String.num(way.danger * 0.25, 2)])
+			card("climb", "Floor %d" % up, Wild.DANGER[way.danger].name, rows, t.color, [[names.interact, "Climb"]])
+		"event": card(Events.LIST[t.id].art, Events.LIST[t.id].name, "Who knows", [], t.color, [[names.interact, "Go closer"]])
 
 func card(art: String, head: String, sub: String, rows: Array, color: Color, keys: Array) -> void:
 	var wide := maxf(300.0, maxf(Ui.width_of(head, 21, Ui.cinzel), Ui.width_of(sub, 16)) + 116)

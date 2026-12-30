@@ -4,6 +4,44 @@ Newest first. Every version is a git tag: `git checkout v0.4.0` brings that vers
 `git switch -` goes back to where you were. Versions before 0.5.0 were rebuilt from snapshots without
 their pictures, fonts and sounds, so they are for reading, not for playing.
 
+## v0.10.0 - A bigger cast (2026-12-29)
+Asked for: a better hero, even more enemies and relics, no ballooning power, icons of the right size,
+a Comet Rush you can see, a scythe that swings like one.
+- **New hero.** Elbows, knees, real hands, a coat and a scarf, five hairstyles, new ways to stand and run.
+  Long weapons are held in both hands.
+- **14 new enemies**, each with its own trick: letters that dive, toads that pounce, a mole that digs up
+  under you, a crab whose shell turns blades, a chanter that shields others. One new boss, two new mini
+  bosses. Every floor picks its own cast, and new kinds are introduced with a hint.
+- **35 new relics** with models, 127 in all. Most change how you fight and few simply add damage.
+  Four are made at a forge, two are pacts.
+- **Power no longer balloons.** Stacking gives full value at first, then adds less and less (`D.SOFT`).
+  Test climbers past floor 16 used to need 0.05 to 0.09 seconds a kill. Now it is 0.3 to 1.0 or more.
+- **Comet Rush flies.** You become the comet, with fire behind you and a crater where you land.
+- **Scythes and all other blades** turn their edge into the cut, and spins turn the whole body.
+- Signs over pickups and doors are all the same size now, whatever their picture is.
+- Models for the wolves, blades and golems that fight for you.
+- Fixed: for one frame at the start of a climb you saw your sword from the inside.
+- Tests: `charms` checks the new relics and the limits, `RELICS=5 tests/deep.sh` a climber who opens everything.
+
+## v0.9.0 - Wild runs (2026-12-29)
+Asked for: no placeholder sounds, much better models, working dual wield and lantern, doors that show
+what is behind them, a new ladder system, far more items, rooms and events, and a high score.
+- **Ladders are gambles.** Each one names its danger and its prize, from Calm to Mad, and sometimes a
+  black ladder tells you nothing. Every climb starts under an omen, and some dangers leave scars.
+- **High score.** Kills, floors and nerve count. Dangerous ladders raise nerve, which multiplies
+  everything. The best climbs are on the new Records page.
+- **Never the same twice.** 18 events, trials, vaults, hidden doors, roaming enemies, 7 mini bosses,
+  6 kinds of floor plan, new room shapes, larger maps, floor vents.
+- **More to find.** 40 new relics, 4 new weapons (glaive, claws, nodachi, cleaver), 4 new off hands (bell, skull,
+  banner, censer), more runes, powers, traits and unique effects.
+- **New models** for every enemy, your character, all weapons, armor, off hands, chests and relics.
+  Enemies walk, swing their arms and look at you. `art/pipeline` builds all of them:
+  `blender -b --python art/pipeline/build.py -- [names]`.
+- **New sounds** for everything, mixed from CC0 recordings by `sounds/build.py`.
+- Fixed: both hands cut with paired weapons, in third person too. Lanterns hang from their ring and swing.
+- Doors show the symbol of the room behind them.
+- Tests: `wild` and `kin` in the bot, pictures of enemies, hands, armor, ladders and events.
+
 ## v0.8.0 - Soundtrack (2026-12-29)
 Asked for: a chiptune power metal soundtrack.
 - Four songs and a lament, written for the game: "Every Rung Was a Sword" (title), "Steps of Steel"

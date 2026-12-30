@@ -135,3 +135,12 @@ static func gems(ci: CanvasItem, at: Vector2, rarity: int, color: Color) -> void
 	## One to five gems, centered: rarity never depends on color alone.
 	for i in rarity + 1:
 		diamond(ci, at + Vector2((i - rarity / 2.0) * 15, 0), 4.5, color)
+
+static func commas(n: int) -> String:
+	## 12345 as 12,345
+	var s := str(n)
+	var at := s.length() - 3
+	while at > 0:
+		s = s.insert(at, ",")
+		at -= 3
+	return s

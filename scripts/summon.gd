@@ -1,11 +1,13 @@
 extends CharacterBody3D
-## Fights for the player: wolf, blade or golem.
+## Fights for the player: wolf, blade or golem. A double only stands there and is hit instead of you.
 
 const Fx := preload("res://scripts/fx.gd")
+const Models := preload("res://scripts/models.gd")
 const KINDS := {
 	wolf = {life = 30.0, speed = 8.5, hit = 0.75, every = 0.7, reach = 1.5, color = Color(0.4, 0.9, 0.9)},
 	blade = {life = 20.0, speed = 11.0, hit = 0.42, every = 0.55, reach = 1.3, color = Color(1, 0.85, 0.5)},
 	golem = {life = 25.0, speed = 3.4, hit = 2.2, every = 1.6, reach = 2.3, color = Color(0.7, 0.65, 0.55)},
+	double = {life = 3.0, speed = 0.0, hit = 0.0, every = 9.0, reach = 0.0, color = Color(1, 0.96, 0.85)},
 }
 
 var game
@@ -17,6 +19,7 @@ var power := 1.0
 var hp := 9999.0
 var body: Node3D
 var time := randf() * 10.0
+var limbs := []
 
 func setup(new_game, new_kind: String, level: int) -> void:
 	wall_min_slide_angle = 0.0
@@ -30,31 +33,19 @@ func setup(new_game, new_kind: String, level: int) -> void:
 	collision_mask = 1
 	if kind == "golem":
 		hp = game.player.max_hp * 2.5 * power
+	elif kind == "double": hp = game.player.max_hp
 	var shape := CollisionShape3D.new()
 	var b := SphereShape3D.new()
 	b.radius = 0.35
 	shape.shape = b
 	shape.position.y = 0.4
 	add_child(shape)
-	body = Node3D.new()
+	var bright := 0.9 if kind in ["wolf", "blade"] else 0.12
+	body = Models.build("s_" + kind, {main = Fx.glow(info.color, bright), main2 = Fx.glow(info.color.darkened(0.25), bright)})
+	if kind == "double":
+		body.scale = Vector3.ONE * 1.75
 	add_child(body)
-	var skin := Fx.glow(info.color, 0.9 if kind != "golem" else 0.15)
-	match kind:
-		"wolf":
-			body.add_child(Fx.mesh(Fx.box(Vector3(0.35, 0.4, 1.0)), skin, Vector3(0, 0.65, 0)))
-			body.add_child(Fx.mesh(Fx.box(Vector3(0.28, 0.3, 0.45)), skin, Vector3(0, 0.9, -0.65)))
-			for x in [-0.13, 0.13]:
-				for z in [-0.38, 0.38]:
-					body.add_child(Fx.mesh(Fx.box(Vector3(0.09, 0.5, 0.09)), skin, Vector3(x, 0.25, z)))
-		"blade":
-			body.add_child(Fx.mesh(Fx.box(Vector3(0.03, 0.08, 0.9)), skin, Vector3(0, 1.4, 0)))
-			body.add_child(Fx.mesh(Fx.box(Vector3(0.05, 0.28, 0.05)), skin, Vector3(0, 1.4, 0.35)))
-		"golem":
-			body.add_child(Fx.mesh(Fx.box(Vector3(1.3, 1.2, 0.8)), skin, Vector3(0, 1.5, 0)))
-			body.add_child(Fx.mesh(Fx.box(Vector3(0.5, 0.45, 0.5)), skin, Vector3(0, 2.35, 0)))
-			for x in [-1, 1]:
-				body.add_child(Fx.mesh(Fx.box(Vector3(0.4, 1.4, 0.4)), skin, Vector3(x * 0.9, 1.2, 0)))
-				body.add_child(Fx.mesh(Fx.box(Vector3(0.45, 0.9, 0.45)), skin, Vector3(x * 0.35, 0.45, 0)))
+	for c in body.get_children(): if c.name.begins_with("leg_") or c.name.begins_with("arm_"): limbs.append(c)
 
 func _physics_process(dt: float) -> void:
 	if not game.playing():
@@ -65,6 +56,11 @@ func _physics_process(dt: float) -> void:
 	if life <= 0.0 or hp <= 0.0:
 		game.lose_summon(self)
 		return
+	if kind == "double":
+		body.position.y = 0.85 + sin(time * 5.0) * 0.05
+		body.rotation.z = sin(time * 9.0) * 0.08
+		return
+	for i in limbs.size(): limbs[i].rotation.x = lerpf(limbs[i].rotation.x, sin(time * info.speed * 1.6 + PI * (i % 2) + i / 2 * 1.4) * 0.6 * clampf(Vector2(velocity.x, velocity.z).length() / 3.0, 0.0, 1.0), minf(1.0, 14.0 * dt))
 	var foe = null
 	var near := 40.0
 	for e in game.enemies:

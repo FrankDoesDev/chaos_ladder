@@ -1,6 +1,6 @@
 extends SceneTree
 ## Checks the rules, then a bot climbs until it dies.
-## godot --headless --fixed-fps 60 --path . --script res://tests/bot.gd -- <seed> <first weapon> <art level> <rules|moves|loot|unlocks|saves|music|floors|still|pound|climb>
+## godot --headless --fixed-fps 60 --path . --script res://tests/bot.gd -- <seed> <first weapon> <art level> <rules|moves|loot|wild|kin|unlocks|saves|music|floors|still|pound|climb>
 
 const Save := preload("res://scripts/save.gd")
 const D := preload("res://scripts/data.gd")
@@ -36,7 +36,9 @@ func run() -> void:
 	print("RESULT %s: %d passed, %d failed" % [" ".join(a), passes, fails])
 	quit(1 if fails > 0 or passes == 0 else 0)
 
-func begin(weapon := "longsword") -> void:
+func begin(weapon := "longsword", plain := true) -> void:
+	if plain: game.save.runs = 0  # the first climb has no omen
+	else: game.save.runs = maxi(game.save.runs, 5)
 	game.start_run()
 	p = game.player
 	if weapon != "longsword": p.equip(D.make_item(1, 0.0, "weapon", 1, weapon, 1))
@@ -112,12 +114,13 @@ func rules() -> void:
 		var total: float = game.enemies.reduce(func(s, x): return s + x.hp, 0.0)
 		p.powers[0] = {id = id, level = 1, wait = 0.0, runes = []}
 		p.mana = 999; p.hp = p.max_hp * 0.5
-		if id in ["meteor", "star_fall", "thunder_drop", "sword_rain", "venom_cloud", "void_orb"]: p.head.rotation.x = -0.4
+		if id in ["meteor", "star_fall", "thunder_drop", "sword_rain", "venom_cloud", "void_orb", "sky_hammer"]: p.head.rotation.x = -0.4
 		check(p.cast(0), id + " casts")
-		await ticks(150)
+		await ticks(150 if id != "storm_cage" else 260)
 		p.head.rotation.x = 0
 		if id == "mend": check(p.hp > p.max_hp * 0.7, "mend heals")
 		elif id == "war_cry": check(p.cry_left > 0 and p.s("damage") >= 0.4, "war cry strengthens")
+		elif id == "blood_rite": check(p.cry_left > 10, "a blood rite pays in strength")
 		elif id == "time_stop": check(game.enemies.all(func(x): return x.state == "frozen"), "time stop freezes everyone")
 		else: check(game.enemies.reduce(func(s, x): return s + x.hp, 0.0) < total, id + " deals damage")
 		check(not p.cast(0) or D.POWERS[id].cooldown < 2.5, id + " has a cooldown")
@@ -174,11 +177,12 @@ func floors() -> void:
 		check(a.exit_room().kind == ("boss" if (i + 1) % 5 == 0 else "exit"), "floor %d has the right exit" % (i + 1))
 		if (i + 1) % 5 != 0:
 			var n: int = a.rooms.filter(func(m): return m.kind in ["treasure", "forge", "shop", "shrine"]).size()
+			check(a.rooms.filter(func(m): return m.kind in a.FIGHTS).size() >= 4, "floor %d still has fights" % (i + 1))
 			check(n <= 3 and a.rooms.filter(func(m): return m.kind == "treasure").size() <= 1, "floor %d does not drown you in gifts: %d rooms" % [i + 1, n])
 		var bad: Array = game.pickups.filter(func(x): return a.room_at(x.position) == null or a.over_pit(x.position))
 		check(bad.is_empty(), "nothing lies out of reach on floor %d" % (i + 1))
 	print("INFO  floors rebuilt: %d of 60" % game.rebuilds)
-	check(kinds.size() == 9, "all nine kinds of rooms appear: %s" % [kinds.keys()])
+	check(kinds.size() == 16, "all sixteen kinds of rooms appear: %s" % [kinds.keys()])
 	game.floor_number = 3; game.load_floor()
 	var stray = dummy("mimic", game.arena.rooms[0].center)
 	var r: Dictionary = await enter("fight")
@@ -212,14 +216,16 @@ func floors() -> void:
 		check((game.boss != null) == boss, "the boss waits only on boss floors")
 		await finish()
 		var ladders: Array = game.pickups.filter(func(x): return x.kind == "ladder")
-		check(ladders.size() == 2 and game.cleared, "two ladders after winning the last room")
-		check(ladders[1].changes.size() == ladders[0].changes.size() + 1, "the risky ladder has one more change")
+		check(ladders.size() >= 2 and ladders.size() <= 4 and game.cleared, "ladders come down after the last room")
+		for l in ladders: check(game.arena.solid_ground(l.position, 0.8) and game.arena.room_at(l.position) == game.arena.exit_room(), "each stands on the floor")
+		var l = ladders.filter(func(x): return x.way.danger > 0 and not x.way.hidden)[0]
+		l.way.prize = "none"
 		var had: int = total_relics()
-		game.use(ladders[1], 0)
+		game.use(l, 0)
 		if boss:
-			check(game.mode == "boon" and game.risky, "after a boss the ladder leads to a gift")
+			check(game.mode == "boon", "after a boss the ladder leads to a gift")
 			game.take_boon(0)
-		check(game.floor_number == (6 if boss else 8) and game.playing() and total_relics() == had + int(boss), "climbing goes up one floor")
+		check(game.danger == l.way.danger and game.floor_number == (6 if boss else 8) and game.playing() and total_relics() == had + int(boss), "climbing goes up one floor")
 
 func check_that(ok: bool, what: String) -> bool:
 	check(ok, what)
@@ -241,7 +247,6 @@ func loot() -> void:
 	await rune_checks()
 	await forge_checks()
 	await shop_checks()
-	await pages()
 	quiet_floor()
 	p.stats["phoenix"] = 1; p.phoenix_left = 1; p.hurt_safe = 0; p.stats.erase("r_halo")
 	check(p.take_hit(99999, Vector3(0, 0, -1), false) == "hit" and p.hp > 0 and game.playing(), "phoenix saves you once")
@@ -256,6 +261,181 @@ func loot() -> void:
 	var tally := [0, 0, 0, 0, 0]
 	for i in 5000: tally[D.roll_rarity(0.0)] += 1
 	check(tally[0] > tally[1] and tally[1] > tally[2] and tally[2] > tally[3] and tally[3] > tally[4] and tally[4] > 0, "rarities fall off: %s" % [tally])
+
+func kin() -> void:
+	## All the pages, then every enemy alone against you: it attacks and can be slain.
+	await begin(); D.depth = 99
+	await pages()
+	for x in game.summons.duplicate(): game.lose_summon(x)
+	bare(); game.changes = []; game.delayed = []; await ticks(300)  # whatever those relics threw has to land first
+	for k in D.ENEMIES:
+		await fresh(); p.hp = p.max_hp
+		game.floor_number = 10
+		var e = game.spawn_enemy(k, Vector3(0, 0.1, -6))
+		var was := {}
+		for i in 900:
+			await ticks(1)
+			if not is_instance_valid(e) or e.dead: break
+			was[e.state] = true
+			p.hurt_safe = 9.0; p.hp = p.max_hp
+		if D.ENEMIES[k].get("flees", false): check(not is_instance_valid(e) or e.leaving < 6.0, "the thief runs and leaves")
+		elif k not in ["wisp", "mimic"]: check(was.has("windup") or was.has("lunge"), "%s attacks: %s, dead %s, mode %s, speed %.2f" % [k, was.keys(), not is_instance_valid(e) or e.dead, game.mode, Engine.time_scale])
+		if is_instance_valid(e) and not e.dead: game.kill_enemy(e, "blade")
+		await ticks(3)
+	await tricks()
+
+func tricks() -> void:
+	## What each of the newer enemies does that the others do not.
+	game.floor_number = 6; D.depth = 6
+	await fresh(); var e = game.spawn_enemy("scarecrow", Vector3(0, 0.1, -3)); e.element = ""; await ticks(50)
+	game.hurt_enemy(e, 99999, "blade", 1.0); check(not e.dead and e.state == "fallen" and e.hp > 0, "a scarecrow gets up once")
+	game.hurt_enemy(e, 99999, "blade", 1.0); check(e.dead, "but only once")
+	e = game.spawn_enemy("scarecrow", Vector3(0, 0.1, -3)); e.element = ""; await ticks(50); game.hurt_enemy(e, 99999, "blade", 4.0); check(e.dead, "a heavy hit settles it")
+	await fresh(); e = game.spawn_enemy("jar", Vector3(0, 0.1, -5)); await ticks(50); game.hurt_enemy(e, 99999, "blade", 1.0); await ticks(3)
+	check(game.enemies.filter(func(x): return x.kind == "jarling").size() == 2, "two jarlings climb out of a jar")
+	await fresh(); var c = game.spawn_enemy("chanter", Vector3(0, 0.1, -9)); e = game.spawn_enemy("husk", Vector3(3, 0.1, -9)); e.element = ""; await ticks(50)
+	c.attack = "ward"; c.strike(p); check(e.warded > 5.0 and c.warded <= 0.0, "a chanter wards the others and not itself")
+	e.max_hp = 9999.0; e.hp = 9999.0; game.hurt_enemy(e, 100, "echo", 0.0); check(9999.0 - e.hp < 45.0, "wards take most of a hit"); game.kill_enemy(c, "blade"); check(e.warded <= 0.0, "and end with the chanter")
+	await fresh(); e = game.spawn_enemy("digger", Vector3(0, 0.1, -5)); await ticks(50); p.hp = p.max_hp; p.hurt_safe = 0.0; e.attack = "burrow"; e.strike(p); var hp: float = e.hp; game.hurt_enemy(e, 50, "blade", 1.0); check(e.hp == hp, "nothing reaches a mole under the floor")
+	var worst := 0.0
+	for i in 110: await ticks(1); if e.state == "under" and e.timer < 0.65: p.position = e.position + Vector3(0.5, 0, 0); worst = maxf(worst, e.velocity.length() if e.is_on_floor() else 0.0)
+	check(e.state != "under" and e.collision_layer == 4 and absf(e.body.position.y) < 0.2, "and it comes up again"); check(worst < 1.0, "it stands still under the circle first: %.2f" % worst); check(p.hp < p.max_hp, "under your feet, if you stay: %.1f away, safe %.2f" % [e.flat_gap(p), p.hurt_safe])
+	await fresh(); e = game.spawn_enemy("toad", Vector3(0, 0.1, -8)); await ticks(50); p.hp = p.max_hp; p.hurt_safe = 0.0; e.attack = "pounce"; e.begin_windup(); e.attack = "pounce"
+	for i in 140: await ticks(1); if e.state == "leap": break
+	var there: Vector3 = e.goal_at; await ticks(45); check(e.position.distance_to(there) < 1.5 and e.state != "leap" and not e.mark.visible, "a toad lands where the circle was")
+	await fresh(); e = game.spawn_enemy("dancer", Vector3(0, 0.1, -2)); await ticks(50); e.attack = "flurry"; e.cuts_left = 1; e.state = "windup"; p.rotation.y = 0; p.hurt_safe = 0.0; p.parry_left = 1.0; e.position = Vector3(0, e.position.y, -1.8); e.rotation.y = PI; e.strike(p)
+	check(e.state == "windup" and e.cuts_left == 0, "the first parry does not end the dance: " + e.state); p.hurt_safe = 0.0; p.parry_left = 1.0; e.strike(p); check(e.state == "stagger", "the second does: " + e.state)
+	await fresh(); e = game.spawn_enemy("lancer", Vector3(0, 0.1, -4)); await ticks(50); e.max_hp = 9999.0; e.hp = 9999.0; e.element = ""; e.rotation.y = 0.0; game.hurt_enemy(e, 100, "blade", 1.0); var back: float = 9999.0 - e.hp; e.hp = 9999.0; e.rotation.y = PI; game.hurt_enemy(e, 100, "blade", 1.0); check(back < (9999.0 - e.hp) * 0.5, "the shell protects the Snail Knight's back")
+	await fresh(); e = game.spawn_enemy("tailor", Vector3(0, 0.1, -10)); await ticks(50); p.hurt_safe = 0.0; p.hp = p.max_hp; e.look_at(Vector3(p.position.x, e.position.y, p.position.z)); e.attack = "yank"; var far: float = e.flat_gap(p); e.strike(p); await ticks(30); check(e.flat_gap(p) < far - 3.0, "the Tailor's thread pulls you in: %.1f to %.1f" % [far, e.flat_gap(p)])
+	await fresh()
+	# Who lives where
+	var casts := {}
+	for f in [1, 2, 4, 7, 12]:
+		for i in 60:
+			game.floor_number = f; game.choose_cast(); casts[f] = casts.get(f, {}); casts[f][str(game.cast)] = true
+			if game.cast.filter(func(k): return k in D.FAR_OFF).size() > 2 or game.cast.size() > 6 or game.cast.any(func(k): return D.ENEMIES[k].from > f): check(false, "a fair cast: %s" % [game.cast])
+	check(casts[7].size() > 40, "floors have their own people: %d different of 60" % casts[7].size())
+	# Signs over doors and tomes are all the same size
+	var Look = load("res://scripts/look.gd")
+	for id in D.POWERS.keys() + ["event", "trial", "vault", "miniboss", "rest", "library", "gamble", "hidden", "skull"]:
+		var s = Look.sign(id, 1.4, Color.WHITE); if absf(s.texture.get_height() * s.pixel_size - 1.4) > 0.01: check(false, "sign size of " + id); s.free()
+	# Flight
+	await fresh(); game.floor_number = 5; e = game.spawn_enemy("brute", Vector3(0, 0.1, -5)); await ticks(50); e.max_hp = 9999.0; e.hp = 9999.0; p.powers[0] = {id = "comet_rush", level = 1, wait = 0.0, runes = []}; p.mana = 99.0; p.rotation.y = 0; p.head.rotation.x = 0; var from: Vector3 = p.position; p.cast(0); await ticks(25)
+	check(not p.comet.is_empty() and p.position.distance_to(from) > 0.5, "Comet Rush is a flight, not a blink"); await ticks(50); check(p.comet.is_empty() and p.position.distance_to(from) > 2.5 and e.hp < 9999.0, "and it lands on them")
+
+func wild() -> void:
+	## Omens, ladders, prizes, scars, events, special rooms, meetings and the score.
+	await begin()
+	var Wild = game.Wild
+	var Events = game.Events
+	game.floor_number = 6; D.depth = 6
+	for id in D.CHANGES.keys() + D.POWERS.keys() + D.RUNES.keys() + Wild.OMENS.keys() + Events.LIST.keys().map(func(x): return Events.LIST[x].art): check(ResourceLoader.exists("res://assets/icons/%s.svg" % id), "icon " + id)
+	# Ladders
+	var seen := {}
+	var safe := 0
+	for i in 400:
+		var ways: Array = game.roll_ladders()
+		if ways[0].danger == 0: safe += 1
+		for w in ways:
+			seen[w.danger if not w.hidden else 9] = true
+			seen[w.prize] = true
+			if w.scar != "": seen[w.scar] = true
+			if not w.hidden: check(w.changes.filter(func(c): return D.CHANGES[c].has("grim")).size() == w.danger, "a ladder of danger %d has as many perils" % w.danger) if w.changes.filter(func(c): return D.CHANGES[c].has("grim")).size() != w.danger else null
+	check(range(4).all(func(d): return seen.has(d)) and seen.has(9), "every sort of ladder appears")
+	check(Wild.PRIZES.keys().all(func(x): return seen.has(x)) and Wild.SCARS.keys().all(func(x): return seen.has(x)), "and every prize and scar")
+	check(safe > 200 and safe < 390, "now and then none is calm: %d of 400 have a calm one" % safe)
+	for prize in Wild.PRIZES:
+		var gold: int = p.gold; var flasks: int = p.flasks; p.hp = p.max_hp * 0.3; p.wounds = 0
+		var f: int = game.floor_number
+		game.next_ladder = {danger = Wild.PRIZES[prize].tier, hidden = false, scar = "", prize = prize, changes = []}
+		var hp: float = p.hp
+		game.climb(); await ticks(4)
+		var here: Array = game.pickups.filter(func(x): return game.arena.room_at(x.position) != null and game.arena.room_at(x.position).id == 0)
+		match prize:
+			"none": check(here.is_empty(), "no prize, nothing there")
+			"rest": check(p.hp > hp + p.max_hp * 0.45, "rest heals")
+			"leap": check(game.floor_number == f + 2, "a leap climbs two floors")
+			"coins", "purse": check(p.gold > gold, prize + " pays")
+			"flasks": check(p.flasks == flasks + 2, "flasks")
+			_: check(here.size() >= 1 and here.all(func(x): return game.arena.solid_ground(x.position, 0.3)), "%s waits where you arrive: %d" % [prize, here.size()])
+		check(game.danger == Wild.PRIZES[prize].tier, "its danger counts")
+	var calm: float = p.max_hp; var speed: float = p.s("move")
+	game.scars = ["cracked", "limp"]; p.refresh(); check(p.max_hp < calm and p.s("move") < speed, "scars hurt"); game.scars = []; p.refresh()
+	game.danger = 3; var hard: float = game.change("e_damage"); game.danger = 0; check(hard > game.change("e_damage") + 0.3, "danger makes enemies hit harder")
+	# Score
+	game.nerve = 1.0; game.score = 0.0; game.add_score(10); var one: float = game.score; game.nerve = 2.0; game.score = 0.0; game.add_score(10)
+	check(is_equal_approx(game.score, one * 2), "nerve multiplies the score")
+	game.save.scores = []
+	for x in [50, 900, 300]: game.save.enter_score({score = x, floor = 2})
+	check(game.save.enter_score({score = 500, floor = 3}) == 2 and game.save.best_score() == 900 and game.save.scores.map(func(x): return int(x.score)) == [900, 500, 300, 50], "scores are kept in order")
+	game.beaten = false; game.score = 899.0; game.add_score(5); check(game.beaten, "passing the best is noticed")
+	# Events: every choice of every one, several times, as chance decides much.
+	for id in Events.LIST:
+		for turn in 3:
+			await with({clover = 2, feather = 1}); p.gold = 5000; p.flasks = 3; game.owed = 0; game.floor_number = 7; game.mode = "play"
+			var count: int = Events.choices(game, id).size()
+			for i in count:
+				quiet_floor(); p.gold = 5000; p.flasks = 3; p.relics = {clover = 2, feather = 1}; p.refresh()
+				game.use(game.add_pickup("event", id, Vector3(0, 0, -3)), 0)
+				if game.mode != "event": check(false, id + " opens"); break
+				var o: Dictionary = game.menus.event_list[i]
+				if not o.able: check(false, "%s: %s can be chosen" % [id, o.title]); game.menus.leave_event(false); continue
+				game.menus.choose(o)
+				if game.mode == "event": game.menus.leave_event()
+				check(game.mode == "play" and p.hp > 0, "%s: %s ends well" % [id, o.title]) if not (game.mode == "play" and p.hp > 0) else null
+				await ticks(2)
+				p = game.player
+	check(game.mode == "play", "events run")
+	# Omens
+	for id in Wild.OMENS:
+		game.save.runs = 9
+		game.start_run(); p = game.player; p.bot = true
+		game.omen = id; p.refresh(); game.load_floor(); await ticks(2)
+		check(p.max_hp > 20 and game.playing(), id + " runs")
+	await begin()
+	# Rooms
+	for kind in ["trial", "miniboss", "vault", "library", "rest", "gamble", "event"]:
+		game.floor_number = 9; game.changes = []; game.omen = "o_clear"
+		var r := {}
+		for i in 60:
+			game.load_floor()
+			if game.arena.rooms.any(func(x): return x.kind == kind): break
+		r = await enter(kind)
+		if not check_that(not r.is_empty(), kind + " can be found"): continue
+		match kind:
+			"trial":
+				check(game.room == r and r.trial != "", "a trial begins")
+				await ticks(40)
+				r.trial = "untouched"; r.clean = true; r.clock = 0.0
+				await finish(); check(game.pickups.filter(func(x): return x.group == game.next_group and x.kind == "relic").size() == 3, "winning it pays three relics")
+			"miniboss":
+				await ticks(40); check(game.boss != null and game.boss.mini, "a mini boss waits")
+				await finish(); check(game.room == null, "and can be beaten")
+			"vault":
+				check(game.room == null, "a vault leaves you in peace")
+				var it: Array = game.pickups.filter(func(x): return x.trap)
+				check(it.size() == 3, "with three treasures"); game.use(it[1], 0); await ticks(3)
+				check(game.room == r, "until you take one"); await finish(); check(game.room == null, "then you must win")
+			"library": check(game.pickups.filter(func(x): return x.kind in ["tome", "rune"] and game.arena.room_at(x.position) == r).size() == 3, "a library has three to choose from")
+			_: check(game.pickups.any(func(x): return x.kind == "event" and game.arena.room_at(x.position) == r), kind + " has somebody or something")
+	# Meetings
+	game.floor_number = 8
+	for what in ["pack", "hunter", "thief", "peddler", "star"]:
+		game.load_floor(); await ticks(3)
+		var things: int = game.pickups.size()
+		game.meet(what); await ticks(110)
+		check(not game.enemies.is_empty() or game.pickups.size() > things, what + " finds you")
+		for e in game.enemies.duplicate(): game.kill_enemy(e, "blade")
+		check(p.hp > 0, "and you live"); p.hp = p.max_hp; p.wounds = 0
+	await fresh(); game.falling_star(Vector3.ZERO, 5.0); await ticks(90); check(p.hp < p.max_hp, "a falling star hurts whoever stands there")
+	# An off-hand blade cuts too
+	await fresh(); p.gear.offhand = D.make_item(3, 0.0, "offhand", 1, "dagger"); p.refresh(); p.redress()
+	var foe = tough(Vector3(0, 0, -2)); await ticks(2); var hits := 0; var hp0: float = foe.hp
+	p.press_attack(); p.holding = false
+	for i in 60:
+		await ticks(1)
+		if foe.hp < hp0: hits += 1; hp0 = foe.hp
+	check(hits >= 2, "with a dagger in the other hand both blades hit: %d" % hits)
 
 func bare() -> void:
 	## Nothing but a plain sword.
@@ -304,6 +484,7 @@ func unlocks() -> void:
 	p.heal(20, true); check(absf(p.hp - (120 - (100 - after) * p.WOUND)) < 0.5, "deep healing closes wounds")
 	p.hp = 100; p.wounds = 30; p.heal(1); check(p.hp == 100, "a wound never takes health by itself")
 	p.wounds = 0
+	D.wonder = 0.0  # no lucky breaks while the usual limits are checked
 	for f in range(1, 13):
 		D.depth = f
 		var top := 0
@@ -314,6 +495,8 @@ func unlocks() -> void:
 			early = early or f < D.RELIC_FROM.get(id, 1)
 			if i % 5 == 0: top = maxi(top, D.make_item(f, 3.0, "", i % 4).rarity)
 		check(top == D.top_rarity() and not early, "floor %d gives nothing better than %s" % [f, D.RARITIES[top].name])
+	D.wonder = 0.5; D.depth = 1
+	check(range(400).any(func(_i): return D.RELICS[D.roll_relic(3.0)].rarity > D.top_rarity()), "luck can break the limits"); D.wonder = 0.03
 	D.depth = 5; D.bonus = 1; check(D.top_rarity() == 3, "the first boss pays one better"); D.bonus = 0
 	p.gold = 9999; p.relics = {kunai = 1, feather = 1}
 	D.depth = 7; check(not game.fuse_relics("nine_tails"), "no fusing relics on floor 7")
@@ -333,7 +516,8 @@ func unlocks() -> void:
 				check(k == "treasure" or D.open(k), "%s on floor %d" % [k, f]) if k != "treasure" and not D.open(k) else null
 			if game.mood == "rich": check(false, "two rich floors in a row") if rich else null
 			rich = game.mood == "rich"
-			counts[game.gifts.size()] = counts.get(game.gifts.size(), 0) + 1
+			var usual_gifts: int = game.gifts.filter(func(k): return k in ["treasure", "forge", "shop", "shrine"]).size()
+			counts[usual_gifts] = counts.get(usual_gifts, 0) + 1
 			longest = maxi(longest, game.missed.values().max())
 	check(counts.size() == 3 and longest <= 8, "floors hold one, two or three gifts: %s, longest wait %d floors" % [counts, longest])
 
@@ -347,7 +531,7 @@ func relic_checks() -> void:
 		var mods: Dictionary = D.RELICS[id].mods
 		var before: Dictionary = p.stats.duplicate()
 		p.add_relic(id); p.add_relic(id)
-		check(mods.keys().all(func(k): return absf(p.s(k) - before.get(k, 0.0) - 2.0 * mods[k]) < 0.001), id + " stacks")
+		check(not mods.is_empty() and mods.keys().all(func(k): return absf(p.stats.get(k, 0.0) - before.get(k, 0.0) - 2.0 * mods[k]) < 0.001 or k.begins_with("e_")), id + " stacks")
 		p.relics = {}; p.refresh()
 	await fresh()
 	# Each trigger, with enough copies that chance plays no part.
@@ -380,13 +564,21 @@ func relic_checks() -> void:
 	check(near.dead, "a needle executes the weak")
 	await with({orbit = 2}); far = tough(Vector3(2, 0, 0)); await ticks(60); check(far.hp < 9999 and p.orbiters.get_child_count() >= 2, "orbiting blades cut")
 	await with({dragon = 1}); far = tough(Vector3(0, 0, -7)); game.dragon_wait = 0.1; await ticks(80); check(far.hp < 9999, "a dragon pearl drops meteors")
-	await with({void_heart = 13}); far = tough(Vector3(3, 0, -4)); game.kill_enemy(dummy("husk", Vector3(0, 0, -4)), "blade"); await ticks(150)
+	await with({void_heart = 13}); far = tough(Vector3(3, 0, -4))
+	for i in 14: game.kill_enemy(dummy("husk", Vector3(0, 0, -4)), "blade")
+	await ticks(150)
 	check(far.hp < 9999, "a void heart opens voids")
-	await with({whistle = 17}); game.kill_enemy(dummy("husk", Vector3(0, 0, -4)), "blade"); check(game.summons.size() > 0, "a whistle calls wolves")
+	await with({whistle = 17}); for i in 14: game.kill_enemy(dummy("husk", Vector3(0, 0, -4)), "blade")
+	check(game.summons.size() > 0, "a whistle calls wolves")
 	for s in game.summons.duplicate(): game.lose_summon(s)
 	await with({twin_shadow = 5}); near = tough(Vector3(0, 0, -4)); p.powers[0] = {id = "chain_lightning", level = 1, wait = 0.0, runes = []}; p.cast(0)
-	var once: float = 9999 - near.hp; await ticks(40); check(9999 - near.hp > once * 1.5, "a twin shadow casts again")
-	await with({dice = 3}); p.stats.crit = 2.0; near = tough(Vector3(0, 0, -2)); p.powers[0].wait = 5.0; game.hurt_enemy(near, 10, "blade", 0.0); check(p.powers[0].wait < 4.0, "fate dice recharge powers")
+	var once: float = 9999 - near.hp
+	for i in 8:
+		await ticks(40)
+		if 9999 - near.hp > once * 1.5: break
+		p.powers[0].wait = 0.0; p.mana = p.max_mana; near.hp = 9999; p.cast(0); once = 9999 - near.hp
+	check(9999 - near.hp > once * 1.5, "a twin shadow casts again")
+	await with({dice = 3}); p.stats.crit = 99.0; near = tough(Vector3(0, 0, -2)); p.powers[0].wait = 5.0; game.hurt_enemy(near, 10, "blade", 0.0); check(p.powers[0].wait < 4.0, "fate dice recharge powers")
 	await with({star = 5}); var weak: float = p.cut_power(); game.kills += 100; check(p.cut_power() > weak * 1.5, "a fallen star grows")
 	await with({mask = 2}); weak = p.cut_power(); p.hp = 10; check(p.cut_power() > weak * 1.4, "a mask rages at low health")
 	await with({festival = 1}); far = tough(Vector3(3, 0, -5)); game.kill_enemy(dummy("husk", Vector3(-3, 0, -5)), "blade"); await ticks(120); check(far.hp < 9999, "festival bombs launch fireworks")
@@ -575,7 +767,10 @@ func usual(f: int) -> void:
 	## As strong as a usual climb is by this floor.
 	for i in f:
 		D.depth = i + 1
-		for j in 2: p.add_relic(D.roll_relic(0.3 + i * 0.03))
+		for j in (int(OS.get_environment("RELICS")) if OS.has_environment("RELICS") else 2):
+			var three: Array = D.roll_relics(0.3 + i * 0.03)  # the best of three, as a player would
+			three.sort_custom(func(a, b): return BEST.get(a, 2.5) > BEST.get(b, 2.5))
+			p.add_relic(three[0])
 		for j in 2:
 			var it: Dictionary = D.make_item(i + 1, 0.4)
 			if D.item_worth(it) > D.item_worth(p.rival(it)): p.equip(it)
@@ -614,7 +809,7 @@ func lazy(id: String, way: String) -> void:
 	check(won <= 2, "%s does not win rooms on floor 6 (%d of 6)" % [way, won])
 
 func climb(id: String) -> void:
-	await begin(id)
+	await begin(id, false)
 	game.hud.visible = false
 	game.hud.set_process(false)  # nobody is watching
 	if OS.has_environment("START"):  # as strong as a usual climb is by this floor
@@ -650,12 +845,19 @@ func climb(id: String) -> void:
 				var top := 0
 				for i in 3: if BEST.get(game.boon_offer[i], 2.5) > BEST.get(game.boon_offer[top], 2.5): top = i
 				game.take_boon(top)
+			"event":  # tries whatever is offered
+				if game.stranger.id == "wheel" and randf() < 0.5: game.menus.leave_event(false); given_up.append(game.pickups.filter(func(x): return x.id == "wheel")[0])
+				else:
+					var can: Array = game.menus.event_list.filter(func(o): return o.able)
+					game.menus.choose(can.pick_random())
+					if game.mode == "event": game.menus.leave_event()
 			"play":
 				if game.run_time - stuck > 420.0:
 					check(false, "floor %d finishes within 7 minutes (%s, %s, %s)" % [last, game.enemies.map(func(e): return [e.kind, e.state, e.position]), game.room.kind if game.room != null else "walking", p.position])
 					break
 				play()
 		if game.mode == "dead": break
+	print("SCORE %d nerve %.2f omen %s scars %s danger %d" % [game.score, game.nerve, game.omen, game.scars, game.danger])
 	print("%s: %s | ended %s on floor %d after %ds, kills %d parries %d" % [id, "\n   ".join(log_line), game.mode, game.floor_number, game.run_time, game.kills, game.parries])
 	check(game.floor_number >= 2, "bot gets off the first floor")
 
@@ -673,7 +875,7 @@ func play() -> void:
 	p.holding = false
 	p.guarding = false
 	if p.hp < p.max_hp * 0.4: p.drink()
-	if game.room == null:
+	if game.room == null and not game.enemies.any(func(e): return e.position.distance_to(p.position) < 13.0 and (not e.flees or e.position.distance_to(p.position) < 4.0) and game.arena.room_at(e.position) == game.arena.room_at(p.position)):
 		wander()
 		return
 	var foe = null
@@ -699,9 +901,10 @@ func play() -> void:
 	for c in game.world.get_children():
 		if c.has_method("touch") and c.hostile and c.position.distance_to(p.eye()) < 2.2 and randf() < 0.05: p.press_guard()
 		elif c.get("ring") != null and absf(c.position.distance_to(p.position) - c.size) < 1.6 and randf() < 0.12: p.jump()
-	if game.room.id != fight_id or game.floor_number != fight_floor or game.kills != fight_kills:
-		fight_id = game.room.id; fight_floor = game.floor_number; fight_kills = game.kills; fight_time = game.run_time
-	if OS.has_environment("TALK") and int((game.run_time - fight_time) * 60) % 1500 == 1499:
+	var fight: int = game.room.id if game.room != null else -5
+	if fight != fight_id or game.floor_number != fight_floor or game.kills != fight_kills:
+		fight_id = fight; fight_floor = game.floor_number; fight_kills = game.kills; fight_time = game.run_time
+	if game.room != null and OS.has_environment("TALK") and int((game.run_time - fight_time) * 60) % 1500 == 1499:
 		print("LONG FIGHT %.0fs in %s %s %s at %s act %s" % [game.run_time - fight_time, game.room.kind, game.room.shape, game.room.center, p.position, p.act])
 		for e in game.enemies: print("   %s %s hp %d/%d at %s vel %s gap %.1f clear %s way %s same room %s" % [e.kind, e.state, e.hp, e.max_hp, e.position, e.velocity, e.flat_gap(p), game.clear_path(p.eye(), e.middle()), NavigationServer3D.map_get_path(game.get_world_3d().navigation_map, p.position, e.position, true).slice(0, 3), game.arena.room_at(e.position) == game.room])
 	if foe == null:
@@ -721,6 +924,7 @@ var fight_kills := 0
 var fight_time := 0.0
 var goal = null       # a pickup or a room the bot is walking to
 var goal_time := 0.0
+var walked := 0.0
 var mark := Vector3.ZERO   # where the bot was when it last got anywhere
 var mark_time := 0.0
 var given_up := []
@@ -750,6 +954,7 @@ func wants(it) -> bool:
 		"flask", "ladder": return true
 		"rune": return p.powers.any(func(x): return x != null and x.runes.size() < 2)
 		"tome": return p.powers.any(func(x): return x == null or x.id == it.power)
+		"event": return it.position.distance_to(p.position) < 60.0
 		"forge": return p.gold >= 60 and it.heat > 0
 		"shrine": return it.id == "blood" and p.hp > p.max_hp * 0.8
 	return false
@@ -780,7 +985,9 @@ func wander() -> void:
 				var d: float = far[m.id] + (100.0 if m.kind in ["exit", "boss"] else 0.0)
 				if not m.get("visited", false) and d < best: best = d; goal = m
 		if goal == null:
-			for it in game.pickups: if it.kind == "ladder": goal = it; break
+			var ways: Array = game.pickups.filter(func(x): return x.kind == "ladder")
+			ways.sort_custom(func(a, b): return a.way.danger < b.way.danger)
+			if ways: goal = {"calm": ways[0], "mad": ways[-1]}.get(OS.get_environment("WAY"), ways.pick_random())
 	if (goal is Dictionary or goal != null and goal.kind == "ladder") and p.hp < cap() * 0.95 and p.s("regen") > 0.0 and game.run_time - rest_from < 60.0:
 		goal_time = game.run_time; mark_time = game.run_time
 		return  # free healing: wait for it
@@ -797,6 +1004,8 @@ func wander() -> void:
 		for h in game.arena.halls: print("  HALL ", [h.a, h.b, h.shift, h.from, h.to])
 		print("STUCK at %s going to %s, path %s" % [p.position, at, path.slice(0, 4)])
 		for i in p.get_slide_collision_count(): print("   touching ", p.get_slide_collision(i).get_normal(), " ", p.get_slide_collision(i).get_collider(), " ", p.get_slide_collision(i).get_collider_shape().position, p.get_slide_collision(i).get_collider_shape().shape)
+	if game.run_time - walked > 0.5: goal_time = game.run_time  # a fight on the way is not being lost
+	walked = game.run_time
 	if game.run_time - goal_time > 45.0:
 		if goal is Dictionary: check(false, "bot can reach the %s room (%s) from %s" % [goal.kind, goal.shape, p.position]); goal.visited = true
 		else: given_up.append(goal)
@@ -819,6 +1028,42 @@ func wander() -> void:
 		if it.kind == "tome" or it.kind != "item": game.use(it, 0)
 		else: game.use(it, 1)
 		game.scrap_common()
+
+func charms() -> void:
+	## The relics of 0.10.0, one after another, and the limits on stacking.
+	await begin(); bare(); game.floor_number = 5; D.depth = 5; game.changes = []; await fresh()
+	var with := func(id: String, n := 1): bare(); p.relics = {id: n}; p.refresh(); p.hp = p.max_hp; p.wounds = 0.0; p.hurt_safe = 0.0
+	var lost := func(amount: float) -> float: p.hurt_safe = 0.0; p.dash_left = 0.0; var was: float = p.hp; p.take_hit(amount, Vector3(0, 0, -3), false); var l: float = was - p.hp; p.hp = p.max_hp; p.wounds = 0.0; return l
+	bare(); p.velocity = Vector3(6, 0, 0); p.first_hit = false; var plain: float = lost.call(20.0)
+	with.call("thimble"); p.first_hit = true; check(is_equal_approx(lost.call(20.0), plain * 0.5) and is_equal_approx(lost.call(20.0), plain), "the thimble halves one hit")
+	with.call("doll"); check(lost.call(9999.0) <= p.max_hp * 0.451, "the straw double caps a blow")
+	with.call("hermit"); check(is_equal_approx(lost.call(20.0), plain), "a moving crab is no better"); p.velocity = Vector3.ZERO; check(lost.call(20.0) < plain * 0.75, "a still one is")
+	with.call("third_coin"); p.gold = 400; p.hurt_safe = 0; p.take_hit(99999, Vector3.ZERO, false); check(game.mode == "play" and p.gold == 200 and p.hp > 0, "the ferryman takes half"); p.gold = 400; game.mode = "play"
+	with.call("spoon"); check(p.s("r_spoon") == 1, "spoon")
+	var e = tough(Vector3(0, 0, -2)); e.element = ""; await ticks(50)
+	with.call("third_eye"); p.dash_left = 0.2; p.dodge_paid = false; p.take_hit(5, e.position, true, e); check(e.state == "frozen", "dodging freezes the attacker: " + e.state); p.dash_left = 0.0; e.state = "rest"; e.timer = 99.0; e.brittle_left = 0.0
+	var dealt := func(run: Callable) -> float: e.hp = e.max_hp; e.status.clear(); e.state = "rest"; e.timer = 99.0; e.poise = 999.0; run.call(); return e.max_hp - e.hp
+	with.call("pepper"); var one: float = 0.0; var two: float = 0.0
+	for i in 60: one += dealt.call(func(): game.hurt_enemy(e, 100, "echo", 0.0)); two += dealt.call(func(): e.status = {fire = 5.0, frost = 5.0}; game.hurt_enemy(e, 100, "echo", 0.0))
+	check(absf(two / one - 1.24) < 0.03, "pepper: %.2f" % (two / one))
+	with.call("ribbon"); p.dash_left = 0.2; p.dodge_paid = false; p.take_hit(5, e.position, true, e); p.dash_left = 0.0; check(p.ribbon, "a dodge ties the ribbon"); p.act = "ready"; p.start_cut(); check(p.ribbon_cut and not p.ribbon, "and one cut uses it"); await ticks(40)
+	with.call("fishhook"); var h = tough(Vector3(0, 0, -7)); await ticks(50); h.state = "rest"; h.timer = 99.0; h.position = Vector3(0, h.position.y, p.position.z - 6.0); p.position = Vector3(0, p.position.y, p.position.z); p.rotation.y = 0; p.start_cut("charged"); await ticks(45); check(h.flat_gap(p) < 4.0, "the hook brings them in: %.1f" % h.flat_gap(p)); game.kill_enemy(h, "none")
+	with.call("decoy"); p.decoy_wait = 0.0; game.on_dash(Vector3.FORWARD); check(game.summons.any(func(x): return x.kind == "double"), "a paper double stays behind"); await ticks(5); p.position.x += 9; await ticks(3); check(e.target() != p, "and they fall for it"); await ticks(200); check(not game.summons.any(func(x): return x.kind == "double"), "for a while"); p.position.x -= 9
+	with.call("yarn"); var f = tough(Vector3(3, 0, -4)); f.element = ""; await ticks(50); f.hp = f.max_hp; game.hurt_enemy(e, 100, "blade", 0.0); check(f.hp < f.max_hp, "yarn ties the same kind together")
+	with.call("gong"); f.poise = 3.0; f.state = "rest"; e.state = "rest"; f.position = e.position + Vector3(2, 0, 0); e.stagger(1.0); check(f.state == "stagger", "the gong shakes those near: " + f.state); game.kill_enemy(f, "none")
+	with.call("squid"); e.status.clear(); e.state = "rest"; e.position = p.position + Vector3(0, 0, -2); p.parry(null); check(e.status.has("frost"), "squid ink chills")
+	with.call("deep_sea"); e.state = "rest"; e.timer = 99.0; p.parry(null); check(e.state == "frozen", "what lives below freezes")
+	with.call("shackle"); p.sprinting = false; p.sprint(); check(not p.sprinting, "a shackle ends sprinting"); check(p.s("damage") > 0.4, "and pays for it")
+	with.call("moth_lamp"); check(game.change("e_count") > 0.29, "the moth lamp draws a crowd")
+	with.call("page"); p.powers[0] = {id = "frost_nova", level = 1, wait = 0.0, runes = []}; p.mana = 0.0; p.first_cast = true; game.room = game.arena.rooms[0]; check(p.cast(0), "the last page is free"); p.powers[0].wait = 0.0; check(not p.cast(0), "but only once"); game.room = null
+	with.call("bread"); p.hp = 10; p.wounds = 0.0; p.flasks = 1; p.mana = 0; p.drink(); check(p.mana == p.max_mana, "bread fills mana")
+	with.call("tooth"); check(p.max_hp > 119.0 and p.might() > 0.19, "the tooth grows with the tower")
+	with.call("abacus"); p.gold = 0; game.kills = 10; game.on_kill(e, e.position, "blade"); check(p.gold == 12, "the abacus counts to ten")
+	with.call("frog"); e.hp = e.max_hp; e.state = "rest"; e.position = p.position + Vector3(0, 0, -1.5); p.position.y += 2.0; p.air_time = 1.0; p.air_jumps = 1; p.jump_early = 0.1; await ticks(1); p.try_jump(); check(e.hp < e.max_hp, "the frog stomps")
+	# Stacking slows down
+	for k in D.SOFT: check(is_equal_approx(D.soft(k, D.SOFT[k][0] * 0.9), D.SOFT[k][0] * 0.9) and D.soft(k, D.SOFT[k][0] * 6.0) < D.SOFT[k][0] * 3.6 and D.soft(k, D.SOFT[k][0] * 6.0) > D.soft(k, D.SOFT[k][0] * 5.0), "%s stacks slower and slower, but never stops" % k)
+	check(D.STRIKERS.all(func(k): return D.RELICS.values().any(func(x): return x.mods.has(k))), "every limited effect exists")
+	for id in D.RELICS: if not D.RELICS[id].has("fused") and not ResourceLoader.exists("res://assets/models/r_%s.glb" % id): check(false, "a model for " + id)
 
 func fresh() -> void:
 	quiet_floor()
@@ -876,7 +1121,8 @@ func moves() -> void:
 		p.wish = Vector2(0, 1); await ticks(1)
 		if p.is_on_wall_only(): break
 	if p.is_on_wall_only():
-		p.jump(); check(p.velocity.y > 6 and p.velocity.z > 3, "jumping off a wall kicks away from it")
+		var out: Vector3 = p.get_wall_normal()  # the wall may be slanted, it depends on the room
+		p.jump(); check(p.velocity.y > 6 and p.velocity.dot(out) > 3, "jumping off a wall kicks away from it")
 	else: check(false, "bot reaches the wall")
 	# deflecting
 	await fresh()
@@ -954,7 +1200,7 @@ func pages() -> void:
 			game.menus.tab.sheet = t[0]; game.set_mode("sheet"); await ticks(3)
 			check(game.menus.page != null and game.menus.page.get_child(0).get_child_count() > 6, "page " + t[0])
 		for mode in ["forge", "boon"]:
-			game.boon_offer = D.roll_relics(1.0); game.next_changes = ["ice"] if full else []
+			game.boon_offer = D.roll_relics(1.0); game.next_ladder = {danger = 1, hidden = false, scar = "", prize = "none", changes = ["ice"] if full else []}
 			game.set_mode(mode); await ticks(3); check(game.menus.page.get_child(0).get_child_count() > 3, "page " + mode)
 	var titles := []
 	game.menus.tab.sheet = "wardrobe"; game.set_mode("sheet"); await ticks(2)

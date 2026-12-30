@@ -116,3 +116,207 @@ assets/music/climb_2_calm.ogg,No Two Floors Alike,made for this project,own work
 assets/music/climb_2_fight.ogg,No Two Floors Alike,made for this project,own work,music/compose.py,2026-12-29,USED,fights on even floors,none
 assets/music/boss.ogg,It Guards the Way Up,made for this project,own work,music/compose.py,2026-12-29,USED,bosses,none
 assets/music/fallen.ogg,You Fell,made for this project,own work,music/compose.py,2026-12-29,USED,death,none
+assets/icons/event.svg,uncertainty,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/uncertainty.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/trial.svg,stopwatch,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/stopwatch.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/vault.svg,locked-chest,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/locked-chest.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/miniboss.svg,minotaur,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/minotaur.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/rest.svg,campfire,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/campfire.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/gamble.svg,rolling-dices,Delapouite,CC BY 3.0,https://game-icons.net/1x1/delapouite/rolling-dices.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/library.svg,bookshelf,Delapouite,CC BY 3.0,https://game-icons.net/1x1/delapouite/bookshelf.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/score.svg,laurels,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/laurels.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/nerve.svg,heart-beats,Delapouite,CC BY 3.0,https://game-icons.net/1x1/delapouite/heart-beats.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/omen.svg,crystal-ball,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/crystal-ball.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/prize.svg,present,Delapouite,CC BY 3.0,https://game-icons.net/1x1/delapouite/present.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/hidden.svg,help,Sbed,CC BY 3.0,https://game-icons.net/1x1/sbed/help.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/haste.svg,run,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/run.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/harvest.svg,cherry,Delapouite,CC BY 3.0,https://game-icons.net/1x1/delapouite/cherry.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/ironskin.svg,armor-vest,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/armor-vest.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/echoing.svg,echo-ripples,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/echo-ripples.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/wildhunt.svg,wolf-howl,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/wolf-howl.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/wispseason.svg,ghost,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/ghost.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/hail.svg,meteor-impact,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/meteor-impact.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/proud.svg,crown,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/crown.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/elements.svg,prism,Delapouite,CC BY 3.0,https://game-icons.net/1x1/delapouite/prism.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/bounty.svg,wanted-reward,Delapouite,CC BY 3.0,https://game-icons.net/1x1/delapouite/wanted-reward.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/dry.svg,broken-bottle,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/broken-bottle.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/thin.svg,bleeding-wound,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/bleeding-wound.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/hunted.svg,hunter-eyes,Delapouite,CC BY 3.0,https://game-icons.net/1x1/delapouite/hunter-eyes.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/brutal.svg,bloody-sword,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/bloody-sword.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/hulking.svg,rock-golem,Delapouite,CC BY 3.0,https://game-icons.net/1x1/delapouite/rock-golem.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/nomap.svg,blindfold,Delapouite,CC BY 3.0,https://game-icons.net/1x1/delapouite/blindfold.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/taxed.svg,robber-hand,DarkZaitzev,CC BY 3.0,https://game-icons.net/1x1/darkzaitzev/robber-hand.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/heavy.svg,weight-crush,Sbed,CC BY 3.0,https://game-icons.net/1x1/sbed/weight-crush.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/crowd.svg,ant,Delapouite,CC BY 3.0,https://game-icons.net/1x1/delapouite/ant.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/dull.svg,broken-bone,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/broken-bone.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/comet_rush.svg,meteor-impact,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/meteor-impact.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/soul_harvest.svg,reaper-scythe,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/reaper-scythe.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/hailstorm.svg,ice-spear,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/ice-spear.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/thorn_ring.svg,thorny-vine,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/thorny-vine.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/collapse.svg,black-hole-bolas,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/black-hole-bolas.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/blood_rite.svg,bleeding-heart,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/bleeding-heart.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/storm_cage.svg,lightning-dome,Delapouite,CC BY 3.0,https://game-icons.net/1x1/delapouite/lightning-dome.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/sky_hammer.svg,thor-hammer,Delapouite,CC BY 3.0,https://game-icons.net/1x1/delapouite/thor-hammer.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/wild.svg,star-swirl,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/star-swirl.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/heavy_rune.svg,heavy-fall,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/heavy-fall.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/blood_rune.svg,bloody-stash,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/bloody-stash.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/lucky_rune.svg,shamrock,Delapouite,CC BY 3.0,https://game-icons.net/1x1/delapouite/shamrock.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/wave_rune.svg,wave-strike,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/wave-strike.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/o_clear.svg,sun,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/sun.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/o_gold.svg,gold-stack,Delapouite,CC BY 3.0,https://game-icons.net/1x1/delapouite/gold-stack.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/o_iron.svg,stone-wall,Delapouite,CC BY 3.0,https://game-icons.net/1x1/delapouite/stone-wall.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/o_glass.svg,shattered-glass,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/shattered-glass.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/o_crowd.svg,ants,Delapouite,CC BY 3.0,https://game-icons.net/1x1/delapouite/ants.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/o_magic.svg,magic-portal,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/magic-portal.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/o_beast.svg,wolf-head,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/wolf-head.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/o_blessed.svg,prayer,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/prayer.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/o_doomed.svg,death-skull,Sbed,CC BY 3.0,https://game-icons.net/1x1/sbed/death-skull.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/o_twins.svg,two-shadows,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/two-shadows.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/o_hunger.svg,bestial-fangs,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/bestial-fangs.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/o_storm.svg,lightning-arc,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/lightning-arc.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/o_giants.svg,giant,Delapouite,CC BY 3.0,https://game-icons.net/1x1/delapouite/giant.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/o_night.svg,night-sky,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/night-sky.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/o_quick.svg,hourglass,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/hourglass.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+assets/icons/o_debt.svg,manacles,Lorc,CC BY 3.0,https://game-icons.net/1x1/lorc/manacles.html,2026-12-29,USED,menus and HUD,background removed; tinted in game
+sounds/source/alien_02.ogg,alien_02 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/alien_03.ogg,alien_03 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/alien_05.ogg,alien_05 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/alien_06.ogg,alien_06 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/blade_01.ogg,blade_01 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/blade_02.ogg,blade_02 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/blade_03.ogg,blade_03 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/book_02.ogg,book_02 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/book_04.ogg,book_04 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/bug_02.ogg,bug_02 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/bug_03.ogg,bug_03 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/bug_04.ogg,bug_04 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/burble_02.ogg,burble_02 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/chain_01.ogg,chain_01 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/chain_02.ogg,chain_02 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/chain_03.ogg,chain_03 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/creature_hurt_01.ogg,creature_hurt_01 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/creature_hurt_02.ogg,creature_hurt_02 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/creature_misc_01.ogg,creature_misc_01 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/creature_monster_03.ogg,creature_monster_03 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/creature_monster_04.ogg,creature_monster_04 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/creature_roar_01.ogg,creature_roar_01 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/creature_roar_02.ogg,creature_roar_02 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/creature_roar_03.ogg,creature_roar_03 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/creature_slime_02.ogg,creature_slime_02 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/cute_01.ogg,cute_01 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/cute_04.ogg,cute_04 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/cute_05.ogg,cute_05 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/cute_07.ogg,cute_07 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/cute_08.ogg,cute_08 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/eat_01.ogg,eat_01 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/grunt_02.ogg,grunt_02 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/grunt_03.ogg,grunt_03 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/grunt_04.ogg,grunt_04 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/grunt_05.ogg,grunt_05 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/hurt_03.ogg,hurt_03 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/hurt_04.ogg,hurt_04 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/hurt_05.ogg,hurt_05 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/item_coins_01.ogg,item_coins_01 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,UNUSED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/item_coins_02.ogg,item_coins_02 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,UNUSED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/item_coins_03.ogg,item_coins_03 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/item_gem_01.ogg,item_gem_01 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/item_misc_02.ogg,item_misc_02 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/lock_01.ogg,lock_01 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/lock_02.ogg,lock_02 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/monster_01.ogg,monster_01 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/monster_02.ogg,monster_02 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/monster_04.ogg,monster_04 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/roar_02.ogg,roar_02 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/spell_01.ogg,spell_01 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/spell_02.ogg,spell_02 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/spell_fire_02.ogg,spell_fire_02 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/spell_fire_04.ogg,spell_fire_04 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/spell_fire_06.ogg,spell_fire_06 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/spell_fire_07.ogg,spell_fire_07 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/stones_01.ogg,stones_01 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/stones_02.ogg,stones_02 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/stones_03.ogg,stones_03 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/stones_04.ogg,stones_04 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/swish-1.wav,swish-1 (Swishes Sound Pack),artisticdude,CC0 1.0,https://opengameart.org/content/swishes-sound-pack,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/swish-12.wav,swish-12 (Swishes Sound Pack),artisticdude,CC0 1.0,https://opengameart.org/content/swishes-sound-pack,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/swish-13.wav,swish-13 (Swishes Sound Pack),artisticdude,CC0 1.0,https://opengameart.org/content/swishes-sound-pack,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/swish-3.wav,swish-3 (Swishes Sound Pack),artisticdude,CC0 1.0,https://opengameart.org/content/swishes-sound-pack,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/swish-4.wav,swish-4 (Swishes Sound Pack),artisticdude,CC0 1.0,https://opengameart.org/content/swishes-sound-pack,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/swish-9.wav,swish-9 (Swishes Sound Pack),artisticdude,CC0 1.0,https://opengameart.org/content/swishes-sound-pack,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/sword.1.ogg,sword.1 (20 Sword Sound Effects),StarNinjas,CC0 1.0,https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/sword.2.ogg,sword.2 (20 Sword Sound Effects),StarNinjas,CC0 1.0,https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/sword.3.ogg,sword.3 (20 Sword Sound Effects),StarNinjas,CC0 1.0,https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/sword.4.ogg,sword.4 (20 Sword Sound Effects),StarNinjas,CC0 1.0,https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/sword.5.ogg,sword.5 (20 Sword Sound Effects),StarNinjas,CC0 1.0,https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/sword.6.ogg,sword.6 (20 Sword Sound Effects),StarNinjas,CC0 1.0,https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/sword.7.ogg,sword.7 (20 Sword Sound Effects),StarNinjas,CC0 1.0,https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/sword.8.ogg,sword.8 (20 Sword Sound Effects),StarNinjas,CC0 1.0,https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/sword_clash.1.ogg,sword_clash.1 (20 Sword Sound Effects),StarNinjas,CC0 1.0,https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/sword_clash.10.ogg,sword_clash.10 (20 Sword Sound Effects),StarNinjas,CC0 1.0,https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/sword_clash.2.ogg,sword_clash.2 (20 Sword Sound Effects),StarNinjas,CC0 1.0,https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/sword_clash.3.ogg,sword_clash.3 (20 Sword Sound Effects),StarNinjas,CC0 1.0,https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/sword_clash.4.ogg,sword_clash.4 (20 Sword Sound Effects),StarNinjas,CC0 1.0,https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/sword_clash.5.ogg,sword_clash.5 (20 Sword Sound Effects),StarNinjas,CC0 1.0,https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/sword_clash.7.ogg,sword_clash.7 (20 Sword Sound Effects),StarNinjas,CC0 1.0,https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/sword_clash.8.ogg,sword_clash.8 (20 Sword Sound Effects),StarNinjas,CC0 1.0,https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/sword_clash.9.ogg,sword_clash.9 (20 Sword Sound Effects),StarNinjas,CC0 1.0,https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/troll_01.ogg,troll_01 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/troll_02.ogg,troll_02 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/troll_03.ogg,troll_03 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/weird_01.ogg,weird_01 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/weird_05.ogg,weird_05 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/wood_01.ogg,wood_01 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/wood_02.ogg,wood_02 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/wood_03.ogg,wood_03 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/wood_04.ogg,wood_04 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+assets/sounds/*.ogg,Sound effects,made for this project from the CC0 recordings above,CC0 1.0,sounds/build.py,2026-12-29,USED,everywhere,layered and pitched
+assets/models/*.glb,Enemies; hero; gear; relics; chests; event figures,made for this project,own work,art/pipeline,2026-12-29,USED,everywhere,built by Blender scripts
+(not included),Rest of the five sound packs,rubberduck; artisticdude; StarNinjas,CC0 1.0,https://opengameart.org,2026-12-29,UNUSED,-,downloaded but not needed
+art/reference (not in git),Reference pictures for the models,generated for this project,own work,art/pipeline,2026-12-29,REFERENCE ONLY,-,never shown in the game
+sounds/source/air_03.ogg,air_03 (100 CC0 SFX #2),rubberduck,CC0 1.0,https://opengameart.org/content/100-cc0-sfx-2,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/door_02.ogg,door_02 (100 CC0 SFX #2),rubberduck,CC0 1.0,https://opengameart.org/content/100-cc0-sfx-2,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/door_03.ogg,door_03 (100 CC0 SFX #2),rubberduck,CC0 1.0,https://opengameart.org/content/100-cc0-sfx-2,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/door_05.ogg,door_05 (100 CC0 SFX #2),rubberduck,CC0 1.0,https://opengameart.org/content/100-cc0-sfx-2,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/footstep_01.ogg,footstep_01 (100 CC0 SFX #2),rubberduck,CC0 1.0,https://opengameart.org/content/100-cc0-sfx-2,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/footstep_02.ogg,footstep_02 (100 CC0 SFX #2),rubberduck,CC0 1.0,https://opengameart.org/content/100-cc0-sfx-2,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/footstep_wood_01.ogg,footstep_wood_01 (100 CC0 SFX #2),rubberduck,CC0 1.0,https://opengameart.org/content/100-cc0-sfx-2,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/footstep_wood_02.ogg,footstep_wood_02 (100 CC0 SFX #2),rubberduck,CC0 1.0,https://opengameart.org/content/100-cc0-sfx-2,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/glass_01.ogg,glass_01 (100 CC0 SFX #2),rubberduck,CC0 1.0,https://opengameart.org/content/100-cc0-sfx-2,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/glass_02.ogg,glass_02 (100 CC0 SFX #2),rubberduck,CC0 1.0,https://opengameart.org/content/100-cc0-sfx-2,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/glass_03.ogg,glass_03 (100 CC0 SFX #2),rubberduck,CC0 1.0,https://opengameart.org/content/100-cc0-sfx-2,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/glass_04.ogg,glass_04 (100 CC0 SFX #2),rubberduck,CC0 1.0,https://opengameart.org/content/100-cc0-sfx-2,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/glass_05.ogg,glass_05 (100 CC0 SFX #2),rubberduck,CC0 1.0,https://opengameart.org/content/100-cc0-sfx-2,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/glass_06.ogg,glass_06 (100 CC0 SFX #2),rubberduck,CC0 1.0,https://opengameart.org/content/100-cc0-sfx-2,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/hit_01.ogg,hit_01 (100 CC0 SFX #2),rubberduck,CC0 1.0,https://opengameart.org/content/100-cc0-sfx-2,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/items_01.ogg,items_01 (100 CC0 SFX #2),rubberduck,CC0 1.0,https://opengameart.org/content/100-cc0-sfx-2,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/lock_open_01.ogg,lock_open_01 (100 CC0 SFX #2),rubberduck,CC0 1.0,https://opengameart.org/content/100-cc0-sfx-2,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/metal_05.ogg,metal_05 (100 CC0 SFX #2),rubberduck,CC0 1.0,https://opengameart.org/content/100-cc0-sfx-2,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/metal_hit_01.ogg,metal_hit_01 (100 CC0 SFX #2),rubberduck,CC0 1.0,https://opengameart.org/content/100-cc0-sfx-2,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/misc_26.ogg,misc_26 (100 CC0 SFX #2),rubberduck,CC0 1.0,https://opengameart.org/content/100-cc0-sfx-2,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/misc_27.ogg,misc_27 (100 CC0 SFX #2),rubberduck,CC0 1.0,https://opengameart.org/content/100-cc0-sfx-2,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/switch_01.ogg,switch_01 (100 CC0 SFX #2),rubberduck,CC0 1.0,https://opengameart.org/content/100-cc0-sfx-2,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/switch_02.ogg,switch_02 (100 CC0 SFX #2),rubberduck,CC0 1.0,https://opengameart.org/content/100-cc0-sfx-2,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/thunder_01.ogg,thunder_01 (100 CC0 SFX #2),rubberduck,CC0 1.0,https://opengameart.org/content/100-cc0-sfx-2,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/wood_hit_01.ogg,wood_hit_01 (100 CC0 SFX #2),rubberduck,CC0 1.0,https://opengameart.org/content/100-cc0-sfx-2,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/wood_hit_02.ogg,wood_hit_02 (100 CC0 SFX #2),rubberduck,CC0 1.0,https://opengameart.org/content/100-cc0-sfx-2,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/wood_hit_03.ogg,wood_hit_03 (100 CC0 SFX #2),rubberduck,CC0 1.0,https://opengameart.org/content/100-cc0-sfx-2,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/book_01.ogg,book_01 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/book_03.ogg,book_03 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/breath.ogg,breath (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/bug_01.ogg,bug_01 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/burble_01.ogg,burble_01 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/burp_01.ogg,burp_01 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/burp_02.ogg,burp_02 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/cough_01.ogg,cough_01 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/cough_03.ogg,cough_03 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/cute_02.ogg,cute_02 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/cute_03.ogg,cute_03 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/cute_06.ogg,cute_06 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/cute_09.ogg,cute_09 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/grunt_01.ogg,grunt_01 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/item_wood_01.ogg,item_wood_01 (80 CC0 RPG SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-rpg-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/metal_02.ogg,metal_02 (100 CC0 SFX #2),rubberduck,CC0 1.0,https://opengameart.org/content/100-cc0-sfx-2,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/metal_03.ogg,metal_03 (100 CC0 SFX #2),rubberduck,CC0 1.0,https://opengameart.org/content/100-cc0-sfx-2,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/nose.ogg,nose (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/ooh.ogg,ooh (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/weird_03.ogg,weird_03 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+sounds/source/weird_04.ogg,weird_04 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
