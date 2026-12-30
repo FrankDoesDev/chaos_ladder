@@ -1,5 +1,5 @@
 extends RefCounted
-## The five great secrets of the tower. One opens after every fifth floor, and each is a system of
+## The five great secrets of the tower. The first opens on floor 3, the others after the bosses of floors 5, 10, 15 and 20. Each is a system of
 ## its own that a build can be made around. "state" is saved with the climb.
 
 const D := preload("res://scripts/data.gd")
@@ -7,15 +7,15 @@ const Fx := preload("res://scripts/fx.gd")
 const Stray := preload("res://scripts/stray.gd")
 
 const LIST := {
-	forms = {name = "Forms", at = 5, art = "swordsman", color = Color(1, 0.72, 0.36), big = "THE BLADE REMEMBERS",
+	forms = {name = "Forms", at = 3, art = "swordsman", color = Color(1, 0.72, 0.36), big = "THE BLADE REMEMBERS",
 		text = "Write a form: three deeds in a row, then what the third one sets off. Harder deeds and practice make it stronger."},
-	stray = {name = "The Stray", at = 10, art = "spirit_wolf", color = Color(0.45, 0.95, 0.75), big = "SOMETHING FOLLOWS YOU",
+	stray = {name = "The Stray", at = 5, art = "spirit_wolf", color = Color(0.45, 0.95, 0.75), big = "SOMETHING FOLLOWS YOU",
 		text = "It is hungry, and it becomes what you feed it. Relics in its belly count twice, for as long as it stands."},
-	loom = {name = "The Loom", at = 15, art = "twin", color = Color(0.86, 0.5, 1), big = "A LOOM WITHOUT A WEAVER",
+	loom = {name = "The Loom", at = 10, art = "twin", color = Color(0.86, 0.5, 1), big = "A LOOM WITHOUT A WEAVER",
 		text = "Tie a power to a deed, and it casts itself. A thread costs you 8 of your mana for as long as it is tied."},
-	domain = {name = "Your Domain", at = 20, art = "area", color = Color(1, 0.4, 0.5), big = "THE TOWER MAKES ROOM FOR YOU",
+	domain = {name = "Your Domain", at = 15, art = "area", color = Color(1, 0.4, 0.5), big = "THE TOWER MAKES ROOM FOR YOU",
 		text = "Fight until you are full, then open a place where your law counts. Every law has its price."},
-	laws = {name = "Broken Laws", at = 25, art = "glass", color = Color(1, 0.92, 0.5), big = "THE RULES ARE ONLY WRITTEN DOWN",
+	laws = {name = "Broken Laws", at = 20, art = "glass", color = Color(1, 0.92, 0.5), big = "THE RULES ARE ONLY WRITTEN DOWN",
 		text = "Break one law of the world for the rest of this climb. After every boss you may break another."},
 }
 const ORDER := ["forms", "stray", "loom", "domain", "laws"]
@@ -132,22 +132,22 @@ func arrive() -> void:
 	still = 0.0
 	casts = 0.0
 	echo_cuts = 0
-	for id in ORDER: if LIST[id].at < game.floor_number and not has(id): open(id)   # a leap can pass a boss by
+	for id in ORDER: if LIST[id].at < game.known() and not has(id): open(id)   # a leap can pass a boss by
 	if has("forms"):
 		var left := ENDS.keys().filter(func(x): return x not in state.ends)
-		if left and state.get("learned_on", 0) != game.floor_number:
-			state.learned_on = game.floor_number
+		if left and state.get("learned_on", 0) != game.known():
+			state.learned_on = game.known()
 			state.ends.append(left.pick_random())
 			game.say("You know a new ending: %s" % ENDS[state.ends[-1]][0], LIST.forms.color)
 	fill_up()
 
-func boss_down() -> String:
-	## Called when a boss has fallen. Returns the secret that opens here, or nothing.
+func floor_won(boss: bool) -> String:
+	## The way up is open. Returns the secret that opens here, or nothing.
 	for id in ORDER:
-		if LIST[id].at <= game.floor_number and not has(id):
+		if LIST[id].at <= game.known() and not has(id):
 			open(id)
 			return id
-	if has("laws") and offer_laws(): return "laws"
+	if boss and has("laws") and offer_laws(): return "laws"
 	return ""
 
 func open(id: String) -> void:
@@ -157,20 +157,20 @@ func open(id: String) -> void:
 		"forms":
 			var ids := ENDS.keys()
 			ids.shuffle()
-			state.ends = ids.slice(0, 4)
-			state.learned_on = game.floor_number
+			state.ends = ids.slice(0, 2)   # and one more on every floor
+			state.learned_on = game.known()
 		"stray": beast_wait = 1.0
 		"laws": offer_laws()
 	fill_up()
 
 func fill_up() -> void:
 	## New places for forms and threads as you climb. They start with something that works.
-	var f: int = game.floor_number
+	var f: int = game.known()
 	if has("forms"):
 		var first := [["cut", "cut", "dash"], ["dash", "cut", "jump"], ["jump", "cut", "pound"], ["power", "dash", "cut"]]
-		while state.forms.size() < clampi(1 + int(f / 5.0), 2, 4): state.forms.append({steps = first[state.forms.size()].duplicate(), end = state.ends[state.forms.size() % state.ends.size()], uses = 0})
+		while state.forms.size() < clampi(1 + int(f / 5.0), 1, 4): state.forms.append({steps = first[state.forms.size()].duplicate(), end = state.ends[state.forms.size() % state.ends.size()], uses = 0})
 	if has("loom"):
-		while state.threads.size() < clampi(int(f / 5.0) - 1, 2, 4): state.threads.append({deed = ["dodge", "kills", "parry", "form"][state.threads.size()], slot = -1})
+		while state.threads.size() < clampi(int(f / 5.0) - 1, 1, 4): state.threads.append({deed = ["dodge", "kills", "parry", "form"][state.threads.size()], slot = -1})
 	if game.player != null: game.player.refresh()
 
 func offer_laws() -> bool:

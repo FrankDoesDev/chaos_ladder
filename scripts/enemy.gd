@@ -9,12 +9,13 @@ const Doll := preload("res://scripts/doll.gd")
 const ORANGE := Color(1, 0.55, 0.1)
 const RED := Color(1, 0.08, 0.05)
 const RANGES := {swipe = 1.9, lunge = 6.5, slam = 3.0, bolt = 17.0, burst = 1.8, ring = 30.0, volley = 30.0, call = 30.0, doom = 24.0, rain = 26.0, beam = 20.0, blink = 18.0, charge = 13.0,
-	snipe = 26.0, pounce = 13.0, dive = 10.0, burrow = 18.0, flurry = 2.0, ward = 40.0, yank = 16.0}
-const UNPARRYABLE := ["slam", "burst", "ring", "doom", "rain", "beam", "pounce", "burrow"]
+	snipe = 26.0, pounce = 13.0, dive = 10.0, burrow = 18.0, flurry = 2.0, ward = 40.0, yank = 16.0, topple = 24.0}
+const RAIL := 26.0     # how far the falling ladder reaches
+const UNPARRYABLE := ["topple", "slam", "burst", "ring", "doom", "rain", "beam", "pounce", "burrow"]
 const KEEP_AWAY := ["bolt", "doom", "snipe", "ward"]
 const AIMED := ["beam", "snipe", "yank"]     # these show a line first
-const FLOATS := ["wisp", "hexer", "oracle", "stargazer", "crane", "chanter"]
-const TWO_HANDS := ["mother", "weaver", "skitter", "brood", "pyre", "oracle", "digger", "toad", "crab", "stair", "crane", "jarling"]
+const FLOATS := ["wright", "wisp", "hexer", "oracle", "stargazer", "crane", "chanter"]
+const TWO_HANDS := ["wright", "mother", "weaver", "skitter", "brood", "pyre", "oracle", "digger", "toad", "crab", "stair", "crane", "jarling"]
 const STATUS_TIME := 5.0
 
 var game
@@ -58,10 +59,14 @@ var goal_from := Vector3.ZERO
 var mark: MeshInstance3D        # shows where, on the floor
 var cuts_left := 0              # of a dance
 var risen := false              # has used up its second life
+var steady := 0.0   # bosses: how long they cannot be knocked off balance again
+var braced := 0.0   # bosses: how much of its health it lost just now
 var warded := 0.0               # seconds of protection by a chanter
 var blind := 0.0
 var path_way := Vector3.ZERO
 var path_wait := 0.0
+var phase := 0                  # of the Ladderwright: 0, 1, 2
+var rails := []                 # directions its ladders are about to fall in
 
 var body: Node3D
 var skin: StandardMaterial3D
@@ -88,14 +93,15 @@ func setup(new_game, new_kind: String, is_elite: bool) -> void:
 	var size: float = clampf(1.0 + game.change("e_size"), 0.5, 2.2) * (1.25 if elite else 1.0)
 	radius = info.radius * size
 	height = info.height * size
-	var beat: float = D.RHYTHM[(f - 1) % 5]
-	max_hp = info.hp * 1.2 * beat * pow(1.29, f - 1) * pow(1.1, maxf(0, f - 5)) * maxf(0.3, 1.0 + game.change("e_hp")) * (2.6 if elite else 1.0)
+	var beat: float = game.Pace.rhythm(f)
+	var hard: Dictionary = game.Pace.HARD if game.endless else {health = 1.0, strength = 1.0}
+	max_hp = info.hp * 1.2 * beat * game.Pace.health(f) * hard.health * maxf(0.3, 1.0 + game.change("e_hp")) * (2.6 if elite else 1.0)
 	hp = max_hp
-	damage = info.damage * 1.1 * beat * pow(1.15, f - 1) * pow(1.08, maxf(0, f - 6)) * (1.0 + game.change("e_damage")) * (1.3 if elite else 1.0)
+	damage = info.damage * 1.1 * beat * game.Pace.strength(f) * hard.strength * (1.0 + game.change("e_damage")) * (1.3 if elite else 1.0)
 	haste = 1.0 + game.change("e_speed")
 	speed = info.speed * haste * (1.0 + game.change("e_run")) * randf_range(0.9, 1.1)
 	poise = info.poise * (2.0 if elite else 1.0)
-	if kind in ["hexer", "oracle"] or elite or boss or mini or (f > 1 and randf() < 0.2) or game.change("w_elements") > 0:
+	if kind in ["hexer", "oracle"] or elite or boss or mini or (f > 1 and randf() < 0.2) or game.change("w_elements") > 0 and kind != "wright":
 		element = info.get("element", D.ELEMENTS.keys().pick_random())
 	if kind in ["magpie", "mite", "you"]: title = info.name
 	else: title = ("Fierce " if elite else "") + (D.ELEMENTS[element].name + " " if element != "" and not boss and not mini else "") + info.name
@@ -308,6 +314,73 @@ func _physics_process(dt: float) -> void:
 	if info.get("fixed", false) and state != "under": knock = Vector3.ZERO
 	move_by(go, dt)
 
+func next_phase() -> void:
+	## At two thirds and at one third of its health the Ladderwright changes its mind about you.
+	phase += 1
+	info = info.duplicate()
+	info.attacks = [["topple", "swipe", "rain", "volley", "ring", "call"], ["topple", "blink", "topple", "rain", "beam", "slam", "ring"]][phase - 1]
+	next_attack = 0
+	haste *= 1.12
+	hide_marks()
+	drop_rails()
+	state = "rest"
+	timer = 1.6
+	status.clear()
+	warded = 1.6
+	game.fx.sphere(middle(), 9.0, Color(1, 0.85, 0.5))
+	game.fx.sound("v_boss", 0.8, position)
+	game.shockwave(position, damage * 0.8)
+	game.hud.banner("THE LADDERWRIGHT", ["\"I let them down for guests, not for you\"", "\"Then nobody shall climb again\""][phase - 1], "")
+	for i in 4 + phase * 2: game.spawn_enemy(["husk", "skitter", "bulwark"][i % 3] if game.D.ENEMIES.has("bulwark") else ["husk", "skitter"][i % 2], game.arena.free_spot(6.0, game.player.position))
+	if phase == 2:
+		game.sky_skin.set_shader_parameter("horizon", Color(1, 0.22, 0.25))
+		game.sky.fog_light_color = Color(1, 0.35, 0.3)
+
+func raise_rails(prey) -> void:
+	## Ladders stand up around it and fall: one at you, later more of them.
+	drop_rails()
+	var gap: Vector3 = prey.position - position
+	for i in 1 + phase * 2:
+		var a := atan2(-gap.x, -gap.z) + (i - phase) * (0.55 if phase == 1 else 0.7)
+		var root := Node3D.new()
+		root.top_level = true
+		add_child(root)
+		root.global_position = Vector3(position.x, home_y, position.z)
+		root.rotation.y = a
+		var line := Fx.mesh(Fx.box(Vector3(2.6, 0.04, RAIL)), Fx.glow(RED, 1.6, 0.4), Vector3(0, 0.12, -RAIL / 2))
+		root.add_child(line)
+		var tip := Node3D.new()
+		root.add_child(tip)
+		var gold := Fx.glow(Color(1, 0.8, 0.4), 0.9)
+		for x in [-1.0, 1.0]: tip.add_child(Fx.mesh(Fx.box(Vector3(0.24, RAIL, 0.24)), gold, Vector3(x, RAIL / 2, 0)))
+		for k in int(RAIL / 1.4): tip.add_child(Fx.mesh(Fx.box(Vector3(2.0, 0.16, 0.16)), gold, Vector3(0, 0.7 + k * 1.4, 0)))
+		tip.position.y = -RAIL
+		tip.create_tween().tween_property(tip, "position:y", 0.0, windup * 0.6).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+		rails.append({root = root, tip = tip, turn = a})
+
+func drop_rails() -> void:
+	for r in rails: if is_instance_valid(r.root): r.root.queue_free()
+	rails = []
+
+func fall_rails() -> void:
+	var fallen := rails
+	rails = []
+	for r in fallen:
+		var tip: Node3D = r.tip
+		tip.create_tween().tween_property(tip, "rotation:x", -PI / 2, 0.26).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+		var way := Vector3(-sin(r.turn), 0, -cos(r.turn))
+		var from: Vector3 = r.root.global_position
+		var hurt := damage * 1.35
+		var g = game
+		game.delayed.append({time = 0.26, run = func():
+			g.fx.sound("slam", 0.8, from + way * 8.0)
+			for k in 6: g.fx.burst(from + way * (3.0 + k * 4.0) + Vector3.UP * 0.3, Color(1, 0.85, 0.55), 10, 5.0)
+			for t in [g.player] + g.summons.duplicate():
+				var to: Vector3 = t.position - from
+				var far := to.dot(way)
+				if far > 0.0 and far < RAIL and absf(to.dot(way.cross(Vector3.UP))) < 1.6 and to.y < 1.3: t.take_hit(hurt, from, false, null)})
+		game.delayed.append({time = 0.75, run = func(): if is_instance_valid(r.root): r.root.queue_free()})
+
 func slip_away() -> void:
 	game.say(game.dread.gone(self), Color.TOMATO if kind != "thief" else Color.LIGHT_GRAY)
 	game.fx.sphere(middle(), 2.0, info.color)
@@ -405,6 +478,7 @@ func begin_windup() -> void:
 	state = "windup"
 	next_attack += 1
 	windup = info.windup / haste * (1.5 if attack == "beam" else 1.0)
+	if attack == "topple": windup *= 1.35; raise_rails(target())
 	cuts_left = 1 if attack == "flurry" else 0
 	timer = windup
 	disc.visible = attack in ["slam", "burst"]
@@ -481,6 +555,7 @@ func strike(prey) -> void:
 				e.warded = 7.0
 				game.fx.beam(middle(), e.middle(), Color(1, 0.85, 0.35), 0.08)
 			game.fx.sound("omen", 1.4, position)
+		"topple": fall_rails()
 		"swipe", "flurry":
 			for t in targets(prey):
 				var gap: Vector3 = t.position - position
@@ -563,24 +638,27 @@ func parried() -> void:
 		game.fx.number(middle(), "AGAIN", Color.GOLD)
 		return
 	if boss:
-		lose_poise(8.0)
+		lose_poise(8.0, true)
 	else:
 		stagger(2.0 if not mini else 1.3)
 
-func lose_poise(amount: float) -> void:
+func lose_poise(amount: float, parried := false) -> void:
 	if state in ["stagger", "air", "frozen", "leap", "under", "fallen"]:
 		return
+	if steady > 0.0 and not parried: return   # a boss that was just down stands firm. Only a parry still shakes it
 	poise -= amount
 	if poise <= 0.0:
 		stagger(2.4 if boss else 1.2)
 
 func hide_marks() -> void:
+	drop_rails()
 	disc.visible = false
 	for m in [ray_mark, mark]: if m != null: m.visible = false
 
 func stagger(seconds: float) -> void:
 	state = "stagger"
 	timer = seconds
+	if boss: steady = seconds + 7.0
 	hide_marks()
 	game.on_stagger(self)
 	game.fx.burst(middle(), Color.YELLOW, 10)
@@ -599,6 +677,8 @@ func apply_element(el: String) -> void:
 	status[el] = STATUS_TIME
 
 func tick_status(dt: float) -> void:
+	braced *= exp(-dt)
+	steady -= dt
 	react_wait -= dt
 	exposed_left -= dt
 	brittle_left -= dt
@@ -629,6 +709,9 @@ func launch(up: float) -> void:
 	hide_marks()
 
 func freeze(seconds: float) -> void:
+	if boss:
+		if steady > 0.0: return
+		steady = seconds + 7.0
 	if state in ["leap", "under"]: return
 	brittle_left = seconds
 	if not boss:

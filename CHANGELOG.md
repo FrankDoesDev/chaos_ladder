@@ -4,6 +4,24 @@ Newest first. Every version is a git tag: `git checkout v0.4.0` brings that vers
 `git switch -` goes back to where you were. Versions before 0.5.0 were rebuilt from snapshots without
 their pictures, fonts and sounds, so they are for reading, not for playing.
 
+## v0.12.0 - The complexity curve (2026-12-30)
+Asked for: fewer and clearer relics, a page with every stat, deleting saves with the controller, a tower
+boss on floor 30, an endless mode behind a portal, earlier secrets, bigger and more varied rooms, and
+ladders that start simple.
+- **The curve.** `scripts/curve.gd` says on which floor each thing first appears. Floor 1 is as plain as possible.
+- **Relics**: similar ones merged, 77 left, in plain words. Old climbs keep theirs as the merged ones.
+- **Character page** in the pause menu: every stat and effect, and what each one comes from.
+- **Controller**: save files can be deleted (X, or down to Delete), and every page is tested for reach.
+- **Rooms**: larger, ten shapes, eleven layouts inside.
+- **Ladders**: twelve kinds. One plain ladder on floor 1, two simple ones on 2 and 3, then more and stranger.
+- **The roof** on floor 30, with the Ladderwright. Beating him opens the way home and The Endless Suffering:
+  it takes everything you carry, and goes on without a roof, harder.
+- **Secrets** open on floors 3, 5, 10, 15 and 20.
+- **Feats**: 17 deeds that put new relics, weapons and omens into the tower for good.
+- **Balance**: relics that repeat a cut counted your bonuses twice; no longer. Bosses brace against huge
+  bursts and cannot be kept off balance for a whole fight.
+- **Known problem**: in rare cases a test climb stands still on its way to the exit room. See BACKLOG.
+
 ## v0.11.0 - The deep floors (2026-12-30)
 Asked for: no more items scrapped by accident, hands that really hold weapons, nothing clipping through
 the hero, something new that changes the game every five floors, new threats that hurt, a climb you can

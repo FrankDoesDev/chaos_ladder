@@ -18,13 +18,15 @@ const Menus := preload("res://scripts/menus.gd")
 const Zone := preload("res://scripts/zone.gd")
 const Thumbs := preload("res://scripts/thumbs.gd")
 const Foot := preload("res://scripts/foot.gd")
+const Pace := preload("res://scripts/curve.gd")
 const Wild := preload("res://scripts/wild.gd")
 const Events := preload("res://scripts/events.gd")
+const Feats := preload("res://scripts/feats.gd")
 const Secrets := preload("res://scripts/secrets.gd")
 const Threats := preload("res://scripts/threats.gd")
 
 const MENUS := ["title", "files", "setup", "hub"]  # outside a climb
-const RUN_FACTS := ["floor_number", "changes", "danger", "prize", "scars", "omen", "gifts_of_run", "score", "nerve", "climbed", "hatching", "trophies", "last_boss", "next_grim", "mood", "missed", "region", "kills", "parries", "reflects", "run_time", "art_start", "secret_state", "threat_state"]
+const RUN_FACTS := ["floor_number", "changes", "danger", "prize", "scars", "omen", "gifts_of_run", "score", "nerve", "climbed", "hatching", "last_boss", "next_grim", "endless", "won", "pains", "mood", "missed", "region", "kills", "parries", "reflects", "run_time", "art_start", "secret_state", "threat_state"]
 const RUN_KIT := ["gear", "bag", "relics", "runes", "powers", "hp", "wounds", "mana", "flasks", "gold"]
 
 var mode := "title"  # one of MENUS, or play, boon, forge, event, sheet, dead
@@ -49,7 +51,10 @@ var shots := []
 var boss = null
 var focus = null
 
-var floor_number := 0
+var floor_number := 0  # in the endless climb it starts again at 1
+var endless := false
+var pains := []        # curses the endless climb has laid on you for good
+var won := false       # you have beaten what waits on the roof
 var changes := []
 var danger := 0        # of the ladder that led here, 0 to 3
 var prize := "none"    # what it promised, see wild.gd
@@ -60,8 +65,8 @@ var score := 0.0
 var nerve := 1.0       # multiplies your score. Dangerous ladders raise it
 var climbed := 0       # floors climbed: a leap counts once
 var hatching := 0      # floors you have carried the strange egg
-var trophies := 0      # fierce foes slain
 var last_boss := ""
+var delayed_news := ""  # said once the next floor has begun
 var next_grim := false # the next ladders are worse than usual
 var next_ladder := {}
 var deep = Secrets.new()    # what opens to you every five floors
@@ -76,17 +81,15 @@ var owed := 0          # relics due once an ambush is over
 var prowl_wait := 40.0
 var prowls := 0
 var sun_kills := 0
-var books := 0         # powers cast on this floor, for the Overdue Book
 var beaten := false    # this climb has passed your best score
 var boon_offer := []
 var room = null        # the room you are locked in, see arena.gd
 var region := 0
+var roof := false      # you stand on it
 var next_group := 1
 var rebuilds := 0  # floors thrown away because a room or a large corner was cut off
 var dragon_wait := 8.0
-var snake_wait := 5.0
 var thunder_wait := 0.8
-var twilight := false
 var star_kills := 0
 var sky_skin: ShaderMaterial
 var wave_wait := 0.0
@@ -241,6 +244,7 @@ func new_world(boss_floor: bool, hub := false) -> void:
 	room = null
 	# A different part of the tower every floor.
 	region = wrapi(region + randi_range(1, D.REGIONS.size() - 1), 0, D.REGIONS.size())
+	roof = boss_floor and not hub and is_roof()
 	world = Node3D.new()
 	add_child(world)
 	var dark := change("w_dark") > 0
@@ -252,7 +256,7 @@ func new_world(boss_floor: bool, hub := false) -> void:
 		arena.gifts = gifts
 		arena.game = self
 		arena.secret = not hub and change("w_nomap") > 0
-		arena.build(maxi(1, floor_number), boss_floor, dark, region, hub)
+		arena.build(maxi(1, known()), boss_floor, dark, region, hub, roof)
 		if arena.whole: break
 		rebuilds += 1
 	var info := region_info()
@@ -271,7 +275,7 @@ func new_world(boss_floor: bool, hub := false) -> void:
 	sun.light_color = info.light
 
 func region_info() -> Dictionary:
-	return D.REGIONS[region]
+	return D.ROOF if roof else D.REGIONS[region]
 
 func go_to_hub(page := "hub") -> void:
 	if player != null:
@@ -321,18 +325,22 @@ func start_run() -> void:
 	score = 0.0
 	climbed = 0
 	hatching = 0
-	trophies = 0
 	last_boss = ""
 	next_grim = false
+	endless = false
+	pains = []
+	won = false
 	beaten = false
 	save.runs += 1
-	omen = "o_clear" if save.runs <= 1 else Wild.roll_omen()
+	new_feats = []
+	D.locked = Feats.locked(save)
+	omen = "o_clear" if save.best_floor < 5 else Wild.roll_omen()   # the sky says nothing to those it does not know yet
 	nerve = 1.0 + Wild.OMENS[omen].nerve
 	art_start = {}
 	for a in save.arts: art_start[a] = save.arts[a].level
 	arrive()
 	var start: Dictionary = Wild.OMENS[omen]
-	for tier in start.get("relics", []): take_relic(D.RELICS.keys().filter(func(x): return D.RELICS[x].rarity == tier and not D.RELICS[x].has("fused") and not D.RELICS[x].has("pact")).pick_random())
+	for tier in start.get("relics", []): take_relic(D.loose(tier).pick_random())
 	player.flasks = maxi(0, player.flasks + start.get("flasks", 0))
 	player.refresh()
 	player.hp = player.max_hp
@@ -348,9 +356,11 @@ func resume_run() -> void:
 	## Goes on with the saved climb, at the start of its floor.
 	var old: Dictionary = save.run.duplicate(true)
 	D.bonus = 0
+	new_feats = []
+	D.locked = Feats.locked(save)
 	earned = 0
 	danger = 0; prize = "none"; scars = []; omen = "o_clear"; gifts_of_run = {}; score = 0.0; nerve = 1.0; secret_state = Secrets.fresh(); threat_state = Threats.fresh()  # a climb from before 0.9 has none of these
-	climbed = old.floor_number - 1; hatching = 0; trophies = 0; last_boss = ""; next_grim = false; beaten = false
+	climbed = int(old.floor_number) - 1; hatching = 0; last_boss = ""; next_grim = false; endless = false; pains = []; won = false; beaten = false
 	for k in RUN_FACTS: if old.has(k): set(k, old[k])
 	arrive()
 	for k in RUN_KIT: player.set(k, old.kit[k])
@@ -371,6 +381,13 @@ func keep_run(luck_seed: int) -> void:
 func is_boss_floor() -> bool:
 	return floor_number % 5 == 0
 
+func is_roof() -> bool:
+	return not endless and floor_number == Pace.TOP
+
+func known() -> int:
+	## The floor as the tower counts: the endless climb goes on above the roof.
+	return floor_number + (Pace.TOP if endless else 0)
+
 var gifts := []       # rooms without a fight on this floor
 var mood := ""        # lean, fair or rich
 var missed := {}      # floors since you last saw each kind of room
@@ -379,8 +396,8 @@ func choose_gifts() -> void:
 	## Nobody knows what a floor holds. Lean floors give almost nothing, rich ones a lot,
 	## never two rich ones in a row, and nothing stays away for more than four floors.
 	var was := mood
-	mood = "lean" if randf() < 0.35 else ("rich" if randf() < 0.25 and was != "rich" and floor_number > 2 else "fair")
-	if floor_number == 1 or is_boss_floor(): mood = "lean"
+	mood = "lean" if randf() < 0.35 else ("rich" if randf() < 0.25 and was != "rich" and known() > 4 else "fair")
+	if known() == 1 or is_boss_floor(): mood = "lean"
 	var kinds := ["treasure", "shop", "forge", "shrine"].filter(func(k): return k == "treasure" or D.open(k))
 	kinds.shuffle()
 	for k in kinds: missed[k] = missed.get(k, 0) + 1
@@ -392,7 +409,7 @@ func choose_gifts() -> void:
 	for k in {event = 5, trial = 2, miniboss = 2, vault = 2, rest = 1, library = 1, gamble = 1}:
 		if D.open(k): for i in {event = 5, trial = 2, miniboss = 2, vault = 2, rest = 1, library = 1, gamble = 1}[k]: odd.append(k)
 	odd.shuffle()
-	var wonders: int = 1 if floor_number == 1 or is_boss_floor() else [1, 2, 2, 3].pick_random()
+	var wonders: int = 0 if is_roof() else 1 if is_boss_floor() else [1, 2, 2, 3].pick_random()
 	while wonders > 0 and odd:
 		var k: String = odd.pop_back()
 		if k in gifts and k != "event": continue
@@ -400,7 +417,7 @@ func choose_gifts() -> void:
 		wonders -= 1
 
 func load_floor(luck_seed := randi()) -> void:
-	D.depth = floor_number
+	D.depth = known()
 	keep_run(luck_seed)
 	seed(luck_seed)
 	choose_gifts()
@@ -422,12 +439,16 @@ func load_floor(luck_seed := randi()) -> void:
 	cleared = false
 	spins = 0
 	owed = 0
-	books = 0
 	prowls = 0
 	prowl_wait = randf_range(25.0, 60.0)
-	player.ferry_paid = 0
 	player.leave_ladder()
 	stock_rooms()
+	if roof and won:
+		var top: Dictionary = arena.exit_room()
+		top.state = "done"
+		cleared = true
+		add_pickup("event", "home", top.center + Vector3(-9.0, 0.05, -2.0))
+		add_pickup("event", "suffering", top.center + Vector3(0, 0.05, -14.0))
 	if player.s("r_map") > 0:
 		var dark: Array = arena.rooms.filter(func(x): return not x.seen)
 		dark.shuffle()
@@ -437,10 +458,14 @@ func load_floor(luck_seed := randi()) -> void:
 	dread.arrive()
 	if player.bot: deep.settle()
 	var words: String = {lean = "There is little to find here", fair = D.WHISPERS.pick_random(), rich = "Riches lie on this floor"}[mood]
-	if floor_number == 1 and omen != "o_clear":
+	if known() == 1 and omen != "o_clear":
 		hud.banner(Wild.OMENS[omen].name.to_upper(), Wild.OMENS[omen].text, "This omen hangs over the whole climb")
 		fx.sound("omen")
-	else: hud.banner("FLOOR %d" % floor_number, region_info().name, D.NEWS.get(floor_number, words))
+	else: hud.banner(Pace.floor_name(known()).to_upper(), region_info().name, Pace.NEWS.get(known(), words))
+	if delayed_news != "":
+		var words_later := delayed_news
+		delayed_news = ""
+		delayed.append({time = 3.8, run = func(): hud.banner("THE SUFFERING GROWS", words_later, ""); fx.sound("omen", 0.7)})
 	set_mode("play")
 
 func price_at_floor(base: float) -> int:
@@ -462,7 +487,7 @@ func stock_rooms() -> void:
 		match r.kind:
 			"start":
 				if floor_number == 1:
-					var types := D.WEAPONS.keys()
+					var types := D.WEAPONS.keys().filter(func(x): return not D.locked.has(x))
 					types.shuffle()
 					offer(range(3).map(func(i): return ["item", D.make_item(1, 0.0, "weapon", 1, types[i], 1)]), c + Vector3(0, 0, -1))
 			"treasure":  # one key: open one chest and the others stay shut
@@ -493,7 +518,7 @@ func stock_wonder(r: Dictionary) -> void:
 	var c: Vector3 = r.center
 	match r.kind:
 		"event":
-			var ids := Events.LIST.keys().filter(func(x): return x not in Events.OWN_ROOM and not (x == "bridge" and (floor_number % 5 >= 4 or floor_number % 5 == 0)))
+			var ids := Events.LIST.keys().filter(func(x): return x not in Events.OWN_ROOM and not (x == "bridge" and floor_number % 5 in [4, 0]))
 			add_pickup("event", ids.pick_random(), c)
 		"rest": add_pickup("event", "campfire", c)
 		"gamble": add_pickup("event", "wheel", c)
@@ -513,7 +538,7 @@ func plan_waves(r: Dictionary) -> void:
 	r.waves = []
 	if r.kind == "boss":
 		var next: Array = D.BOSSES.filter(func(b): return b != last_boss)
-		last_boss = "keeper" if floor_number == 5 and save.best_floor <= 5 else next.pick_random()
+		last_boss = "wright" if roof else "keeper" if known() == 5 and save.best_floor <= 5 else next.pick_random()
 		r.waves = [[last_boss]]
 		return
 	if r.kind == "miniboss":
@@ -537,23 +562,23 @@ func choose_cast() -> void:
 	## Every floor has its own people: husks and a few other kinds, so that no two floors fight alike
 	## and none throws everything at you at once.
 	cast = ["husk"]
-	cast_floor = floor_number
+	cast_floor = known()
 	var left := []
 	for k in D.ENEMIES:
 		var e: Dictionary = D.ENEMIES[k]
-		if k != "husk" and e.has("from") and e.weight > 0 and floor_number >= e.from:
-			for i in e.weight + (3 if e.from == floor_number else 0): left.append(k)  # newcomers like to show themselves
+		if k != "husk" and e.has("from") and e.weight > 0 and known() >= e.from:
+			for i in e.weight + (3 if e.from == known() else 0): left.append(k)  # newcomers like to show themselves
 	left.shuffle()
 	var far := 0
 	for k in left:
-		if cast.size() >= mini(6, 4 + floor_number / 3): break
+		if cast.size() >= mini(6, 2 + int((known() + 2) / 3.0)): break   # one more kind every three floors
 		if k in cast or (k in D.FAR_OFF and far >= 2): continue
 		far += int(k in D.FAR_OFF)
 		cast.append(k)
 
 func kinds_here() -> Array:
 	## The enemies of this floor, common ones more than once.
-	if cast.is_empty() or cast_floor != floor_number: choose_cast()
+	if cast.is_empty() or cast_floor != known(): choose_cast()
 	var pool := []
 	for k in cast: for i in D.ENEMIES[k].weight: pool.append(k)
 	return pool
@@ -569,7 +594,6 @@ func enter_room(r: Dictionary) -> void:
 	for d in r.doors: d.locked = true
 	plan_waves(r)
 	dread.plan(r)
-	player.first_hit = true
 	player.first_cast = true
 	wave_wait = 0.5
 	r.clean = true
@@ -581,12 +605,12 @@ func enter_room(r: Dictionary) -> void:
 		hud.banner("A TRIAL", {swift = "Win within %d seconds" % r.clock, untouched = "Win without being hit", survive = "Stay alive for 25 seconds"}[r.trial], "Three fine relics if you do")
 	elif r.kind == "vault": hud.banner("THE DOORS SHUT", "Of course they do", "")
 	elif r.kind == "miniboss": hud.banner(D.ENEMIES[r.waves[0][0]].name.to_upper(), "Has been waiting for you", "")
-	if player.s("r_lost") > 0: for i in mini(4, int(player.s("r_lost"))): summon("blade", 1)
 	if player.s("shepherd") > 0: summon("wolf", 1)
 	fx.sound("lock")
 	if r.kind == "boss": fx.sound("v_boss")
 	delayed.append({time = 1.5, run = func(): if room == r: deep.event("enter")})
 	if r.kind == "elite": hud.banner("A FIERCE FOE", "It guards something good", "")
+	elif roof and r.kind == "boss": hud.banner("THE LADDERWRIGHT", "It made every ladder you ever climbed", "It would like them back")
 	elif r.kind == "boss": hud.banner(D.ENEMIES[r.waves[0][0]].name.to_upper(), "Guards the way up", "")
 	elif r.kind == "exit": hud.banner("THE WAY UP", "Win here and the ladders come down", "")
 
@@ -630,6 +654,12 @@ func finish_room() -> void:
 	var r: Dictionary = room
 	room = null
 	r.state = "done"
+	if player.hp < player.max_hp * 0.1: tally("thread")
+	if r.kind == "elite" and r.clean: tally("clean")
+	if r.kind == "boss": tally("bosses")
+	if roof and r.kind == "boss":
+		win_tower(r)
+		return
 	for d in r.doors: d.locked = false
 	fx.sound("clear")
 	var at := reward_spot(r)
@@ -648,11 +678,12 @@ func finish_room() -> void:
 			offer(D.roll_relics(luck() + 0.5, 2, 1).map(func(x): return ["relic", x]) + gear_choice(1, luck() + 0.5, 2), at)
 			purse(30)
 		"trial":
-			var won: bool = {swift = r.clock > 0.0, untouched = r.clean, survive = true}[r.trial]
-			if won: offer(D.roll_relics(luck() + 0.4, 3, 1).map(func(x): return ["relic", x]), at)
+			var passed: bool = {swift = r.clock > 0.0, untouched = r.clean, survive = true}[r.trial]
+			tally("trials", int(passed))
+			if passed: offer(D.roll_relics(luck() + 0.4, 3, 1).map(func(x): return ["relic", x]), at)
 			else: say("The trial is lost", Color.TOMATO)
-			purse(25 if won else 10)
-			add_score(120.0 if won else 0.0)
+			purse(25 if passed else 10)
+			add_score(120.0 if passed else 0.0)
 		"vault": purse(15)
 		"exit": purse(18)
 		"boss":
@@ -664,22 +695,106 @@ func finish_room() -> void:
 			player.flasks += 1
 			player.heal(player.max_hp * 0.5, true)
 			dread.boss_down()
-			var secret: String = deep.boss_down()
-			if secret != "":
-				add_pickup("secret", secret, r.center + Vector3(0, 0.05, 1.5))
-				delayed.append({time = 4.0, run = func():
-					hud.banner(deep.info(secret).big, deep.info(secret).name, "Go and see")
-					fx.sound("omen", 1.5)})
-			if player.bot: deep.settle()
 	if r.kind != "boss": dread.room_won()
 	if player.s("r_cup") > 0: purse(randf_range(0.0, 22.0) * player.s("r_cup"))
 	if player.s("r_tea") > 0: player.heal(player.max_hp * 0.05 * player.s("r_tea"), true)
 	add_score({fight = 25.0, elite = 60.0, miniboss = 120.0, trial = 0.0, vault = 60.0, exit = 40.0, boss = 400.0}[r.kind])
 	if r.kind in ["exit", "boss"]:
 		cleared = true
+		var secret: String = deep.floor_won(r.kind == "boss")
+		if secret != "":
+			add_pickup("secret", secret, r.center + Vector3(0, 0.05, 1.5 if r.kind == "boss" else -4.0))
+			delayed.append({time = 4.0, run = func():
+				hud.banner(deep.info(secret).big, deep.info(secret).name, "Go and see")
+				fx.sound("omen", 1.5)})
+		if player.bot: deep.settle()
 		var ways := roll_ladders()
-		hud.banner("FLOOR %d OPENS" % (floor_number + 1), "%s ladders come down" % ["No", "One", "Two", "Three", "Four"][ways.size()], "Not one of them is calm" if ways[0].danger > 0 and not ways[0].hidden else "Look at what each one promises")
+		hud.banner("THE WAY UP IS OPEN", "%s ladder%s down" % [["No", "One", "Two", "Three", "Four", "Five"][ways.size()], " comes" if ways.size() == 1 else "s come"], "Not one of them is calm" if ways[0].danger > 0 and not ways[0].hidden else "" if known() == 1 else "Look at what each one promises")
+		for w in ways: teach("ladder_" + w.kind, "%s: %s" % [Wild.LADDERS[w.kind].name, Wild.LADDERS[w.kind].text])
 		for i in ways.size(): add_pickup("ladder", ways[i], arena.ladder_spot(i, ways.size()))
+
+# --- Feats ---
+
+var new_feats := []   # done on this climb
+var feat_wait := 1.0
+
+func tally(what: String, n := 1) -> void:
+	save.tally[what] = int(save.tally.get(what, 0)) + n
+
+func most(what: String, n: int) -> void:
+	save.tally[what] = maxi(int(save.tally.get(what, 0)), n)
+
+func look_for_feats() -> void:
+	most("floor", known())
+	most("carried", player.relics.size())
+	if player.gold >= 500: tally("rich")
+	for id in Feats.check(save):
+		new_feats.append(id)
+		D.locked = Feats.locked(save)
+		fx.sound("level")
+		say("Feat: %s. New in the tower: %s" % [Feats.LIST[id].name, Feats.gift_words(id)], Color(1, 0.85, 0.5))
+
+# --- The roof, and what comes after ---
+
+func win_tower(r: Dictionary) -> void:
+	## Nothing is above you any more. One way leads home, the other one does not.
+	won = true
+	cleared = true
+	# Nobody dies of something that was still in the air.
+	delayed = []
+	player.hurt_safe = 3.0
+	for x in shots: if is_instance_valid(x): x.queue_free()
+	shots = []
+	save.wins += 1
+	tally("roofs")
+	add_score(3000.0)
+	player.heal(player.max_hp, true)
+	for d in r.doors: d.locked = false
+	fx.sound("level", 0.7)
+	fx.sound("clear")
+	for i in 12: fx.burst(r.center + Vector3(sin(i * TAU / 12) * 9.0, 2.0 + i % 3, cos(i * TAU / 12) * 9.0), Color(1, 0.85, 0.45), 26, 9.0)
+	hud.banner("THERE IS NOTHING ABOVE YOU", "You have climbed the tower", "Nobody is left who could let down another ladder")
+	add_pickup("event", "home", r.center + Vector3(-9.0, 0.05, -2.0))
+	save.run.won = true   # leaving now and coming back finds the roof as you left it
+	delayed.append({time = 5.0, run = func():
+		add_pickup("event", "suffering", r.center + Vector3(0, 0.05, -14.0))
+		fx.sound("omen", 0.5)
+		hud.banner("SOMETHING OPENS", "The Endless Suffering", "You do not have to go in")})
+	save.write()
+
+func go_home() -> void:
+	## The climb ends here, and it was a good one.
+	die()
+
+func enter_endless() -> void:
+	## Everything you carry stays behind. What you know does not, and your scars close.
+	endless = true
+	won = false
+	floor_number = 1
+	climbed += 1
+	changes = []
+	danger = 0
+	prize = "none"
+	scars = []
+	pains = []
+	gifts_of_run = {}
+	hatching = 0
+	missed = {}
+	mood = ""
+	sun_kills = 0
+	threat_state = Threats.fresh()
+	var known_forms: Array = secret_state.get("forms", [])
+	var known_ends: Array = secret_state.get("ends", [])
+	secret_state = Secrets.fresh()
+	secret_state.forms = known_forms
+	secret_state.ends = known_ends
+	if not known_forms.is_empty(): secret_state.open.append("forms")
+	save.best_floor = maxi(save.best_floor, known())
+	nerve += 1.0
+	player.begin_again()
+	hud.veil = Color(0.75, 0.05, 0.15, 1.0)
+	load_floor()
+	delayed.append({time = 3.8, run = func(): hud.banner("YOU HAVE NOTHING", "It has you", "All five great secrets are still yours. Everybody here is stronger")})
 
 func reward_spot(r: Dictionary) -> Vector3:
 	## On top of whatever stands in the middle of the room.
@@ -715,16 +830,36 @@ func purse(base: float) -> void:
 
 func burdens() -> Array:
 	## Everything outside your gear that changes the rules: the floor, the omen, scars and gifts.
-	return changes.map(func(c): return D.CHANGES[c].mods) + scars.map(func(x): return Wild.SCARS[x].mods) + [Wild.OMENS[omen].mods, gifts_of_run] + deep.mods() + dread.mods()
+	return burden_sources().map(func(x): return x[2])
+
+func burden_sources() -> Array:
+	## The same with names: [name, icon, mods].
+	return changes.map(func(c): return ["This floor: " + D.CHANGES[c].name, c, D.CHANGES[c].mods]) + pains.map(func(c): return ["For good: " + D.CHANGES[c].name, c, D.CHANGES[c].mods]) + scars.map(func(x): return ["Scar: " + Wild.SCARS[x].name, "cursed", Wild.SCARS[x].mods]) + [["Omen: " + Wild.OMENS[omen].name, omen, Wild.OMENS[omen].mods], ["Gifts and prices of this climb", "boon", gifts_of_run]] + deep.mods().map(func(m): return ["Your secrets", "hidden", m]) + dread.mods().map(func(m): return ["Hollowed", "skull", m])
+
+func hardness() -> float:
+	## How much harder everything hits than on the first floor.
+	return Pace.strength(floor_number) * (Pace.HARD.strength if endless else 1.0)
+
+func teach(id: String, words: String) -> void:
+	## Something you meet for the first time is explained once.
+	if id in save.learned: return
+	save.learned.append(id)
+	say(words, Color(1, 0.85, 0.5))
+
+func suffer() -> void:
+	## Every fifth floor of the endless climb adds a curse that never leaves.
+	var all := D.CHANGES.keys().filter(func(c): return D.CHANGES[c].has("grim"))
+	var free := all.filter(func(c): return c not in pains)
+	var id: String = (free if free else ["brutal", "hulking"]).pick_random()
+	pains.append(id)
+	player.refresh()
+	delayed_news = "It adds: %s. %s, for good" % [D.CHANGES[id].name, D.CHANGES[id].text]
 
 func change(key: String) -> float:
 	var sum := 0.0
 	for mods in burdens(): sum += mods.get(key, 0.0)
 	if player != null: for id in player.relics: sum += D.RELICS[id].mods.get(key, 0.0) * player.relics[id] if key.begins_with("e_") else 0.0
 	return sum + {e_damage = 0.12, e_hp = 0.18}.get(key, 0.0) * danger
-
-func base_changes() -> int:
-	return mini(3, 1 + int(floor_number / 8.0))
 
 func scar() -> String:
 	## A new lasting scar.
@@ -745,7 +880,7 @@ func a_pact() -> String:
 
 func like(id: String) -> String:
 	## Another relic of the same rarity.
-	return D.RELICS.keys().filter(func(x): return x != id and D.RELICS[x].rarity == D.RELICS[id].rarity and not D.RELICS[x].has("fused") and not D.RELICS[x].has("pact")).pick_random()
+	return D.loose(D.RELICS[id].rarity).filter(func(x): return x != id).pick_random()
 
 func front() -> Vector3:
 	## A clear place for a reward, beside the player.
@@ -758,7 +893,6 @@ func front() -> Vector3:
 # --- Score ---
 
 func add_score(points: float) -> void:
-	points *= 1.0 + 0.08 * player.s("r_chalk") if player != null else 1.0
 	score += points * nerve * (1.0 + 0.12 * (floor_number - 1))
 	if not beaten and save.best_score() > 0 and score > save.best_score():
 		beaten = true
@@ -768,33 +902,44 @@ func add_score(points: float) -> void:
 # --- Ladders ---
 
 func roll_ladders() -> Array:
-	## Two to four ways up, calmest first. Now and then none of them is calm.
-	var r := randf()
-	var set_out: Array = [0, 1] if floor_number == 1 else ([0, 1, 2] if r < 0.35 else [0, 1, 3] if r < 0.5 else [0, 2, 3] if r < 0.65 else [0, 2] if r < 0.78 else [1, 2, 3])
-	if next_grim: set_out = [2, 2, 3]
+	## The ways up. How many, and of which kinds, is a matter of how far you are: see curve.gd.
+	var f := known()
+	var count := Pace.ladder_count(f)
+	var kinds: Array = Wild.pick_kinds(f, count, next_grim, not changes.is_empty())
 	next_grim = false
-	var out := set_out.map(func(d): return roll_ladder(d))
-	if floor_number > 1 and randf() < 0.3: out.append(roll_black_ladder())
+	var out := []
+	for k in kinds: out.append(roll_way(k, out.map(func(w): return w.prize)))
 	return out
 
-func roll_ladder(d: int) -> Dictionary:
-	var way := {danger = d, hidden = false, scar = "", changes = roll_changes(base_changes() - int(d == 0 and randf() < 0.5))}
-	var grim := D.CHANGES.keys().filter(func(c): return D.CHANGES[c].has("grim"))
-	grim.shuffle()
-	way.changes += grim.slice(0, [0, 1, 2, 3][d])
-	if d == 3 or d == 2 and randf() < 0.25:
-		var free := Wild.SCARS.keys().filter(func(x): return x not in scars)
-		if free: way.scar = free.pick_random()
-	way.prize = Wild.prize_for(d, (floor_number + 1) % 5 == 0)
+func roll_way(kind: String, not_these := []) -> Dictionary:
+	var l: Dictionary = Wild.LADDERS[kind]
+	var way := {kind = kind, danger = l.danger, hidden = false, scar = "", changes = [], prize = Wild.prize_for(l.tier, not_these), gold = 0, blood = 0.0, guard = false}
+	if kind != "plain": way.changes = roll_changes(maxi(int(kind == "trade"), Pace.conditions(known())))
+	way.changes += roll_perils(l.danger)
+	match kind:
+		"toll": way.gold = price_at_floor(45.0)
+		"guarded": way.guard = true
+		"blood": way.blood = 0.1
+		"long": way.prize = "leap"
+		"familiar":
+			way.changes = changes.duplicate()
+			way.danger = mini(3, changes.filter(func(c): return D.CHANGES[c].has("grim")).size())
+			way.prize = Wild.prize_for(clampi(changes.size(), 1, 3), not_these)
+		"mad":
+			var free := Wild.SCARS.keys().filter(func(x): return x not in scars)
+			if free: way.scar = free.pick_random()
+		"black":  # half are as bad as they look, some are the best thing that can happen
+			var r := randf()
+			way = roll_way("mad" if r < 0.4 else "risky" if r < 0.7 else "kind")
+			way.kind = kind
+			way.hidden = true
+			way.prize = "none" if r < 0.3 else ("hoard" if r < 0.6 else "wonder" if r < 0.85 else "triple")
 	return way
 
-func roll_black_ladder() -> Dictionary:
-	## It shows nothing. Half are as bad as they look, some are the best thing that can happen.
-	var r := randf()
-	var way := roll_ladder(3 if r < 0.45 else 1 if r < 0.75 else 0)
-	way.hidden = true
-	way.prize = "none" if r < 0.3 else ("hoard" if r < 0.6 else "wonder" if r < 0.85 else "triple")
-	return way
+func roll_perils(count: int) -> Array:
+	var grim := D.CHANGES.keys().filter(func(c): return D.CHANGES[c].has("grim") and D.depth >= Pace.CHANGE_FROM[c])
+	grim.shuffle()
+	return grim.slice(0, count)
 
 func pay_prize() -> void:
 	## What the ladder promised lies where you arrive.
@@ -803,7 +948,8 @@ func pay_prize() -> void:
 	var gold_box := func(where: Vector3) -> void: add_pickup("chest", 2, where)
 	match prize:
 		"rest": player.heal(player.max_hp * 0.33, true)
-		"coins": purse(12)
+		"coins": purse(28)
+		"flask": player.flasks += 1
 		"purse": purse(75)
 		"relic": fine.call(0.1, 0, at)
 		"gear": offer(gear_choice(3, luck() + 0.4, 1), at)
@@ -827,7 +973,7 @@ func pay_prize() -> void:
 
 func leap_out() -> void:
 	## Leaves the floor without its exit.
-	next_ladder = {danger = 1, hidden = false, scar = "", prize = "none", changes = roll_changes(base_changes() + 1)}
+	next_ladder = {danger = 1, hidden = false, scar = "", prize = "none", changes = roll_changes(maxi(1, Pace.conditions(known()))), kind = "risky", gold = 0, blood = 0.0, guard = false}
 	climb()
 
 # --- Things that find you between fights ---
@@ -839,7 +985,7 @@ func fall_stars(dt: float) -> void:
 	if hail_wait > 0.0: return
 	hail_wait = 1.5
 	var aim_at: Vector3 = player.position if randf() < 0.45 or enemies.is_empty() else enemies.pick_random().position
-	falling_star(ground(aim_at + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2))), 16.0 * pow(1.15, floor_number - 1), true)
+	falling_star(ground(aim_at + Vector3(randf_range(-2, 2), 0, randf_range(-2, 2))), 16.0 * hardness(), true)
 
 func falling_star(at: Vector3, hurt: float, everyone := false, wait := 1.1) -> void:
 	## A marked spot that is about to be hit.
@@ -863,11 +1009,11 @@ func prowl(dt: float, here) -> void:
 		offer(D.roll_relics(luck() + 0.3, 3, 1).map(func(x): return ["relic", x]), front())
 	if player.bot and prowls < 0: return
 	prowl_wait -= dt
-	if prowl_wait > 0.0 or floor_number < 2 or here == null or here.kind == "start" or prowls >= 2 or not enemies.is_empty() or cleared: return
+	if prowl_wait > 0.0 or known() < 2 or here == null or here.kind == "start" or prowls >= 2 or not enemies.is_empty() or cleared: return
 	if here.kind in arena.FIGHTS and here.state == "new" or here.kind in ["shop", "vault", "boss"]: return
 	prowls += 1
 	prowl_wait = randf_range(50.0, 100.0)
-	var what: String = ["pack", "pack", "thief", "thief", "peddler", "star", "hunter"].pick_random()
+	var what: String = ["pack", "pack", "thief", "thief", "peddler", "star", "hunter"].filter(func(w): return known() >= Pace.PROWL_FROM[w]).pick_random()
 	if change("w_hunted") > 0: what = "hunter"
 	meet(what)
 
@@ -877,7 +1023,7 @@ func meet(what: String) -> void:
 			hud.banner("AMBUSH", "", "")
 			Events.ambush(self, pack(3 + int(floor_number / 4.0)))
 		"hunter":
-			if floor_number < 4:
+			if known() < Pace.PROWL_FROM.hunter:
 				meet("pack")
 				return
 			hud.banner("SOMETHING FOUND YOU", "", "")
@@ -901,7 +1047,7 @@ func meet(what: String) -> void:
 func roll_changes(count: int) -> Array:
 	var pool := D.CHANGES.keys()
 	pool.shuffle()
-	pool = pool.filter(func(c): return c not in changes and not D.CHANGES[c].has("grim"))  # always something new
+	pool = pool.filter(func(c): return c not in changes and not D.CHANGES[c].has("grim") and D.depth >= Pace.CHANGE_FROM[c])  # always something new
 	var out := []
 	for c in pool:
 		if out.size() >= count:
@@ -933,6 +1079,10 @@ func _physics_process(dt: float) -> void:
 		return
 	run_time += dt
 	save.played += dt
+	feat_wait -= dt
+	if feat_wait <= 0.0:
+		feat_wait = 1.0
+		look_for_feats()
 	for d in delayed.duplicate():
 		d.time -= dt
 		if d.time <= 0.0:
@@ -947,14 +1097,6 @@ func _physics_process(dt: float) -> void:
 	dread.tick(dt)
 	if not playing():
 		return
-	if player.s("r_snake") > 0 and enemies:
-		snake_wait -= dt * (1.0 + 0.4 * (player.s("r_snake") - 1))
-		if snake_wait <= 0.0:
-			snake_wait = 5.0
-			var prey = enemies.reduce(func(a, b): return a if a.position.distance_squared_to(player.position) < b.position.distance_squared_to(player.position) else b)
-			if prey.position.distance_to(player.position) < 12.0:
-				fx.bolt(player.body_middle(), prey.middle(), D.ELEMENTS.venom.color)
-				hurt_enemy(prey, player.magic_power() * 0.9, "echo", 0.5, "venom")
 	if player.s("r_thunderhead") > 0 and player.sprinting and enemies:
 		thunder_wait -= dt * (1.0 + 0.5 * (player.s("r_thunderhead") - 1))
 		if thunder_wait <= 0.0:
@@ -1062,11 +1204,13 @@ func use(p, slot: int) -> void:
 			open_chest(p)
 			return
 		"ladder":
+			if p.way.get("guard", false) and not wake_guard(p): return
+			player.gold -= p.cost
 			next_ladder = p.way
 			ladder_used = p
 			fx.sound("level", 0.8)
 			save.write()
-			if floor_number % 5 != 0:
+			if not is_boss_floor():
 				go_up()
 				return
 			boon_offer = D.roll_relics(luck() + 0.3)  # a gift for beating a boss
@@ -1078,6 +1222,20 @@ func use(p, slot: int) -> void:
 	drop_pickup(p)
 	var here = arena.room_at(player.position)
 	if trapped and room == null and here != null and here.kind == "vault" and here.state == "new": enter_room(here)
+
+func wake_guard(p) -> bool:
+	## The guarded ladder: whoever sleeps above it comes down first. True once they are beaten.
+	if not p.way.has("woken"):
+		p.way.woken = true
+		var who: String = D.MINIS.pick_random()
+		hud.banner(D.ENEMIES[who].name.to_upper(), "Was asleep up there", "")
+		Events.ambush(self, [who])
+		return false
+	if not enemies.is_empty():
+		fx.sound("deny")
+		say("Not while somebody is after you", Color.TOMATO)
+		return false
+	return true
 
 func take_group(p) -> void:
 	## You took one of several things: the others vanish.
@@ -1094,9 +1252,6 @@ func drop_pickup(p) -> void:
 
 func take_relic(id: String) -> void:
 	player.add_relic(id)
-	if id != "mushroom" and D.RELICS[id].rarity < 4 and randf() < 0.08 * player.s("r_double"):
-		player.add_relic(id)
-		say("The mushroom hums. There are two of them now!", Color.LIGHT_PINK)
 	if id not in save.relics_seen: save.relics_seen.append(id)
 	if id == "phoenix": player.phoenix_left += 1
 	hud.toast(id)
@@ -1253,6 +1408,7 @@ func fuse_relics(id: String) -> bool:
 	player.gold -= fusion_price()
 	cool()
 	for x in D.RELICS[id].fused: player.add_relic(x, -1)
+	tally("fused")
 	take_relic(id)
 	fx.sound("level", 0.8)
 	return true
@@ -1270,6 +1426,7 @@ func go_up() -> void:
 func climb() -> void:
 	var way := next_ladder
 	danger = way.danger
+	if way.danger >= 3 or way.hidden: tally("daring")
 	prize = way.prize
 	changes = way.changes
 	if way.scar != "": scars.append(way.scar)
@@ -1277,6 +1434,7 @@ func climb() -> void:
 	nerve = maxf(1.0, nerve - 0.25) if danger == 0 and not way.hidden else nerve + 0.25 * danger + (0.25 if way.hidden else 0.0)
 	climbed += 1
 	floor_number += 2 if prize == "leap" else 1
+	if way.get("blood", 0.0) > 0.0: blessing({health_pct = -way.blood})
 	var dark: String = Wild.OMENS[omen].get("often", "")
 	if dark != "" and floor_number % 3 == 0 and dark not in changes: changes = changes + [dark]
 	player.refresh()
@@ -1286,11 +1444,12 @@ func climb() -> void:
 		if hatching >= 3:
 			hatching = 0
 			player.add_relic("egg", -1)
-			var born: String = D.RELICS.keys().filter(func(x): return D.RELICS[x].rarity == 4 and not D.RELICS[x].has("fused")).pick_random() if randf() < 0.6 else "dragon"
+			var born: String = D.loose(4).pick_random() if randf() < 0.6 else "dragon"
 			take_relic(born)
 			say("The egg hatches! Inside is: %s" % D.RELICS[born].name, Color.GOLD)
-	for i in int(player.s("r_wheel")): take_relic(D.RELICS.keys().filter(func(x): return D.RELICS[x].rarity == 0).pick_random())
-	save.best_floor = maxi(save.best_floor, floor_number)
+	for i in int(player.s("r_wheel")): take_relic(D.loose(0).pick_random())
+	save.best_floor = maxi(save.best_floor, known())
+	if endless and floor_number % 5 == 1: suffer()
 	load_floor()
 
 func price(what: String) -> int:
@@ -1312,11 +1471,13 @@ func buy(what: String) -> bool:
 var rank := 0   # place of the last climb among the records, from 1. 0: not among them
 
 func die() -> void:
-	earned = floor_number * 6 + int(kills / 2.0) + int((floor_number - 1) / 5.0) * 25
+	tally("ended")
+	look_for_feats()
+	earned = known() * 6 + int(kills / 2.0) + int((known() - 1) / 5.0) * 25 + (150 if won else 0)
 	save.run = {}
 	save.echoes += earned
-	rank = save.enter_score({score = int(score), floor = floor_number, kills = kills, time = int(run_time), weapon = player.gear.weapon.name, omen = omen, day = Time.get_date_string_from_system()})
-	save.best_floor = maxi(save.best_floor, floor_number)
+	rank = save.enter_score({score = int(score), floor = known(), won = won, kills = kills, time = int(run_time), weapon = player.gear.weapon.name, omen = omen, day = Time.get_date_string_from_system()})
+	save.best_floor = maxi(save.best_floor, known())
 	save.write()
 	set_mode("dead")
 
@@ -1348,13 +1509,13 @@ func may_attack() -> bool:
 	var busy := 0
 	for e in enemies:
 		if e.state in ["windup", "lunge", "leap", "under"] and e.attack not in e.KEEP_AWAY: busy += 1
-	return busy < 2 + int(floor_number / 2.5) + int(danger / 2.0)
+	return busy < 2 + mini(6, int(known() / 3.0)) + int(danger / 2.0) + (Pace.HARD.attackers if endless else 0)
 
 func spawn_enemy(kind: String, at: Vector3, fierce := false):
 	var e = Enemy.new()
 	e.position = at
 	world.add_child(e)
-	var chance := 0.0 if floor_number < 3 else minf(0.35, 0.04 + 0.012 * floor_number)
+	var chance := 0.0 if known() < Pace.FROM.elite else minf(0.35, 0.03 + 0.01 * known()) + (Pace.HARD.fierce if endless else 0.0)
 	var info: Dictionary = D.ENEMIES[kind]
 	chance += change("e_fierce")
 	e.setup(self, kind, not info.has("mini") and (fierce or (randf() < chance and not info.has("boss") and kind not in ["wisp", "thief"])))
@@ -1393,11 +1554,11 @@ func hurt_enemy(e, power: float, kind: String, poise: float, element := "") -> v
 	if element != "" and e.element != "":
 		if e.element == element: power *= 0.5
 		elif D.ELEMENTS[element].against == e.element: power *= 1.5
+	var plain := power   # what repeats this cut starts from here, or every bonus below would count twice
 	if e.exposed_left > 0.0: power *= 1.4
 	if hot and e.hp >= e.max_hp: power *= 1.0 + player.s("opener")
 	if e.elite or e.boss or e.mini: power *= 1.0 + player.s("slayer")
 	if e.status: power *= 1.0 + 0.12 * e.status.size() * player.s("r_pepper")
-	if kind == "tick" and element == "fire": power *= 1.0 + 0.4 * player.s("r_match")
 	poise *= 1.0 + player.s("stagger")
 	if e.state in ["stagger", "air", "frozen"] and kind != "tick": power *= 1.35 + 0.35 * player.s("r_belt")
 	if e.brittle_left > 0.0 and poise >= 3.0:
@@ -1407,8 +1568,17 @@ func hurt_enemy(e, power: float, kind: String, poise: float, element := "") -> v
 		fx.sound("ice", 0.7)
 		fx.burst(e.middle(), Color(0.7, 1, 0.95), 24, 7.0)
 	power *= randf_range(0.92, 1.08) * dread.resists(kind)
+	if e.boss:
+		# A boss braces itself: what it loses in a second counts in full only up to a point, whatever you carry.
+		var free: float = 0.022 if e.kind == "wright" else 0.045
+		power = minf(power / (1.0 + maxf(0.0, e.braced - free) / 0.004), e.max_hp * 0.12)
+		e.braced += power / e.max_hp
 	dread.dealt(kind, minf(power, e.hp))
 	e.hp -= power
+	if e.kind == "wright" and e.phase < 2 and e.hp <= e.max_hp * (2 - e.phase) / 3.0:
+		e.hp = e.max_hp * (2 - e.phase) / 3.0   # no blow is big enough to skip what comes next
+		e.next_phase()
+		return
 	if kind != "tick": e.flash = 0.07
 	if e.state == "air" and kind == "blade":
 		e.velocity.y = maxf(e.velocity.y, 3.2)
@@ -1426,17 +1596,17 @@ func hurt_enemy(e, power: float, kind: String, poise: float, element := "") -> v
 			fx.burst(e.middle(), Color(1, 0.35, 0.25) if element == "" else color, 12 if crit else 7)
 			player.drain(minf(power, e.max_hp) * player.s("leech"))
 			train("blade", 1.5)
-			if e.status.has("storm"): arc_from(e, power * 0.35)
+			if e.status.has("storm"): arc_from(e, plain * 0.35)
 			if crit and player.s("wolf_crit") > 0 and randf() < 0.2:
 				summon("wolf", 1)
-			on_cut(e, power, crit)
+			on_cut(e, plain, crit)
 			if player.s("r_yarn") + player.s("r_silk") > 0:
 				var tied := 0
 				for x in enemies.duplicate():
 					if x == e or x.dead or tied >= 5 or x.position.distance_to(e.position) > 10.0 or (x.kind != e.kind and player.s("r_silk") <= 0): continue
 					tied += 1
 					fx.beam(e.middle(), x.middle(), Color(1, 0.3, 0.4), 0.03)
-					hurt_enemy(x, power * (0.12 * player.s("r_yarn") + 0.2 * player.s("r_silk")), "echo", 0.0)
+					hurt_enemy(x, plain * (0.12 * player.s("r_yarn") + 0.2 * player.s("r_silk")), "echo", 0.0)
 			if e.dead: return
 		"power": train("sorcery", 2.0)
 		"summon": train("calling", 1.0)
@@ -1456,21 +1626,17 @@ func roll_times(chance: float) -> int:
 
 func on_cut(e, power: float, crit: bool) -> void:
 	var p = player
-	var every := maxi(3, 13 - int(p.s("r_comet")))
-	if p.s("r_comet") > 0 and p.cuts_landed % every == 0: meteor(ground(e.position), p.magic_power() * 2.5, "fire")
 	if p.s("skyfall") > 0 and p.cuts_landed % 10 == 0: meteor(ground(e.position), p.magic_power() * 3.0, "fire")
 	var fate: float = 1.0 + p.s("r_fate")
 	for pair in [["r_foxfire", "fire"], ["r_icicle", "frost"], ["r_bell", "storm"], ["r_toad", "venom"]]:
 		if p.s(pair[0]) > 0 and not e.dead and randf() < 0.1 * p.s(pair[0]) * fate: e.apply_element(pair[1])
 	if p.s("r_kite") > 0 and p.air_time > 0.1 and randf() < 0.35 * p.s("r_kite") * fate: lightning(e.middle(), p.magic_power() * 0.7, 2, "echo", null, "storm")
-	if p.s("r_twilight") > 0 and not e.dead:
-		twilight = not twilight
-		e.apply_element("fire" if twilight else "frost")
+	if p.s("r_weather") > 0 and not e.dead and randf() < 0.12 * p.s("r_weather") * fate: e.apply_element(D.ELEMENTS.keys().pick_random())
 	if p.s("r_talisman") > 0:
 		for i in mini(6, roll_times(0.08 * p.s("r_talisman") * fate)): homing("talisman", p.eye() + Vector3.UP * 0.4, power * 0.5)
 	if p.s("r_chain") > 0 and randf() < 0.2 * fate and not e.dead: lightning(e.middle(), power * 0.4, 2 + int(p.s("r_chain")), "echo", null, "storm")
 	if p.s("r_twin") > 0 and not e.dead:
-		for i in mini(4, roll_times(0.1 * p.s("r_twin") * fate)):
+		for i in mini(3, roll_times(0.1 * p.s("r_twin") * fate)):
 			if not e.dead: hurt_enemy(e, power, "echo", 0.0)
 	if crit and p.s("r_dice") > 0:
 		for x in p.powers:
@@ -1502,6 +1668,7 @@ func on_dash(way: Vector3) -> void:
 func on_kill(e, at: Vector3, by: String) -> void:
 	## Explosions do not set off more explosions, or one cut would clear a room.
 	var p = player
+	tally("kills")
 	var fate: float = 1.0 + p.s("r_fate")
 	if p.s("r_gourd") > 0 and by != "echo":
 		fx.sphere(at + Vector3.UP, 3.2 * p.area(), Color(1, 0.6, 0.2))
@@ -1510,9 +1677,6 @@ func on_kill(e, at: Vector3, by: String) -> void:
 		delayed.append({time = 0.08, run = func(): blast(at, 3.2 * p.area(), p.cut_power() * 0.5 * p.s("r_gourd"), "echo", 2.0)})
 	if p.s("r_firework") > 0 and by != "echo":
 		for i in int(3 * p.s("r_firework")): homing("foxfire", at + Vector3.UP * 1.5, p.magic_power() * 0.6)
-	if p.s("r_abacus") > 0 and kills % 10 == 0:
-		p.gold += int(12 * p.s("r_abacus"))
-		fx.number(at + Vector3.UP * 2, "+%d GOLD" % int(12 * p.s("r_abacus")), Color.GOLD, true)
 	if p.s("r_lantern") > 0: p.heal(2.0 * p.s("r_lantern"))
 	if p.s("r_wolf") > 0 and randf() < 0.06 * p.s("r_wolf") * fate and summons.size() < 8: summon("wolf", 1, at)
 	if p.s("r_void") > 0 and randf() < 0.08 * p.s("r_void") * fate: zone("void", at, 5.0 * p.area(), 2.0, p.magic_power() * 0.5, "")
@@ -1547,6 +1711,7 @@ func react(e, a: String, b: String) -> void:
 	fx.number(e.middle() + Vector3.UP * 0.8, info.name, info.color, true)
 	fx.burst(e.middle(), info.color, 24, 8.0)
 	reactions_seen[key] = true
+	tally("reactions")
 	train("sorcery", 5.0)
 	match key:
 		"fire+frost":
@@ -1589,6 +1754,7 @@ func kill_enemy(e, by: String) -> void:
 	fx.burst(e.middle(), e.info.color.lightened(0.4), 26, 7.0)
 	if e == boss:
 		boss = null
+		if e.kind == "wright": for x in enemies.duplicate(): if x != e and not x.dead: kill_enemy(x, "none")
 		hit_stop(0.35)
 		say("%s falls." % e.title, Color.GOLD)
 	if by == "none":
@@ -1600,7 +1766,6 @@ func kill_enemy(e, by: String) -> void:
 	deep.slain(e)
 	dread.slain(e)
 	var big: bool = e.elite or e.boss or e.mini
-	if big: trophies += 1
 	add_score(e.info.gold * (2.0 if e.elite else 1.0))
 	player.rush = minf(10.0, player.rush + 1.0)
 	if player.s("rush") > 0: player.refresh()

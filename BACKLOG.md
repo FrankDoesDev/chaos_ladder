@@ -2,7 +2,13 @@
 
 Move a line to CHANGELOG.md when it is done.
 
+## Fix next
+- A test climb rarely gets stuck walking to the exit room (2 of 24 or so, floors 3 and 6, "square" rooms). Fights
+  do start when standing in the middle of any room, so look at the path or the doorway, or the bot itself.
+- Mark the models of merged relics as unused in `tracking/ASSETS.csv`, add `wright.glb` there and in CREDITS.
+
 ## Watch while playing
+- Is the Ladderwright hard enough by hand? Test climbs with the best of everything need about 20 seconds.
 - Do Mad ladders pay enough for what they do to you? Is the black ladder worth it?
 - Test climbs ended anywhere from floor 2 to past floor 12. Does that spread feel exciting or unfair?
 - Are the new sounds balanced against the music?

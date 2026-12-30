@@ -136,8 +136,6 @@ func _physics_process(dt: float) -> void:
 					end()
 					return
 				game.hurt_enemy(e, power, dealt, 3.0 if kind == "returned" else (0.5 if dealt == "echo" else 2.0), element)
-				if kind == "talisman" and game.player.s("r_scroll") > 0:
-					game.lightning(position, power * 0.6, 3, "echo", null, "storm")
 				if kind in ["returned", "talisman", "foxfire"]:
 					end()
 					return
