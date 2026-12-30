@@ -32,6 +32,8 @@ var right_hand: Node3D
 var fists := []           # the hands themselves, right and left
 var tail: Node3D          # the loose ends of the scarf
 var cape: Node3D
+var gloved := false       # a glove goes up the forearm, a bare hand can turn freely
+var gown := false         # a long skirt shortens your stride
 var relics: Node3D
 var time := 0.0
 
@@ -62,6 +64,7 @@ func dress(gear: Dictionary, look: Dictionary, owned := {}, armed := false) -> v
 		var fore := joint(arm, Vector3(0, -UPPER, 0), "h_fore", flesh)
 		fore.name = "Fore"
 		var g := worn(gear, look, "gloves")
+		gloved = not g.is_empty()
 		var hand: Node3D = Models.build("h_hand", flesh) if g.is_empty() else Look.glove(g[0], g[1], g[2])
 		hand.position.y = -0.23
 		if x < 0: hand.scale.x = -1.0
@@ -78,12 +81,13 @@ func dress(gear: Dictionary, look: Dictionary, owned := {}, armed := false) -> v
 			right_arm = arm
 			right_hand = hold
 	var c := worn(gear, look, "chest")
+	gown = not c.is_empty() and c[0] in ["frost", "venom", "star"]
 	if not c.is_empty(): torso.add_child(Look.chest(c[0], c[1], c[2]))
 	else:
 		var red := {scarf = Models.paint(DYES[look.main] if look.main > 0 else Color(0.86, 0.2, 0.2))}
 		torso.add_child(Models.build("h_coat", red))
 		tail = Models.build("h_tail", red)
-		tail.position = Vector3(-0.04, 0.5, 0.13)
+		tail.position = Vector3(-0.04, 0.5, 0.17)
 		torso.add_child(tail)
 	var k := worn(gear, look, "cape")
 	if not k.is_empty():
@@ -179,7 +183,9 @@ func build_head(skin: Color, hair: Color, eyes: Color, style: int, hat: Array) -
 	head.scale = Vector3.ONE * 0.86
 	torso.add_child(head)
 	var dark := Models.paint(hair.darkened(0.35))
-	head.add_child(Models.build("h_head", {skin = Models.paint(skin), iris = Fx.glow(eyes, 0.45), irisdark = Fx.glow(eyes.darkened(0.55), 0.2), hair2 = dark}))
+	var face := Models.paint(skin)
+	face.disable_receive_shadows = true  # the hair would smear shadows all over it
+	head.add_child(Models.build("h_head", {skin = face, blush = Models.paint(skin.lerp(Color(0.85, 0.2, 0.25), 0.3)), iris = Fx.glow(eyes, 0.45), irisdark = Fx.glow(eyes.darkened(0.55), 0.2), hair2 = dark}))
 	head.add_child(Models.build("hair_%d%s" % [style, "" if hat.is_empty() else "_hat"], {hair = Models.paint(hair), hair2 = dark, accent = Models.paint(hat[2] if not hat.is_empty() else Color(0.9, 0.25, 0.3))}))
 	if not hat.is_empty(): head.add_child(Look.helm(hat[0], hat[1], hat[2]))
 
@@ -221,6 +227,9 @@ func pose(dt: float, p) -> void:
 			bends = [-0.4, -0.3]
 			wind = 1.4
 			lean = -0.75 if p.comet else 0.0
+	if gown:
+		goals = [clampf(goals[0], -0.3, 0.42), clampf(goals[1], -0.3, 0.42)]
+		bends = [maxf(bends[0], -0.55), maxf(bends[1], -0.55)]
 	for i in 2:
 		legs[i].rotation.x = lerpf(legs[i].rotation.x, goals[i], w)
 		legs[i].rotation.z = (0.05 if i else -0.05)
@@ -233,14 +242,18 @@ func pose(dt: float, p) -> void:
 	if p == null:  # at ease, elbows a little bent
 		for a in [left_arm, right_arm]:
 			var s := -1.0 if a == left_arm else 1.0
-			a.rotation = Vector3(0.05 + sin(time * 1.6) * 0.02, 0, s * 0.2)
-			a.get_node("Fore").rotation = Vector3(0.38, 0, -s * 0.16)
+			a.rotation = Vector3(0.05 + sin(time * 1.6) * 0.02, 0, s * 0.27)
+			a.get_node("Fore").rotation = Vector3(0.38, 0, -s * 0.14)
 	var flutter := sin(time * 7.0) * 0.12 * wind + sin(time * 2.1) * 0.04
-	if cape != null: cape.rotation.x = lerpf(cape.rotation.x, 0.1 - lean * 1.6 + wind * 0.25 + flutter * 0.5 + (0.5 if air else 0.0), w * 0.6)
+	if cape != null:  # negative is away from your back, and it never comes closer than CAPE_REST
+		var fly := CAPE_REST + wind * 0.3 + lean * 0.35 + flutter * 0.35 + (0.3 if air else 0.0)
+		cape.rotation.x = lerpf(cape.rotation.x, -clampf(fly, CAPE_REST, 0.75), w * 0.5)
+		cape.rotation.z = lerpf(cape.rotation.z, twist * 0.35 + sin(time * 2.6) * 0.03 * (0.4 + wind), w * 0.4)
 	if tail != null:
-		tail.rotation.x = lerpf(tail.rotation.x, 0.12 + wind * 0.95 + flutter + (0.6 if air else 0.0), w * 0.6)
+		tail.rotation.x = lerpf(tail.rotation.x, -maxf(0.08, 0.1 + wind * 0.75 + flutter + (0.5 if air else 0.0)), w * 0.6)
 		tail.rotation.z = lerpf(tail.rotation.z, 0.12 + sin(time * 3.1) * 0.12 * (0.3 + wind), w)
 
+const CAPE_REST := 0.17  # how far the cape stands off at least, so that it never cuts into you
 const WRIST := 0.23      # elbow to wrist
 
 func take(right: bool, at: Vector3, thumb: Vector3, wrist_way := Vector3.ZERO) -> void:
@@ -253,8 +266,14 @@ func take(right: bool, at: Vector3, thumb: Vector3, wrist_way := Vector3.ZERO) -
 	var turn := into.basis.orthonormalized()
 	var elbow: Vector3 = Limb.bend(arm.position, spot, Vector3(side * 0.6, -1.0, 0.3), UPPER, LOWER).elbow
 	var frame := Limb.frame(turn * thumb, turn * wrist_way if wrist_way != Vector3.ZERO else elbow - spot)
-	reach_for(arm, spot + frame.y * 0.08, WRIST)
 	var fore: Node3D = arm.get_node("Fore")
+	if gloved:
+		reach_for(arm, spot, WRIST + 0.09)
+		var into_fore := (arm.basis * fore.basis).orthonormalized().inverse()
+		var out := into_fore * frame.x  # the back of the hand, seen along the forearm
+		hand.transform = Transform3D(Basis(Vector3.UP, atan2(-out.z, out.x) * 0.5).scaled_local(Vector3(side, 1, 1)), Vector3(0, -WRIST, 0))
+		return
+	reach_for(arm, spot + frame.y * 0.08, WRIST)
 	hand.transform = (arm.transform * fore.transform).affine_inverse() * Transform3D(frame * Basis.from_scale(Vector3(side, 1, 1)), spot + frame.y * 0.08)
 
 func reach_for(arm: Node3D, at: Vector3, low := LOWER) -> void:

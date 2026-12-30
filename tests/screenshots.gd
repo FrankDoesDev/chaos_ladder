@@ -255,13 +255,46 @@ func hero() -> void:
 			shown.append(d)
 		await wait(0.35); await snap("d_%d" % page)
 
-func flash() -> void:
-	begin(); p.hurt_safe = 9999.0; game.hud.visible = false
-	for i in 6: await wait(0.12); await snap("f_%d" % i)
-	for i in 2: p.limbs[i].visible = false
-	await snap("f_6")
-	p.arm.visible = false; p.off_arm.visible = false
-	await snap("f_7")
+func faces() -> void:
+	## Every haircut up close, and one body from three sides.
+	begin(); p.hurt_safe = 9999.0; game.hud.visible = false; game.region = 1
+	game.new_world(false, true); game.arena.blocks = []; game.enemies = []; game.pickups = []
+	var cam := Camera3D.new(); cam.fov = 30.0; game.add_child(cam); cam.make_current(); p.position = Vector3(0, 0.05, 9)
+	for i in 6:
+		var d = load("res://scripts/doll.gd").new()
+		game.add_child(d)
+		var look: Dictionary = game.save.look.duplicate()
+		look.hair = i % 5; look.hair_color = [0, 3, 5, 2, 7, 1][i]; look.eyes = i % 5; look.skin = i % 5
+		d.dress({weapon = D.make_item(5, 1.0, "weapon", 0, "longsword", 2)}, look)
+		d.position = Vector3(0, 0.05, 0); d.rotation.y = PI + 0.35
+		await wait(0.25)
+		cam.look_at_from_position(Vector3(0, 1.62, 1.35), Vector3(0, 1.52, 0)); await snap("face_%d" % i)
+		if i == 0:
+			for k in 3:
+				d.rotation.y = PI + [0.0, 1.57, 2.7][k]
+				cam.look_at_from_position(Vector3(0, 1.3, 3.6), Vector3(0, 0.95, 0)); await snap("body_%d" % k)
+		d.queue_free()
+
+func capes() -> void:
+	## Every cape while you stand, run, sprint, jump and cut, from the side and behind.
+	begin(); p.hurt_safe = 9999.0; game.hud.visible = false; game.region = 1
+	game.new_world(false, true); game.arena.blocks = []; game.enemies = []; game.pickups = []
+	p.set_view(true)
+	var cam := Camera3D.new(); cam.fov = 40.0; game.add_child(cam)
+	for style in D.SETS:
+		for slot in D.STYLED:
+			p.gear[slot] = D.make_item(5, 1.0, slot, 0); p.gear[slot].style = style
+		p.redress()
+		look_from(Vector3(0, 0.05, 9), Vector3(0, 1.4, 0))
+		for k in 5:
+			p.wish = Vector2.ZERO if k in [0, 4] else Vector2(0, -1)
+			p.sprinting = k == 2
+			if k == 3: p.velocity.y = 9.0
+			if k == 4: p.start_cut("right")
+			await wait(0.3 if k < 4 else 0.12)
+			cam.look_at_from_position(p.position + Vector3(2.7, 1.5, 1.5), p.position + Vector3(0, 0.95, 0)); cam.make_current()
+			await snap("cape_%s_%d" % [style, k])
+
 func swing1() -> void: await swings(["longsword", "katana", "claws", "rapier"])
 func swing2() -> void: await swings(["greatsword", "spear", "axe", "daggers"])
 func swing3() -> void: await swings(["glaive", "scythe", "hammer", "cleaver"])

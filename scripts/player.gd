@@ -346,6 +346,7 @@ func redress() -> void:
 	for part in arm.find_children("*", "MeshInstance3D", true, false) + off_arm.find_children("*", "MeshInstance3D", true, false):
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	doll.dress(gear, look, relics, true)
+	pose_hands()  # or the new arms lie in front of your eyes for a moment
 
 func two_handed() -> bool:
 	return Doll.full(gear) and not Doll.twin(gear) or gear.weapon.type in Holds.BOTH_IF_FREE and not gear.has("offhand")
