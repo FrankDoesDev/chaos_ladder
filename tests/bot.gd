@@ -267,6 +267,7 @@ func kin() -> void:
 	await begin(); D.depth = 99
 	await pages()
 	for x in game.summons.duplicate(): game.lose_summon(x)
+	bare(); game.changes = []; game.delayed = []; await ticks(300)  # whatever those relics threw has to land first
 	for k in D.ENEMIES:
 		await fresh(); p.hp = p.max_hp
 		game.floor_number = 10
@@ -278,9 +279,49 @@ func kin() -> void:
 			was[e.state] = true
 			p.hurt_safe = 9.0; p.hp = p.max_hp
 		if D.ENEMIES[k].get("flees", false): check(not is_instance_valid(e) or e.leaving < 6.0, "the thief runs and leaves")
-		elif k not in ["wisp", "mimic"]: check(was.has("windup") or was.has("lunge"), "%s attacks: %s" % [k, was.keys()])
+		elif k not in ["wisp", "mimic"]: check(was.has("windup") or was.has("lunge"), "%s attacks: %s, dead %s, mode %s, speed %.2f" % [k, was.keys(), not is_instance_valid(e) or e.dead, game.mode, Engine.time_scale])
 		if is_instance_valid(e) and not e.dead: game.kill_enemy(e, "blade")
 		await ticks(3)
+	await tricks()
+
+func tricks() -> void:
+	## What each of the newer enemies does that the others do not.
+	game.floor_number = 6; D.depth = 6
+	await fresh(); var e = game.spawn_enemy("scarecrow", Vector3(0, 0.1, -3)); e.element = ""; await ticks(50)
+	game.hurt_enemy(e, 99999, "blade", 1.0); check(not e.dead and e.state == "fallen" and e.hp > 0, "a scarecrow gets up once")
+	game.hurt_enemy(e, 99999, "blade", 1.0); check(e.dead, "but only once")
+	e = game.spawn_enemy("scarecrow", Vector3(0, 0.1, -3)); e.element = ""; await ticks(50); game.hurt_enemy(e, 99999, "blade", 4.0); check(e.dead, "a heavy hit settles it")
+	await fresh(); e = game.spawn_enemy("jar", Vector3(0, 0.1, -5)); await ticks(50); game.hurt_enemy(e, 99999, "blade", 1.0); await ticks(3)
+	check(game.enemies.filter(func(x): return x.kind == "jarling").size() == 2, "two jarlings climb out of a jar")
+	await fresh(); var c = game.spawn_enemy("chanter", Vector3(0, 0.1, -9)); e = game.spawn_enemy("husk", Vector3(3, 0.1, -9)); e.element = ""; await ticks(50)
+	c.attack = "ward"; c.strike(p); check(e.warded > 5.0 and c.warded <= 0.0, "a chanter wards the others and not itself")
+	e.max_hp = 9999.0; e.hp = 9999.0; game.hurt_enemy(e, 100, "echo", 0.0); check(9999.0 - e.hp < 45.0, "wards take most of a hit"); game.kill_enemy(c, "blade"); check(e.warded <= 0.0, "and end with the chanter")
+	await fresh(); e = game.spawn_enemy("digger", Vector3(0, 0.1, -5)); await ticks(50); p.hp = p.max_hp; p.hurt_safe = 0.0; e.attack = "burrow"; e.strike(p); var hp: float = e.hp; game.hurt_enemy(e, 50, "blade", 1.0); check(e.hp == hp, "nothing reaches a mole under the floor")
+	var worst := 0.0
+	for i in 110: await ticks(1); if e.state == "under" and e.timer < 0.65: worst = maxf(worst, e.velocity.length() if e.is_on_floor() else 0.0)
+	check(e.state != "under" and e.collision_layer == 4 and absf(e.body.position.y) < 0.2, "and it comes up again"); check(worst < 1.0, "it stands still under the circle first: %.2f" % worst); check(p.hp < p.max_hp, "under your feet, if you stay: %.1f away, safe %.2f" % [e.flat_gap(p), p.hurt_safe])
+	await fresh(); e = game.spawn_enemy("toad", Vector3(0, 0.1, -8)); await ticks(50); p.hp = p.max_hp; p.hurt_safe = 0.0; e.attack = "pounce"; e.begin_windup(); e.attack = "pounce"
+	for i in 140: await ticks(1); if e.state == "leap": break
+	var there: Vector3 = e.goal_at; await ticks(45); check(e.position.distance_to(there) < 1.5 and e.state != "leap" and not e.mark.visible, "a toad lands where the circle was")
+	await fresh(); e = game.spawn_enemy("dancer", Vector3(0, 0.1, -2)); await ticks(50); e.attack = "flurry"; e.cuts_left = 1; e.state = "windup"; p.rotation.y = 0; p.hurt_safe = 0.0; p.parry_left = 1.0; e.position = Vector3(0, e.position.y, -1.8); e.rotation.y = PI; e.strike(p)
+	check(e.state == "windup" and e.cuts_left == 0, "the first parry does not end the dance: " + e.state); p.hurt_safe = 0.0; p.parry_left = 1.0; e.strike(p); check(e.state == "stagger", "the second does: " + e.state)
+	await fresh(); e = game.spawn_enemy("lancer", Vector3(0, 0.1, -4)); await ticks(50); e.max_hp = 9999.0; e.hp = 9999.0; e.element = ""; e.rotation.y = 0.0; game.hurt_enemy(e, 100, "blade", 1.0); var back: float = 9999.0 - e.hp; e.hp = 9999.0; e.rotation.y = PI; game.hurt_enemy(e, 100, "blade", 1.0); check(back < (9999.0 - e.hp) * 0.5, "the shell protects the Snail Knight's back")
+	await fresh(); e = game.spawn_enemy("tailor", Vector3(0, 0.1, -10)); await ticks(50); p.hurt_safe = 0.0; p.hp = p.max_hp; e.look_at(Vector3(p.position.x, e.position.y, p.position.z)); e.attack = "yank"; var far: float = e.flat_gap(p); e.strike(p); await ticks(30); check(e.flat_gap(p) < far - 3.0, "the Tailor's thread pulls you in: %.1f to %.1f" % [far, e.flat_gap(p)])
+	await fresh()
+	# Who lives where
+	var casts := {}
+	for f in [1, 2, 4, 7, 12]:
+		for i in 60:
+			game.floor_number = f; game.choose_cast(); casts[f] = casts.get(f, {}); casts[f][str(game.cast)] = true
+			if game.cast.filter(func(k): return k in D.FAR_OFF).size() > 2 or game.cast.size() > 6 or game.cast.any(func(k): return D.ENEMIES[k].from > f): check(false, "a fair cast: %s" % [game.cast])
+	check(casts[7].size() > 40, "floors have their own people: %d different of 60" % casts[7].size())
+	# Signs over doors and tomes are all the same size
+	var Look = load("res://scripts/look.gd")
+	for id in D.POWERS.keys() + ["event", "trial", "vault", "miniboss", "rest", "library", "gamble", "hidden", "skull"]:
+		var s = Look.sign(id, 1.4, Color.WHITE); if absf(s.texture.get_height() * s.pixel_size - 1.4) > 0.01: check(false, "sign size of " + id); s.free()
+	# Flight
+	await fresh(); game.floor_number = 5; e = game.spawn_enemy("brute", Vector3(0, 0.1, -5)); await ticks(50); e.max_hp = 9999.0; e.hp = 9999.0; p.powers[0] = {id = "comet_rush", level = 1, wait = 0.0, runes = []}; p.mana = 99.0; p.rotation.y = 0; p.head.rotation.x = 0; var from: Vector3 = p.position; p.cast(0); await ticks(25)
+	check(not p.comet.is_empty() and p.position.distance_to(from) > 0.5, "Comet Rush is a flight, not a blink"); await ticks(50); check(p.comet.is_empty() and p.position.distance_to(from) > 2.5 and e.hp < 9999.0, "and it lands on them")
 
 func wild() -> void:
 	## Omens, ladders, prizes, scars, events, special rooms, meetings and the score.

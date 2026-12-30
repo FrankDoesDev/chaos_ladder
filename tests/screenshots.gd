@@ -245,3 +245,41 @@ func hero() -> void:
 			d.rotation.y = PI + [0.0, 0.5, 0.0, -0.5, PI][i] if page % 2 == 0 or page >= 2 else [0.4, 0.2, 0.0, -0.2, -0.4][i]
 			shown.append(d)
 		await wait(0.35); await snap("d_%d" % page)
+
+func motion() -> void:
+	## Film strips of long weapons, from both views, and of the comet.
+	begin(); p.hurt_safe = 9999.0; game.hud.visible = false; game.region = 1
+	game.new_world(false, true); game.arena.blocks = []; game.enemies = []; game.pickups = []
+	look_from(Vector3(0, 0.05, 6), Vector3(0, 1.2, 0))
+	for behind in [false, true]:
+		p.set_view(behind)
+		for t in ["scythe", "glaive", "spear"]:
+			p.equip(D.make_item(5, 1.0, "weapon", 0, t, 2)); p.gear.weapon.hue = 0.5; p.gear.erase("offhand"); p.redress(); p.act = "ready"
+			await wait(0.3); await snap("v_%s_%d_a" % [t, int(behind)])
+			for m in D.WEAPONS[t].chain.slice(0, 3):
+				p.start_cut(m)
+				for f in [0.18, 0.3, 0.42, 0.55]:
+					while p.act == "cut" and p.act_time / p.cut_length < f: await process_frame
+					await snap("v_%s_%d_%s_%d" % [t, int(behind), m, f * 100])
+				while p.act == "cut": await process_frame
+		p.powers[0] = {id = "comet_rush", level = 1, wait = 0.0, runes = []}
+		look_from(Vector3(0, 0.05, 6), Vector3(0, 1.2, 0)); p.mana = 99.0; p.head.rotation.x = -0.1; await wait(0.3); p.cast(0)
+		for i in 7: await wait(0.07); await snap("vc_%d_%d" % [int(behind), i])
+
+func close() -> void:
+	## Your character from near, standing, running and fighting.
+	begin(); p.hurt_safe = 9999.0; game.hud.visible = false; game.region = 6
+	game.new_world(false, true); game.arena.blocks = []; game.enemies = []; game.pickups = []
+	look_from(Vector3(0, 0.05, 2.15), Vector3(0, 1.05, 0)); p.arm.visible = false; p.off_arm.visible = false
+	for i in 5:
+		var d = load("res://scripts/doll.gd").new()
+		game.add_child(d)
+		var look: Dictionary = game.save.look.duplicate(); look.hair = i; look.hair_color = [0, 2, 5, 6, 8][i]; look.eyes = i; look.skin = i
+		var gear := {weapon = D.make_item(5, 1.0, "weapon", 0, ["longsword", "katana", "axe", "spear", "rapier"][i], 2)}
+		if i > 2: for slot in D.STYLED: gear[slot] = D.make_item(5, 1.0, slot, 0); gear[slot].style = ["ember", "storm"][i - 3]
+		d.dress(gear, look); load("res://scripts/foot.gd").hold(d, gear.weapon)
+		for k in 40: d.pose(0.05, null)
+		for n in 3:
+			d.rotation.y = PI + [0.35, -1.2, PI + 0.4][n]; await wait(0.12); await snap("k_%d_%d" % [i, n])
+		d.rotation.y = PI + 0.25; p.position = Vector3(0, 0.05, 1.0); look_from(Vector3(0, 0.05, 0.95), Vector3(0, 1.58, 0)); await wait(0.12); await snap("kf_%d" % i)
+		look_from(Vector3(0, 0.05, 2.15), Vector3(0, 1.05, 0)); d.queue_free()

@@ -347,6 +347,28 @@ const ENEMIES := {
 		attacks = ["doom", "bolt", "bolt"], windup = 0.9, rest = 1.5, color = Color(0.85, 0.15, 0.45), from = 4, weight = 3},
 	mimic = {name = "Mimic", hp = 130.0, damage = 20.0, speed = 7.0, poise = 6.0, radius = 0.6, height = 1.2, gold = 40,
 		attacks = ["lunge", "swipe"], windup = 0.45, rest = 0.7, color = Color(0.85, 0.5, 0.2), from = 1, weight = 0},
+	crane = {name = "Unread Letter", hp = 26.0, damage = 12.0, speed = 6.4, poise = 1.5, radius = 0.45, height = 1.6, gold = 4,
+		attacks = ["dive"], windup = 0.7, rest = 1.2, color = Color(0.94, 0.92, 0.98), from = 1, weight = 5, hint = "It climbs before it dives. Parry the dive"},
+	scarecrow = {name = "Scarecrow", hp = 48.0, damage = 15.0, speed = 4.3, poise = 3.0, radius = 0.45, height = 2.0, gold = 6,
+		attacks = ["swipe"], windup = 0.7, rest = 0.9, color = Color(0.36, 0.5, 0.42), from = 2, weight = 5, rises = true, hint = "It gets up once, unless a heavy hit or fire ends it"},
+	toad = {name = "Shrine Toad", hp = 95.0, damage = 20.0, speed = 3.0, poise = 6.0, radius = 0.65, height = 1.4, gold = 9,
+		attacks = ["pounce", "pounce", "swipe"], windup = 0.7, rest = 1.3, color = Color(0.35, 0.62, 0.42), from = 2, weight = 4, hint = "It lands on the red circle. Do not be there"},
+	jar = {name = "Overfull Jar", hp = 70.0, damage = 15.0, speed = 4.0, poise = 4.0, radius = 0.5, height = 1.6, gold = 5,
+		attacks = ["swipe", "slam"], windup = 0.75, rest = 1.0, color = Color(0.78, 0.46, 0.3), from = 2, weight = 4, hint = "Something small is inside. Two of them"},
+	jarling = {name = "Jarling", hp = 18.0, damage = 8.0, speed = 6.8, poise = 1.0, radius = 0.3, height = 0.8, gold = 1,
+		attacks = ["lunge"], windup = 0.55, rest = 1.2, color = Color(0.86, 0.56, 0.36), from = 1, weight = 0},
+	heron = {name = "Patient Heron", hp = 42.0, damage = 21.0, speed = 4.4, poise = 2.0, radius = 0.4, height = 2.0, gold = 8,
+		attacks = ["snipe"], windup = 1.0, rest = 1.7, color = Color(0.72, 0.78, 0.86), from = 3, weight = 3, hint = "Its line follows you, then stops. Step aside, or parry the bolt"},
+	dancer = {name = "Fan Dancer", hp = 62.0, damage = 14.0, speed = 5.6, poise = 4.0, radius = 0.4, height = 1.9, gold = 9,
+		attacks = ["flurry"], windup = 0.6, rest = 1.1, color = Color(0.86, 0.3, 0.44), from = 3, weight = 4, hint = "Always two cuts. Only the second parry breaks the dance"},
+	crab = {name = "Anvil Crab", hp = 95.0, damage = 19.0, speed = 3.9, poise = 8.0, radius = 0.75, height = 1.3, gold = 11,
+		attacks = ["swipe", "charge", "slam"], windup = 0.75, rest = 1.1, color = Color(0.82, 0.38, 0.26), from = 3, weight = 3, shield = true, hint = "Break its shield with a heavy hit, or get around it"},
+	digger = {name = "Undermole", hp = 78.0, damage = 21.0, speed = 4.4, poise = 5.0, radius = 0.5, height = 1.5, gold = 10,
+		attacks = ["burrow", "swipe"], windup = 0.65, rest = 1.4, color = Color(0.45, 0.36, 0.5), from = 4, weight = 3, hint = "It comes up where the red circle stops"},
+	watchstone = {name = "Watchstone", hp = 120.0, damage = 18.0, speed = 0.0, poise = 14.0, radius = 0.6, height = 2.3, gold = 12,
+		attacks = ["volley", "beam"], windup = 1.0, rest = 1.6, color = Color(0.5, 0.52, 0.72), from = 4, weight = 2, fixed = true, hint = "It cannot walk. Get close"},
+	chanter = {name = "Chanter", hp = 60.0, damage = 13.0, speed = 3.8, poise = 3.0, radius = 0.45, height = 2.0, gold = 14,
+		attacks = ["ward", "bolt"], windup = 0.9, rest = 1.6, color = Color(0.86, 0.72, 0.36), from = 5, weight = 2, hint = "Its golden wards protect the others. End the prayer first"},
 	keeper = {name = "The Rung Keeper", hp = 1500.0, damage = 22.0, speed = 4.6, poise = 24.0, radius = 1.1, height = 3.8, gold = 80,
 		attacks = ["swipe", "slam", "ring", "swipe"], windup = 0.8, rest = 0.8, color = Color(0.35, 0.45, 0.95), boss = true},
 	bellringer = {name = "The Bellringer", hp = 1400.0, damage = 20.0, speed = 4.2, poise = 22.0, radius = 1.0, height = 3.6, gold = 90,
@@ -357,6 +379,8 @@ const ENEMIES := {
 		attacks = ["beam", "rain", "swipe", "volley", "ring"], windup = 0.85, rest = 0.8, color = Color(0.5, 0.2, 0.75), boss = true},
 	usurper = {name = "The Last Climber", hp = 1250.0, damage = 21.0, speed = 6.4, poise = 20.0, radius = 0.6, height = 2.3, gold = 110,
 		attacks = ["blink", "swipe", "lunge", "rain", "blink"], windup = 0.55, rest = 0.6, color = Color(0.85, 0.85, 0.95), boss = true},
+	stair = {name = "The Crooked Stair", hp = 1400.0, damage = 21.0, speed = 4.8, poise = 23.0, radius = 1.1, height = 3.8, gold = 105,
+		attacks = ["swipe", "burrow", "volley", "pounce", "ring"], windup = 0.8, rest = 0.8, color = Color(0.6, 0.42, 0.62), boss = true},
 	# Mini bosses: one waits in some rooms, and some look for you
 	butcher = {name = "The Butcher", hp = 480.0, damage = 23.0, speed = 4.6, poise = 14.0, radius = 0.85, height = 2.9, gold = 45,
 		attacks = ["charge", "slam", "swipe"], windup = 0.7, rest = 0.9, color = Color(0.75, 0.25, 0.25), mini = true},
@@ -370,11 +394,16 @@ const ENEMIES := {
 		attacks = ["swipe", "rain", "ring"], windup = 0.75, rest = 0.9, color = Color(1, 0.4, 0.1), mini = true, element = "fire"},
 	brood = {name = "The Brood Queen", hp = 400.0, damage = 19.0, speed = 6.4, poise = 11.0, radius = 0.85, height = 1.9, gold = 45,
 		attacks = ["call", "lunge", "charge", "volley"], windup = 0.6, rest = 0.9, color = Color(0.6, 0.85, 0.2), mini = true},
+	lancer = {name = "The Snail Knight", hp = 450.0, damage = 22.0, speed = 3.4, poise = 13.0, radius = 0.8, height = 2.4, gold = 45,
+		attacks = ["charge", "charge", "ring", "swipe"], windup = 0.75, rest = 1.1, color = Color(0.4, 0.55, 0.85), mini = true, shell = true, hint = "The shell on its back turns blades. Meet it from the front"},
+	tailor = {name = "The Tailor", hp = 370.0, damage = 19.0, speed = 5.2, poise = 10.0, radius = 0.5, height = 2.6, gold = 45,
+		attacks = ["yank", "volley", "flurry", "blink"], windup = 0.65, rest = 0.9, color = Color(0.4, 0.26, 0.5), mini = true, hint = "Its thread pulls you in. Then come the shears"},
 	thief = {name = "Loot Goblin", hp = 95.0, damage = 1.0, speed = 8.3, poise = 5.0, radius = 0.4, height = 1.4, gold = 60,
 		attacks = ["swipe"], windup = 0.5, rest = 1.0, color = Color(0.95, 0.8, 0.25), from = 1, weight = 0, flees = true},
 }
-const BOSSES := ["keeper", "bellringer", "mother", "weaver", "usurper"]
-const MINIS := ["butcher", "duelist", "stargazer", "gaoler", "pyre", "brood"]
+const BOSSES := ["keeper", "bellringer", "mother", "weaver", "usurper", "stair"]
+const MINIS := ["butcher", "duelist", "stargazer", "gaoler", "pyre", "brood", "lancer", "tailor"]
+const FAR_OFF := ["hexer", "oracle", "heron", "watchstone", "chanter"]   # these fight from a distance: never more than two kinds on a floor
 
 const REGIONS := [  # floor and wall are painted with a pattern; accent marks trims and lights
 	{name = "The Blossom Terraces", floor = Color(0.96, 0.86, 0.82), floor2 = Color(0.93, 0.72, 0.74), wall = Color(0.98, 0.95, 0.9), accent = Color(0.9, 0.2, 0.22), light = Color(1, 0.93, 0.85),

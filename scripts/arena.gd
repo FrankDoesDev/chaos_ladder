@@ -420,10 +420,7 @@ func add_door(r: Dictionary, next: Dictionary, at: Vector3, turn: float) -> void
 		for x in [-1, 1]:
 			gate.add_child(Fx.mesh(Fx.box(Vector3(1.94, 3.8, 0.12)), Fx.stone(color.darkened(0.25)), Vector3(x, 1.95, z * 0.06)))
 			gate.add_child(Fx.mesh(Fx.box(Vector3(1.4, 3.1, 0.06)), Fx.stone(color), Vector3(x, 1.95, z * 0.14)))
-		var sign := Sprite3D.new()  # what waits behind the door
-		sign.texture = load("res://assets/icons/%s.svg" % face[1])
-		sign.pixel_size = 0.011
-		sign.modulate = Color.WHITE
+		var sign := Look.sign(face[1], 1.4, Color.WHITE)  # what waits behind the door
 		sign.position = Vector3(0, 2.1, z * 0.22)
 		gate.add_child(sign)
 	add_child(gate)

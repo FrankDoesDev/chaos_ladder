@@ -49,10 +49,7 @@ func setup(new_game, new_kind: String, content) -> void:
 			power = content
 			color = D.POWERS[power].color
 			show_model(Look.tome(color), 0.75)
-			var sign := Sprite3D.new()
-			sign.texture = load("res://assets/icons/%s.svg" % power)
-			sign.pixel_size = 0.005
-			sign.modulate = color.lightened(0.3)
+			var sign := Look.sign(power, 0.64, color.lightened(0.3))
 			sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 			sign.position.y = 1.95
 			add_child(sign)
@@ -139,10 +136,7 @@ func label(words: String, tall: float, px: int) -> void:
 	add_child(l)
 
 func skull(at: Vector3) -> void:
-	var s := Sprite3D.new()
-	s.texture = load("res://assets/icons/skull.svg")
-	s.pixel_size = 0.0012 * 512.0 / maxf(1.0, s.texture.get_width())
-	s.modulate = color.lightened(0.3)
+	var s := Look.sign("skull", 0.61, color.lightened(0.3))
 	s.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 	s.position = at
 	add_child(s)

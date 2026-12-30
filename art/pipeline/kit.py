@@ -22,6 +22,7 @@ class Model:
         self.name = name
         self.rnd = random.Random(name + str(seed))
         self.parts = {}
+        self.smooth = False   # round instead of faceted, for whatever is added while it is on
         self.at = None
         self.part("body")
 
@@ -44,6 +45,7 @@ class Model:
         bmesh.ops.recalc_face_normals(bm, faces=made)
         for f in made:
             f.material_index = p["mats"].index(mat)
+            f.smooth = self.smooth
             f[tone_of] = tone * (1.0 - self.rnd.random() * vary * 2)
         return self
 

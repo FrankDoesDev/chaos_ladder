@@ -215,6 +215,30 @@ func sphere(at: Vector3, size: float, color: Color, seconds := 0.35) -> void:
 	t.parallel().tween_method(func(v): skin.set_shader_parameter("strength", v), 1.0, 0.0, seconds)
 	t.tween_callback(m.queue_free)
 
+func ember(at: Vector3, color: Color, size: float, seconds := 0.4) -> void:
+	## A lump of light that shrinks away: trails are made of them.
+	if quiet: return
+	var m := mesh(gem(size, size * 2.0), glow(color, 1.8, 0.85), Vector3.ZERO)
+	m.rotation = Vector3(randf() * 3, randf() * 3, 0)
+	add_child(m)
+	m.global_position = at
+	var t := create_tween()
+	t.tween_property(m, "scale", Vector3.ONE * 0.05, seconds)
+	t.parallel().tween_property(m, "position:y", m.position.y + 0.5, seconds)
+	t.tween_callback(m.queue_free)
+
+func scorch(at: Vector3, size: float, color: Color) -> void:
+	## A glowing ring burned into the floor, and shards thrown up around it.
+	if quiet: return
+	var m := mesh(tube(size, 0.03), glow(color, 1.2, 0.55), Vector3.ZERO)
+	add_child(m)
+	m.global_position = at + Vector3.UP * 0.05
+	var t := create_tween()
+	t.tween_property(m, "scale", Vector3(1.15, 1, 1.15), 0.7).set_ease(Tween.EASE_OUT)
+	t.parallel().tween_property(m.material_override, "albedo_color:a", 0.0, 0.7)
+	t.tween_callback(m.queue_free)
+	for i in 9: spike(at + Vector3(sin(i * TAU / 9), 0, cos(i * TAU / 9)) * size * 0.72, color.darkened(0.25 * (i % 2)), 0.45 + 0.15 * (i % 3))
+
 func bolt(from: Vector3, to: Vector3, color: Color) -> void:
 	if quiet or from.distance_to(to) < 0.1:
 		return

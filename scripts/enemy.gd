@@ -7,9 +7,13 @@ const Fx := preload("res://scripts/fx.gd")
 const Look := preload("res://scripts/look.gd")
 const ORANGE := Color(1, 0.55, 0.1)
 const RED := Color(1, 0.08, 0.05)
-const RANGES := {swipe = 1.9, lunge = 6.5, slam = 3.0, bolt = 17.0, burst = 1.8, ring = 30.0, volley = 30.0, call = 30.0, doom = 24.0, rain = 26.0, beam = 20.0, blink = 18.0, charge = 13.0}
-const UNPARRYABLE := ["slam", "burst", "ring", "doom", "rain", "beam"]
-const KEEP_AWAY := ["bolt", "doom"]
+const RANGES := {swipe = 1.9, lunge = 6.5, slam = 3.0, bolt = 17.0, burst = 1.8, ring = 30.0, volley = 30.0, call = 30.0, doom = 24.0, rain = 26.0, beam = 20.0, blink = 18.0, charge = 13.0,
+	snipe = 26.0, pounce = 13.0, dive = 10.0, burrow = 18.0, flurry = 2.0, ward = 40.0, yank = 16.0}
+const UNPARRYABLE := ["slam", "burst", "ring", "doom", "rain", "beam", "pounce", "burrow"]
+const KEEP_AWAY := ["bolt", "doom", "snipe", "ward"]
+const AIMED := ["beam", "snipe", "yank"]     # these show a line first
+const FLOATS := ["wisp", "hexer", "oracle", "stargazer", "crane", "chanter"]
+const TWO_HANDS := ["mother", "weaver", "skitter", "brood", "pyre", "oracle", "digger", "toad", "crab", "stair", "crane", "jarling"]
 const STATUS_TIME := 5.0
 
 var game
@@ -31,7 +35,7 @@ var flees := false      # a thief: seconds until it is gone are in "leaving"
 var leaving := 16.0
 var ray_mark: MeshInstance3D  # where a beam is about to go
 var dead := false
-var state := "rise"  # rise, chase, windup, lunge, rest, stagger, air, frozen
+var state := "rise"  # rise, chase, windup, lunge, leap, under, fallen, rest, stagger, air, frozen
 var timer := 0.7
 var windup := 1.0
 var attack := ""
@@ -48,6 +52,13 @@ var hurt_time := 0.0    # keeps the health bar up
 var lunge_hits := []
 var home_y := 0.0
 var knock := Vector3.ZERO
+var goal_at := Vector3.ZERO     # where a leap ends
+var goal_from := Vector3.ZERO
+var mark: MeshInstance3D        # shows where, on the floor
+var cuts_left := 0              # of a dance
+var risen := false              # has used up its second life
+var warded := 0.0               # seconds of protection by a chanter
+var blind := 0.0
 var path_way := Vector3.ZERO
 var path_wait := 0.0
 
@@ -136,8 +147,14 @@ func build(size: float) -> void:
 	disc = Fx.mesh(Fx.tube(1.0, 0.03), Fx.glow(RED, 1.5, 0.35), Vector3(0, 0.05, 0))
 	disc.visible = false
 	add_child(disc)
-	if "beam" in info.attacks:
-		ray_mark = Fx.mesh(Fx.box(Vector3(0.5, 0.04, 24.0)), Fx.glow(RED, 1.8, 0.4), Vector3(0, 0.1, -12.0))
+	if "pounce" in info.attacks or "burrow" in info.attacks or info.get("fixed", false):
+		mark = Fx.mesh(Fx.tube(1.0, 0.03), Fx.glow(RED, 1.5, 0.4), Vector3.ZERO)
+		mark.top_level = true
+		mark.visible = false
+		add_child(mark)
+	if info.attacks.any(func(a): return a in AIMED):
+		var thin: bool = "beam" not in info.attacks
+		ray_mark = Fx.mesh(Fx.box(Vector3(0.12 if thin else 0.5, 0.04, 24.0)), Fx.glow(ORANGE if thin else RED, 1.8, 0.55 if thin else 0.4), Vector3(0, 0.1, -12.0))
 		ray_mark.visible = false
 		add_child(ray_mark)
 
@@ -191,6 +208,13 @@ func _physics_process(dt: float) -> void:
 			if attack == "slam":
 				reach = slam_size() * 0.8
 			var sees: bool = game.clear_path(middle(), prey.position + Vector3.UP)
+			if info.get("fixed", false):  # cannot walk, so it sinks and comes up elsewhere
+				blind = 0.0 if sees else blind + dt
+				if blind > 3.0:
+					blind = 0.0
+					dig(1.5)
+					return
+			if attack == "ward" and game.enemies.size() < 2: attack = "bolt"
 			if far - 0.4 < reach and sees and prey.position.y - position.y < 3.0 + height and (boss or game.may_attack()):
 				begin_windup()
 			elif far > 2.0 + radius or not sees:
@@ -201,20 +225,41 @@ func _physics_process(dt: float) -> void:
 			if state == "chase" and attack in KEEP_AWAY and sees and far < 8.0:
 				go = step_toward(position - gap.normalized() * 4.0, dt) * speed
 		"windup":
-			if timer > windup * 0.3:
-				turn(gap, 7.0 * pace)
+			if timer > windup * (0.3 if attack != "snipe" else 0.22):
+				turn(gap, (7.0 if attack not in ["snipe", "yank"] else 12.0) * pace)
+			if attack == "pounce" and mark.visible and timer > windup * 0.35: goal_at = landing(prey.position); mark.position = goal_at + Vector3.UP * 0.06
 			if attack == "burst":
 				go = gap.normalized() * speed * 0.5
 			if timer <= 0.0:
 				strike(prey)
 		"lunge":
-			go = -global_basis.z * (15.0 if attack != "charge" else 17.0) * haste
+			go = -global_basis.z * {lunge = 15.0, charge = 17.0, dive = 19.0}[attack] * haste
 			for t in [game.player, prey]:
 				if state == "lunge" and t not in lunge_hits and flat_gap(t) < radius + 0.9 and absf(t.position.y - position.y) < height + 0.4:
 					lunge_hits.append(t)
 					t.take_hit(damage, position, true, self)
 			if state == "lunge" and timer <= 0.0:
 				rest()
+		"leap":
+			var t := clampf(1.0 - timer / 0.6, 0.0, 1.0)
+			position = goal_from.lerp(goal_at, t) + Vector3.UP * sin(PI * t) * 3.2
+			velocity = Vector3.ZERO
+			look(dt)
+			if t >= 1.0: land()
+			return
+		"under":
+			body.position.y = maxf(-height * 1.3, body.position.y - height * 5.0 * dt)
+			if timer > 0.7:
+				go = step_toward(prey.position, dt) * 10.0 if far > 0.6 else Vector3.ZERO
+				if randf() < 0.3: game.fx.burst(position + Vector3.UP * 0.1, Color(0.6, 0.5, 0.45), 3, 2.5)
+			mark.visible = true
+			mark.position = position + Vector3.UP * 0.06
+			mark.scale = Vector3(2.4, 1, 2.4) * (0.7 + 0.3 * float(timer < 0.7)) * maxf(1.0, radius)
+			if timer <= 0.0: surface()
+		"fallen":
+			if timer <= 0.0:
+				state = "chase"
+				game.fx.sound("v_" + kind, 0.8, position)
 		"rest":
 			turn(gap, 3.0 * pace)
 			if timer <= 0.0:
@@ -229,6 +274,7 @@ func _physics_process(dt: float) -> void:
 			if timer <= 0.0: state = "chase"
 	if status.has("frost"):
 		go *= 0.45
+	if info.get("fixed", false) and state != "under": knock = Vector3.ZERO
 	move_by(go, dt)
 
 func away_from(at: Vector3) -> Vector3:
@@ -269,6 +315,53 @@ func step_toward(at: Vector3, dt: float) -> Vector3:
 		path_way = game.arena.way_to(position, at, self)
 	return path_way
 
+func landing(at: Vector3) -> Vector3:
+	## Where a leap at this place comes down: always on solid ground in the same room.
+	var spot: Vector3 = game.ground(at)
+	return spot if game.arena.solid_ground(at, 0.6) and game.arena.room_at(at) == game.arena.room_at(position) else position
+
+func land() -> void:
+	position = goal_at + Vector3.UP * 0.05
+	mark.visible = false
+	rest()
+	game.fx.sphere(position, slam_size(), RED)
+	game.fx.burst(position, Color(0.8, 0.75, 0.65), 18, 6.0)
+	game.fx.sound("slam", 1.0 if boss else 1.2, position)
+	hit_around(slam_size(), 1.15)
+
+func dig(seconds: float) -> void:
+	state = "under"
+	timer = seconds + 0.7
+	disc.visible = false
+	collision_layer = 0
+	game.fx.burst(position + Vector3.UP * 0.2, Color(0.6, 0.5, 0.45), 22, 5.0)
+	game.fx.sound("slam", 1.5, position)
+
+func surface() -> void:
+	mark.visible = false
+	collision_layer = 4
+	body.position.y = 0.0
+	rest()
+	game.fx.sphere(position, 2.4 * maxf(1.0, radius), RED)
+	game.fx.burst(position + Vector3.UP * 0.3, Color(0.6, 0.5, 0.45), 26, 8.0)
+	game.fx.sound("slam", 1.1, position)
+	hit_around(2.4 * maxf(1.0, radius), 1.1)
+
+func out_of_reach() -> bool:
+	return state == "under"
+
+func gets_up(poise_hit: float, el: String) -> bool:
+	## Scarecrows stand up once more. A heavy hit, fire, or a death in the air settles it.
+	if risen or not info.get("rises", false) or poise_hit >= 3.0 or el == "fire" or status.has("fire") or state == "air": return false
+	risen = true
+	hp = max_hp * 0.4
+	state = "fallen"
+	timer = 2.0
+	disc.visible = false
+	game.fx.number(middle(), "NOT DONE", Color(1, 0.7, 0.3), true)
+	game.fx.burst(middle(), Color(0.9, 0.75, 0.35), 20, 5.0)
+	return true
+
 func slam_size() -> float:
 	return 2.6 + radius * 1.6
 
@@ -276,9 +369,15 @@ func begin_windup() -> void:
 	state = "windup"
 	next_attack += 1
 	windup = info.windup / haste * (1.5 if attack == "beam" else 1.0)
+	cuts_left = 1 if attack == "flurry" else 0
 	timer = windup
 	disc.visible = attack in ["slam", "burst"]
-	if ray_mark != null: ray_mark.visible = attack == "beam"
+	if ray_mark != null: ray_mark.visible = attack in AIMED
+	if mark != null and attack == "pounce":
+		goal_at = landing(game.player.position)
+		mark.visible = true
+		mark.scale = Vector3(slam_size(), 1, slam_size())
+		mark.position = goal_at + Vector3.UP * 0.06
 	disc.scale = Vector3(slam_size(), 1, slam_size()) if attack == "slam" else Vector3(3.2, 1, 3.2)
 	if flat_gap(game.player) < 14.0:
 		game.fx.sound("warn", 0.6 if attack in UNPARRYABLE else 1.0, position)
@@ -289,10 +388,32 @@ func strike(prey) -> void:
 	if ray_mark != null: ray_mark.visible = false
 	var ahead := -global_basis.z
 	match attack:
-		"lunge", "charge":
+		"lunge", "charge", "dive":
 			state = "lunge"
-			timer = 0.42 if attack == "lunge" else 0.85
+			timer = {lunge = 0.42, charge = 0.85, dive = 0.5}[attack]
 			lunge_hits = []
+			return
+		"pounce":
+			state = "leap"
+			timer = 0.6
+			goal_from = position
+			game.fx.sound("dash", 0.6, position)
+			return
+		"burrow":
+			dig(0.9)
+			return
+		"yank":  # a thread that pulls you to the shears
+			var caught := line_hits(prey, 16.0, 0.7, Color(1, 0.3, 0.35), 0.35, true)
+			rest()
+			if caught and prey == game.player:
+				var to: Vector3 = position - prey.position
+				to.y = 0
+				prey.pull = to.normalized() * maxf(0.0, to.length() - 2.0 - radius) * 12.0
+				attack = "flurry"
+				cuts_left = 1
+				state = "windup"
+				windup = 0.5
+				timer = windup
 			return
 		"blink":  # behind you, and it cuts at once
 			game.fx.sphere(middle(), 1.6, info.color)
@@ -317,7 +438,14 @@ func strike(prey) -> void:
 			return
 	rest()  # first, so that a parry can turn it into a stagger
 	match attack:
-		"swipe":
+		"snipe": line_hits(prey, 26.0, 0.55, ORANGE, 1.0, true)
+		"ward":
+			for e in game.enemies:
+				if e == self or e.dead or e.position.distance_to(position) > 16.0: continue
+				e.warded = 7.0
+				game.fx.beam(middle(), e.middle(), Color(1, 0.85, 0.35), 0.08)
+			game.fx.sound("omen", 1.4, position)
+		"swipe", "flurry":
 			for t in targets(prey):
 				var gap: Vector3 = t.position - position
 				var up := gap.y
@@ -352,6 +480,30 @@ func strike(prey) -> void:
 				if Vector2(near.x - mid.x, near.z - mid.z).length() < 0.8 and t.position.y - position.y < height: t.take_hit(damage * 1.2, position, false, self)
 		"call":
 			for i in 2: game.spawn_enemy("skitter", game.arena.free_spot(0.0, position))
+	if attack in ["flurry"] and cuts_left > 0 and state == "rest":  # and at once the other fan
+		cuts_left -= 1
+		state = "windup"
+		windup = 0.42 / haste
+		timer = windup
+		game.fx.sound("warn", 1.25, position)
+
+func line_hits(prey, reach: float, wide: float, color: Color, strength: float, can_parry: bool) -> bool:
+	## A straight shot along the line you saw. True if it hurt the one it was meant for.
+	var from := middle()
+	var ahead := -global_basis.z
+	var way: Vector3 = prey.position + Vector3.UP - from
+	way = Vector3(ahead.x, way.y / maxf(1.0, Vector2(way.x, way.z).length()), ahead.z).normalized()
+	var hit: Dictionary = game.ray(from, from + way * reach)
+	var end: Vector3 = hit.position if hit else from + way * reach
+	game.fx.beam(from, end, color, 0.12)
+	game.fx.sound("zap", 1.5, position)
+	var got := false
+	for t in targets(prey):
+		var mid: Vector3 = t.position + Vector3.UP
+		var near := Geometry3D.get_closest_point_to_segment(mid, from, end)
+		if Vector2(near.x - mid.x, near.z - mid.z).length() < wide and absf(near.y - mid.y) < 1.1:
+			if t.take_hit(damage * strength, position, can_parry, self) == "hit" and t == prey: got = true
+	return got
 
 func targets(prey) -> Array:
 	return [prey] if prey == game.player else [prey, game.player]
@@ -371,23 +523,29 @@ func rest() -> void:
 	timer = info.rest / haste * randf_range(0.85, 1.2)
 
 func parried() -> void:
+	if cuts_left > 0 and attack == "flurry":  # the dance goes on
+		game.fx.number(middle(), "AGAIN", Color.GOLD)
+		return
 	if boss:
 		lose_poise(8.0)
 	else:
 		stagger(2.0 if not mini else 1.3)
 
 func lose_poise(amount: float) -> void:
-	if state in ["stagger", "air", "frozen"]:
+	if state in ["stagger", "air", "frozen", "leap", "under", "fallen"]:
 		return
 	poise -= amount
 	if poise <= 0.0:
 		stagger(2.4 if boss else 1.2)
 
+func hide_marks() -> void:
+	disc.visible = false
+	for m in [ray_mark, mark]: if m != null: m.visible = false
+
 func stagger(seconds: float) -> void:
 	state = "stagger"
 	timer = seconds
-	disc.visible = false
-	if ray_mark != null: ray_mark.visible = false
+	hide_marks()
 	game.fx.burst(middle(), Color.YELLOW, 10)
 
 # --- Elements ---
@@ -408,6 +566,7 @@ func tick_status(dt: float) -> void:
 	exposed_left -= dt
 	brittle_left -= dt
 	hurt_time -= dt
+	warded -= dt
 	for el in status.keys():
 		status[el] -= dt
 		if status[el] <= 0.0: status.erase(el)
@@ -420,23 +579,25 @@ func tick_status(dt: float) -> void:
 
 func status_glow() -> Color:
 	if state == "frozen": return Color(0.35, 0.7, 0.8)
+	if warded > 0.0: return Color(0.75, 0.55, 0.1) * (0.8 + 0.3 * sin(Time.get_ticks_msec() * 0.012))
 	for el in status: return D.ELEMENTS[el].color * 0.4
 	return Color(0.35, 0.2, 0.0) if elite else Color.BLACK
 
 func launch(up: float) -> void:
-	if dead or boss or mini or shield or info.poise >= 9.0 or state == "frozen":
+	if dead or boss or mini or shield or info.poise >= 9.0 or state in ["frozen", "leap", "under"]:
 		return
 	state = "air"
 	timer = 0.6
 	velocity.y = up
-	disc.visible = false
+	hide_marks()
 
 func freeze(seconds: float) -> void:
+	if state in ["leap", "under"]: return
 	brittle_left = seconds
 	if not boss:
 		state = "frozen"
 		timer = seconds
-		disc.visible = false
+		hide_marks()
 
 func shielded_from(at: Vector3) -> bool:
 	if not shield or state in ["stagger", "air", "frozen"]:
@@ -444,6 +605,13 @@ func shielded_from(at: Vector3) -> bool:
 	var gap := at - position
 	gap.y = 0
 	return (-global_basis.z).angle_to(gap) < 1.15
+
+func turns_blades(at: Vector3) -> bool:
+	## A shell protects the back.
+	if not info.get("shell", false): return false
+	var gap := at - position
+	gap.y = 0
+	return (-global_basis.z).angle_to(gap) > 1.9
 
 func break_shield() -> void:
 	shield = false
@@ -469,11 +637,14 @@ func look(dt: float) -> void:
 		body.scale = Vector3.ONE * full
 	if state == "rest":
 		raise = -0.6
-	if kind in ["hexer", "oracle", "stargazer", "thief"]:
+	if kind in ["hexer", "oracle", "stargazer", "thief", "chanter", "toad", "crab", "lancer"]:
 		raise *= 0.35
+	if kind == "heron" or attack in ["yank", "volley"] and kind == "tailor": raise = 0.0 if state != "rest" else 0.25 * clampf(timer / info.rest, 0.0, 1.0)
+	if kind == "crane": raise = sin(Time.get_ticks_msec() * 0.012 + step) * 0.2
+	if attack == "flurry" and cuts_left == 0 and state == "windup": raise = -0.6  # now it is the other hand
 	weapon_skin.emission = warn
 	weapon_arm.rotation.x = lerpf(weapon_arm.rotation.x, raise, minf(1.0, (26.0 if state == "rest" else 12.0) * dt))
-	body.rotation.x = lerpf(body.rotation.x, 0.35 if state == "stagger" else 0.8 if state == "air" else (-0.15 if state == "lunge" else 0.0), minf(1.0, 10.0 * dt))
+	body.rotation.x = lerpf(body.rotation.x, 1.45 if state == "fallen" else 0.35 if state == "stagger" else 0.8 if state == "air" else (-0.15 if state == "lunge" else 0.0), minf(1.0, 10.0 * dt))
 	stride(dt)
 
 func stride(dt: float) -> void:
@@ -489,9 +660,16 @@ func stride(dt: float) -> void:
 		if many: legs[i].rotation.y = lerpf(legs[i].rotation.y, goal, minf(1.0, 16.0 * dt))
 		else: legs[i].rotation.x = lerpf(legs[i].rotation.x, goal, minf(1.0, 16.0 * dt))
 	if left_arm != null:
-		var up := weapon_arm.rotation.x * 0.8 if kind in ["mother", "weaver", "skitter", "brood", "pyre", "oracle"] else sin(step) * pace * 0.45
+		var up := weapon_arm.rotation.x * 0.8 if kind in TWO_HANDS else sin(step) * pace * 0.45
+		if attack == "flurry" and state == "windup": up = 2.2 * (1.0 - clampf(timer / windup, 0, 1)) if cuts_left == 0 else 0.3
+		if kind == "crane":  # wings
+			weapon_arm.rotation.z = sin(Time.get_ticks_msec() * 0.009 + step) * 0.45 - (0.5 if state == "lunge" else 0.0)
+			left_arm.rotation.z = -weapon_arm.rotation.z
 		left_arm.rotation.x = lerpf(left_arm.rotation.x, up, minf(1.0, 14.0 * dt))
-	if kind in ["wisp", "hexer", "oracle", "stargazer"]: body.position.y = maxf(body.position.y, 0.0) if state == "rise" else 0.06 + sin(step * 0.3 + Time.get_ticks_msec() * 0.003) * 0.06
+	if state == "under": pass
+	elif attack == "dive" and state in ["windup", "lunge"]:
+		body.position.y = lerpf(body.position.y, 1.7 if state == "windup" else -0.35, minf(1.0, (5.0 if state == "windup" else 9.0) * dt))
+	elif kind in FLOATS: body.position.y = maxf(body.position.y, 0.0) if state == "rise" else (0.35 if kind == "crane" else 0.06) + sin(step * 0.3 + Time.get_ticks_msec() * 0.003) * 0.06
 	elif pace > 0.0 and state != "rise": body.position.y = absf(sin(step)) * 0.05 * full
 	if kind == "mimic" and head != null: head.rotation.x = lerpf(head.rotation.x, 0.5 if state == "windup" else -0.25 + absf(sin(step * 1.5)) * 0.4 * pace, minf(1.0, 14.0 * dt))
 	elif head != null: head.rotation.x = lerpf(head.rotation.x, -0.25 if state == "windup" else 0.35 if state == "stagger" else 0.0, minf(1.0, 8.0 * dt))

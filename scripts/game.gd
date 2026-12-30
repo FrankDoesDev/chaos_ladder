@@ -392,6 +392,7 @@ func load_floor(luck_seed := randi()) -> void:
 	keep_run(luck_seed)
 	seed(luck_seed)
 	choose_gifts()
+	choose_cast()
 	new_world(is_boss_floor())
 	player.refresh()
 	player.position = arena.start_spot() + Vector3(0, 0.1, 0)
@@ -501,20 +502,39 @@ func plan_waves(r: Dictionary) -> void:
 	var pool := kinds_here()
 	if randf() < 0.22:  # a themed fight: mostly one kind
 		var one: String = pool.pick_random()
-		if one not in ["wisp", "oracle"]: for i in pool.size() * 2: pool.append(one)
+		if one not in ["wisp", "oracle", "watchstone", "chanter", "heron"]: for i in pool.size() * 2: pool.append(one)
 	var parts := 1 + int(total > 5) + int(total > 11)
 	for i in parts: r.waves.append([])
 	for i in total: r.waves[i % parts].append(pool.pick_random())
 	if change("w_wisps") > 0: for w in r.waves: for i in 2: w.append("wisp")
 	if change("w_hunted") > 0 and r.kind in ["fight", "exit"] and randf() < (0.35 if r.kind == "fight" else 1.0): r.waves[-1].append(D.MINIS.pick_random())
 
-func kinds_here() -> Array:
-	## The enemies of this floor, common ones more than once.
-	var pool := []
+var cast := []         # who lives on this floor
+var cast_floor := 0
+
+func choose_cast() -> void:
+	## Every floor has its own people: husks and a few other kinds, so that no two floors fight alike
+	## and none throws everything at you at once.
+	cast = ["husk"]
+	cast_floor = floor_number
+	var left := []
 	for k in D.ENEMIES:
 		var e: Dictionary = D.ENEMIES[k]
-		if e.has("from") and floor_number >= e.from:
-			for i in e.weight: pool.append(k)
+		if k != "husk" and e.has("from") and e.weight > 0 and floor_number >= e.from:
+			for i in e.weight + (3 if e.from == floor_number else 0): left.append(k)  # newcomers like to show themselves
+	left.shuffle()
+	var far := 0
+	for k in left:
+		if cast.size() >= mini(6, 4 + floor_number / 3): break
+		if k in cast or (k in D.FAR_OFF and far >= 2): continue
+		far += int(k in D.FAR_OFF)
+		cast.append(k)
+
+func kinds_here() -> Array:
+	## The enemies of this floor, common ones more than once.
+	if cast.is_empty() or cast_floor != floor_number: choose_cast()
+	var pool := []
+	for k in cast: for i in D.ENEMIES[k].weight: pool.append(k)
 	return pool
 
 func pack(count: int) -> Array:
@@ -1258,7 +1278,7 @@ func may_attack() -> bool:
 	## Only a few enemies attack at once, so that crowds stay readable.
 	var busy := 0
 	for e in enemies:
-		if e.state in ["windup", "lunge"] and e.attack not in e.KEEP_AWAY: busy += 1
+		if e.state in ["windup", "lunge", "leap", "under"] and e.attack not in e.KEEP_AWAY: busy += 1
 	return busy < 2 + int(floor_number / 2.5) + int(danger / 2.0)
 
 func spawn_enemy(kind: String, at: Vector3, fierce := false):
@@ -1270,15 +1290,25 @@ func spawn_enemy(kind: String, at: Vector3, fierce := false):
 	chance += change("e_fierce")
 	e.setup(self, kind, not info.has("mini") and (fierce or (randf() < chance and not info.has("boss") and kind not in ["wisp", "thief"])))
 	enemies.append(e)
+	if info.has("hint") and kind not in save.met:
+		save.met.append(kind)
+		say("%s: %s" % [info.name, info.hint], Color(1, 0.85, 0.5))
 	fx.burst(at + Vector3.UP * 0.3, Color(0.5, 0.4, 0.7), 10, 3.0)
 	return e
 
 func hurt_enemy(e, power: float, kind: String, poise: float, element := "") -> void:
 	## kind: blade, power, summon, echo (bonus damage that triggers nothing), tick.
-	if e.dead or player == null:
+	if e.dead or player == null or e.out_of_reach():
 		return
 	e.hurt_time = 4.0
 	var hot := kind in ["blade", "power"]
+	if hot and e.turns_blades(player.position):
+		power *= 0.5 if poise >= 3.0 else 0.15
+		fx.sound("block", 1.1)
+		fx.burst(e.middle(), Color(0.8, 0.85, 1), 6)
+	if e.warded > 0.0:
+		power *= 0.35
+		if hot: fx.burst(e.middle(), Color(1, 0.85, 0.35), 5)
 	if hot and e.shielded_from(player.position):
 		if poise >= 3.0:
 			e.break_shield()
@@ -1332,6 +1362,7 @@ func hurt_enemy(e, power: float, kind: String, poise: float, element := "") -> v
 		"power": train("sorcery", 2.0)
 		"summon": train("calling", 1.0)
 	if e.hp <= 0.0:
+		if e.gets_up(poise, element): return
 		kill_enemy(e, kind)
 		return
 	if poise > 0.0: e.lose_poise(poise)
@@ -1475,6 +1506,9 @@ func kill_enemy(e, by: String) -> void:
 		say("%s falls." % e.title, Color.GOLD)
 	if by == "none":
 		return
+	match e.kind:
+		"chanter": for x in enemies: x.warded = 0.0
+		"jar": if by != "fall": for i in 2: spawn_enemy.call_deferred("jarling", arena.free_spot(0.0, e.position) if arena.over_pit(e.position) else e.position + Vector3(0.5 if i else -0.5, 0.1, 0))
 	kills += 1
 	var big: bool = e.elite or e.boss or e.mini
 	if big: trophies += 1

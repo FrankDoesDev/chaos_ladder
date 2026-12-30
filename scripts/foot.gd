@@ -87,9 +87,8 @@ static func wear(doll: Node3D, save) -> void:
 
 static func hold(doll: Node3D, item: Dictionary) -> void:
 	var w := Look.weapon(item, Look.blade_skin(item))
-	w.position = Vector3(0, -0.5, 0)
-	w.rotation = Vector3(-0.35, 0, 0)
-	doll.right_arm.add_child(w)
+	w.rotation = Vector3(-1.05, 0, 0)
+	doll.right_hand.add_child(w)
 
 func goal() -> float:
 	return 1.0 if game.mode == "hub" else 0.0

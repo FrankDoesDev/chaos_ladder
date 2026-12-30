@@ -74,6 +74,14 @@ static func pts(list: Array) -> PackedVector2Array:
 	for i in range(0, list.size(), 2): out.append(Vector2(list[i], list[i + 1]))
 	return out
 
+static func sign(icon: String, tall: float, color: Color) -> Sprite3D:
+	## An icon standing in the world, as tall as asked whatever size its picture has.
+	var s := Sprite3D.new()
+	s.texture = load("res://assets/icons/%s.svg" % icon)
+	s.pixel_size = tall / s.texture.get_height()
+	s.modulate = color
+	return s
+
 # --- Weapons ---
 
 static func tints(rarity: int, hue: float, soft := 0.75) -> Dictionary:

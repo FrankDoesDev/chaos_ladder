@@ -53,7 +53,22 @@ const MOVES := {
 		from = [Vector3(0.5, -0.2, -0.4), Vector3(5, -95, 0)], to = [Vector3(-0.45, -0.3, -0.45), Vector3(0, 120, 0)]},
 }
 
+# What a weapon does with its edge. 1: the edge is on top as it is held, like an axe. -1: below, like a katana.
+const EDGE := {axe = 1, scythe = 1, hammer = 1}
+const ROLL := {right = 85.0, left = -85.0, spin = 85.0, down = 180.0, charged = 150.0}  # turns that edge into the cut
+# These are held with both hands while the off hand is free: where the other hand goes along the shaft.
+const LONG := {spear = 0.36, scythe = 0.42, glaive = 0.36, axe = 0.32, hammer = 0.32, greatsword = -0.17, nodachi = -0.17}
+const REAP := {  # a scythe swings low and wide, with its blade ahead of it
+	right = {from = [Vector3(0.5, -0.24, -0.5), Vector3(14, -72, 0)], to = [Vector3(-0.3, -0.36, -0.62), Vector3(-6, 64, 0)]},
+	left = {from = [Vector3(-0.32, -0.24, -0.5), Vector3(14, 76, 0)], to = [Vector3(0.42, -0.36, -0.6), Vector3(-6, -64, 0)]},
+	spin = {from = [Vector3(0.5, -0.2, -0.45), Vector3(10, -100, 0)], to = [Vector3(-0.35, -0.3, -0.55), Vector3(0, 110, 0)]},
+}
+
 var game
+var held: Node3D          # the weapon, which can turn in the hand
+var held_left: Node3D
+var comet := {}           # while you fly: {from, to, time, long, hits, land}
+var rush_view := 0.0      # widens the view for a moment
 var head: Node3D
 var camera: Camera3D
 var arm: Node3D
@@ -166,7 +181,7 @@ func setup(new_game) -> void:
 	head.add_child(lamp)
 	Fx.add_ink(camera)
 	grip = Node3D.new()  # where your hands are when seen from behind: lower than before the eyes
-	grip.position = Vector3(0, -0.3, 0.16)
+	grip.position = Vector3(-0.06, -0.22, 0.24)
 	head.add_child(grip)
 	arm = Node3D.new()
 	camera.add_child(arm)
@@ -316,7 +331,7 @@ func redress() -> void:
 	## Rebuilds everything you can see of yourself.
 	for c in arm.get_children() + off_arm.get_children(): c.queue_free()
 	blade_material = Look.blade_skin(gear.weapon)
-	var held := Look.weapon(gear.weapon, blade_material)
+	held = Look.weapon(gear.weapon, blade_material)
 	held.scale = Vector3.ONE * (1.4 if s("giant_blade") > 0 else 1.0)
 	arm.add_child(held)
 	var look: Dictionary = game.save.look
@@ -327,16 +342,21 @@ func redress() -> void:
 		var hand := Models.build("fist_armored" if g else "fist_bare", colors)
 		if i == 1:
 			hand.scale.x = -1.0
-			hand.visible = Doll.twin(gear) or gear.has("offhand")
+			hand.visible = Doll.twin(gear) or gear.has("offhand") or two_handed()
 			if gear.has("offhand") and gear.offhand.type in Doll.HANGING and not Doll.twin(gear): hand.rotation.x = -0.75  # the arm is held out straight
 		(arm if i == 0 else off_arm).add_child(hand)
+	held_left = null
 	if Doll.twin(gear) or gear.has("offhand"):
 		var left := Doll.left_hold(gear, blade_material)
 		if "game" in left: left.game = game
 		off_arm.add_child(left)
+		if Doll.twin(gear): held_left = left
 	for part in arm.find_children("*", "MeshInstance3D", true, false) + off_arm.find_children("*", "MeshInstance3D", true, false):
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	doll.dress(gear, look, relics, true)
+
+func two_handed() -> bool:
+	return LONG.has(gear.weapon.type) and not gear.has("offhand")
 
 func set_view(behind: bool) -> void:
 	third = behind
@@ -527,7 +547,62 @@ func keep_sprinting(dt: float) -> void:
 	still_time = 0.0 if wish.length() > 0.3 and wish.y > -0.3 else still_time + dt
 	if still_time > 0.2 or act in ["guard", "charge"]: sprinting = false
 
+func take_off_as_comet(power: float, size: float, element: String, color: Color) -> void:
+	## You really fly: up, ahead and down again, on fire. Nothing can hit you on the way.
+	var to := position + flat_aim() * blink_way(11.0)
+	to.y = game.arena.ground_y(to)
+	comet = {from = position, to = to, time = 0.0, long = 0.34 + 0.018 * position.distance_to(to), hits = [], power = power, size = size, element = element, color = color, last = 0.0}
+	act = "ready"
+	sprinting = false
+	dash_left = 0.0
+	velocity = Vector3.ZERO
+	game.fx.sound("fire", 0.8)
+	game.fx.sphere(position + Vector3.UP * 0.6, 2.2, color)
+	game.rumble(0.8, 0.4, 0.3)
+
+func fly(dt: float) -> void:
+	var c := comet
+	c.time += dt
+	hurt_safe = maxf(hurt_safe, 0.25)
+	var t: float = minf(1.0, c.time / c.long)
+	var was := position
+	position = c.from.lerp(c.to, t * t * (1.6 - 0.6 * t))  # slow at first, then faster and faster
+	position.y += sin(PI * pow(t, 0.8)) * 1.7
+	velocity = (position - was) / maxf(dt, 0.001)
+	air_time = 1.0
+	rush_view = 1.0
+	c.last -= dt
+	if c.last <= 0.0:
+		c.last = 0.02
+		if not third:  # tongues of fire rush past you
+			var side := randf() * TAU
+			game.fx.ember(eye() + aim() * randf_range(2.0, 4.5) + global_basis.x * sin(side) * 1.5 + Vector3.UP * cos(side) * 1.1, c.color.lerp(Color(1, 0.9, 0.4), randf()), randf_range(0.12, 0.26), 0.3)
+		for i in 2: game.fx.ember(was + Vector3(randf_range(-0.45, 0.45), randf_range(0.2, 1.5), randf_range(-0.45, 0.45)), c.color.lerp(Color(1, 0.95, 0.6), randf() * 0.6), randf_range(0.16, 0.34))
+	for e in game.enemies.duplicate():
+		if e in c.hits or e.dead or e.flat_gap(self) > 1.6 + e.radius: continue
+		c.hits.append(e)
+		game.hurt_enemy(e, c.power * 0.8, "power", 3.0, c.element)
+	if t < 1.0: return
+	comet = {}
+	position = c.to + Vector3.UP * 0.05
+	velocity = flat_aim() * 3.0
+	hurt_safe = 0.3
+	dip = 0.35
+	add_shake(0.2)
+	game.rumble(1.0, 1.0, 0.3)
+	game.hit_stop(0.06)
+	game.fx.sphere(position + Vector3.UP * 0.5, 4.0 * c.size, c.color)
+	game.fx.scorch(position, 3.2 * c.size, c.color)
+	game.fx.burst(position + Vector3.UP * 0.4, c.color.lightened(0.3), 40, 11.0)
+	game.fx.sound("slam")
+	game.fx.sound("boom")
+	for e in game.blast(position, 4.0 * c.size, c.power * 1.9, "power", 4.0, c.element):
+		if not e.dead: e.launch(7.0)
+
 func move(dt: float) -> void:
+	if comet:
+		fly(dt)
+		return
 	keep_sprinting(dt)
 	var speed := RUN * maxf(0.4, 1.0 + s("move")) * (SPRINT if sprinting else 1.0)
 	if act == "charge" or act == "guard":
@@ -1055,12 +1130,8 @@ func release(p: Dictionary, power: float, size: float, element: String) -> void:
 			game.fx.sound("ice", 0.5)
 			for e in game.enemies: e.freeze((1.2 if e.boss else 3.0) * size)
 		"comet_rush":
-			blink(power * 0.8, element)
-			game.fx.sphere(position + Vector3.UP * 0.5, 4.0 * size, color)
-			game.fx.sound("slam")
-			add_shake(0.14)
-			for e in game.blast(position, 4.0 * size, power * 1.9, "power", 4.0, element):
-				if not e.dead: e.launch(7.0)
+			if comet: game.delayed.append({time = 0.25, run = func(): release(p, power, size, element)})  # one flight at a time
+			else: take_off_as_comet(power, size, element, color)
 		"soul_harvest":
 			game.fx.slash(head, 0.0, PI, 6.0 * size, color, false)
 			game.fx.sphere(position + Vector3.UP, 6.0 * size, color)
@@ -1132,12 +1203,20 @@ func nova(power: float, reach: float, element: String) -> void:
 	game.fx.sphere(position + Vector3.UP, reach, D.ELEMENTS[element].color if element != "" else Color.WHITE, 0.5)
 	game.blast(position, reach, power, "power", 2.0, element)
 
+func blink_way(reach: float) -> float:
+	## How far ahead you can go in one leap.
+	var way := flat_aim()
+	var hit: Dictionary = game.ray(eye(), eye() + way * reach)
+	var far: float = maxf(0.0, (eye().distance_to(hit.position) if hit else reach) - 0.7)
+	while far > 0.5 and game.arena.over_pit(position + way * far): far -= 0.5
+	return far
+
 func blink(power: float, element: String) -> void:
 	var from := position
 	var way := flat_aim()
-	var hit: Dictionary = game.ray(eye(), eye() + way * 9.5)
-	var far: float = maxf(0.0, (eye().distance_to(hit.position) if hit else 9.5) - 0.7)
-	while far > 0.5 and game.arena.over_pit(from + way * far): far -= 0.5
+	var far := blink_way(9.5)
+	rush_view = 0.8
+	for i in 7: game.fx.ember(from + way * far * i / 7.0 + Vector3.UP * randf_range(0.4, 1.5), Color(0.7, 0.4, 1), 0.22, 0.3)
 	position += way * far
 	hurt_safe = 0.3
 	game.fx.bolt(from + Vector3.UP, position + Vector3.UP, Color(0.7, 0.4, 1))
@@ -1188,12 +1267,18 @@ func pose_sword(dt: float) -> void:
 		"charge": goal = CHARGE
 		"guard": goal = GUARD
 		"plunge": goal = PLUNGE
+	if comet: goal = [Vector3(0.34, -0.2, -0.85), Vector3(12, 14, 40)]
+	turn_edge(dt)
 	var w := minf(1.0, quick * dt)
 	var sway := Vector3(sin(bob * 0.7) * 0.014, absf(cos(bob * 0.7)) * 0.016 - clampf(velocity.y, -10, 10) * 0.004, 0) * (2.2 if sprinting else 1.0)
 	arm.position = arm.position.lerp(goal[0] + sway, w)
 	arm.rotation_degrees = arm.rotation_degrees.lerp(goal[1], w)
 	pose_left(dt, sway)
 	if third:
+		var round := 0.0  # a spin turns the whole body
+		if act == "cut" and move_name == "spin": round = TAU * smoothstep(0.15, 0.62, act_time / cut_length)
+		doll.rotation.y = round
+		grip.rotation.y = round
 		doll.pose(dt, self)
 		doll.reach_for(doll.right_arm, doll.torso.to_local(arm.global_position))
 		doll.reach_for(doll.left_arm, doll.torso.to_local(off_arm.global_position))
@@ -1205,6 +1290,7 @@ func pose_sword(dt: float) -> void:
 	blade_material.emission_energy_multiplier = shine
 	blade_light.light_color = blade_color()
 	blade_light.light_energy = 1.4 if blade_element != "" else 0.0
+	rush_view = move_toward(rush_view, 0.0, 4.0 * dt)
 	shake = move_toward(shake, 0.0, 0.35 * dt)
 	dip = lerpf(dip, 0.0, minf(1.0, 9.0 * dt))
 	kick = kick.lerp(Vector2.ZERO, minf(1.0, 9.0 * dt))
@@ -1218,10 +1304,22 @@ func pose_sword(dt: float) -> void:
 	var lean := -wish.x * 0.018
 	camera.rotation = Vector3(kick.y + randf_range(-shake, shake) * 0.3, kick.x + randf_range(-shake, shake) * 0.3, lerpf(camera.rotation.z, lean, minf(1.0, 10.0 * dt)))
 	var fast := Vector2(velocity.x, velocity.z).length()
-	camera.fov = lerpf(camera.fov, 84.0 + clampf(fast - RUN, 0.0, 16.0) * 0.8, minf(1.0, 11.0 * dt))
+	camera.fov = lerpf(camera.fov, 84.0 + clampf(fast - RUN, 0.0, 16.0) * 0.8 * float(comet.is_empty()) + 24.0 * rush_view, minf(1.0, 11.0 * dt))
+
+func turn_edge(dt: float) -> void:
+	## Turns the weapon in the hand, so that it cuts with its edge and not with its flat.
+	var side: int = EDGE.get(gear.weapon.type, -1)
+	var goal := 0.0
+	if act == "cut" and act_time < cut_length * 0.75: goal = ROLL.get(move_name, 0.0) * side if move_name not in ["down", "charged"] else (ROLL[move_name] if side > 0 else 0.0)
+	elif act == "charge" and side > 0: goal = ROLL.charged
+	for h in [held, held_left]:
+		if h == null or not is_instance_valid(h): continue
+		var mine: bool = act != "cut" or not Doll.twin(gear) or move_name in ["spin", "charged"] or (h == held_left) == off_cut
+		h.rotation_degrees.z = lerpf(h.rotation_degrees.z, (goal if h == held else -goal) if mine else 0.0, minf(1.0, 22.0 * dt))
 
 func cut_pose() -> Array:
 	var m: Dictionary = MOVES[move_name]
+	if gear.weapon.type == "scythe": m = REAP.get(move_name, m)
 	var t := act_time / cut_length
 	if t < 0.2: return mix(pose_from, m.from, ease(t / 0.2, 0.4))
 	if t < 0.52: return mix(m.from, m.to, ease((t - 0.2) / 0.32, 0.35))
@@ -1231,6 +1329,10 @@ static func mirror(pose: Array) -> Array:
 	return [pose[0] * Vector3(-1, 1, 1), pose[1] * Vector3(1, -1, -1)]
 
 func pose_left(dt: float, sway: Vector3) -> void:
+	if two_handed():  # the other hand follows along the shaft
+		var along: float = LONG[gear.weapon.type]
+		off_arm.transform = arm.transform * Transform3D(Basis(Vector3.BACK, -0.5), Vector3(0, 0, -along))
+		return
 	var twin := Doll.twin(gear)
 	var goal := [Vector3(-0.44, -0.44, -0.72), Vector3(8, 18, 6)]
 	var quick := 12.0
