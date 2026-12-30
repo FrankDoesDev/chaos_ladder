@@ -6,6 +6,8 @@ const Fx := preload("res://scripts/fx.gd")
 const Models := preload("res://scripts/models.gd")
 const Look := preload("res://scripts/look.gd")
 const Doll := preload("res://scripts/doll.gd")
+const Holds := preload("res://scripts/holds.gd")
+const Limb := preload("res://scripts/limb.gd")
 
 # --- Movement feel: change these first ---
 const RUN := 8.4
@@ -28,41 +30,16 @@ const STAMINA_BACK := 34.0
 const IMBUE_TIME := 12.0
 const BAG_SIZE := 30
 
-# Sword poses: position, rotation in degrees. The blade points along -Z.
-const REST := [Vector3(0.42, -0.4, -0.72), Vector3(58, 6, -62)]  # rolled, so that the flat of the blade shows
-const GUARD := [Vector3(0.28, -0.2, -0.6), Vector3(18, 72, 0)]
-const CHARGE := [Vector3(0.4, -0.05, -0.4), Vector3(105, -25, 0)]
-const PLUNGE := [Vector3(0.05, -0.3, -0.5), Vector3(-80, 0, 0)]
-
 # Every sword move. poise 3 or more counts as heavy: it breaks shields.
 const MOVES := {
-	right = {power = 1.0, reach = 1.0, arc = 1.0, poise = 1.0, time = 1.0, tilt = 0.3, back = true,
-		from = [Vector3(0.45, -0.1, -0.45), Vector3(25, -85, 0)], to = [Vector3(-0.35, -0.35, -0.55), Vector3(-12, 80, 0)]},
-	left = {power = 1.0, reach = 1.0, arc = 1.0, poise = 1.0, time = 1.0, tilt = -0.3, back = false,
-		from = [Vector3(-0.35, -0.12, -0.5), Vector3(25, 85, 0)], to = [Vector3(0.45, -0.35, -0.5), Vector3(-12, -80, 0)]},
-	down = {power = 1.5, reach = 1.0, arc = 1.0, poise = 3.0, time = 1.25, tilt = 1.45, back = true,
-		from = [Vector3(0.12, 0.0, -0.4), Vector3(115, -8, 0)], to = [Vector3(0.0, -0.42, -0.65), Vector3(-48, 4, 0)]},
-	charged = {power = 2.8, reach = 1.25, arc = 1.0, poise = 4.0, time = 1.25, tilt = 1.1, back = true,
-		from = [Vector3(0.4, 0.05, -0.4), Vector3(115, -30, 0)], to = [Vector3(-0.2, -0.45, -0.65), Vector3(-48, 30, 0)]},
-	thrust = {power = 1.7, reach = 1.7, arc = 0.45, poise = 3.0, time = 1.0, tilt = 0.0, back = true,
-		from = [Vector3(0.3, -0.25, -0.2), Vector3(4, 4, 0)], to = [Vector3(0.05, -0.2, -1.15), Vector3(2, 2, 0)]},
-	riser = {power = 1.3, reach = 1.15, arc = 0.8, poise = 3.0, time = 1.1, tilt = -1.35, back = false, launch = 8.5,
-		from = [Vector3(0.1, -0.5, -0.5), Vector3(-55, -10, 0)], to = [Vector3(0.05, 0.05, -0.5), Vector3(105, 6, 0)]},
-	stab = {power = 1.0, reach = 1.1, arc = 0.8, poise = 1.0, time = 1.0, tilt = 0.0, back = true,
-		from = [Vector3(0.35, -0.3, -0.25), Vector3(6, 6, 0)], to = [Vector3(0.08, -0.22, -1.05), Vector3(2, 0, 0)]},
-	spin = {power = 1.35, reach = 1.05, arc = 9.0, poise = 3.0, time = 1.2, tilt = 0.1, back = true, turn = true,
-		from = [Vector3(0.5, -0.2, -0.4), Vector3(5, -95, 0)], to = [Vector3(-0.45, -0.3, -0.45), Vector3(0, 120, 0)]},
-}
-
-# What a weapon does with its edge. 1: the edge is on top as it is held, like an axe. -1: below, like a katana.
-const EDGE := {axe = 1, scythe = 1, hammer = 1}
-const ROLL := {right = 85.0, left = -85.0, spin = 85.0, down = 180.0, charged = 150.0}  # turns that edge into the cut
-# These are held with both hands while the off hand is free: where the other hand goes along the shaft.
-const LONG := {spear = 0.36, scythe = 0.42, glaive = 0.36, axe = 0.32, hammer = 0.32, greatsword = -0.17, nodachi = -0.17}
-const REAP := {  # a scythe swings low and wide, with its blade ahead of it
-	right = {from = [Vector3(0.5, -0.24, -0.5), Vector3(14, -72, 0)], to = [Vector3(-0.3, -0.36, -0.62), Vector3(-6, 64, 0)]},
-	left = {from = [Vector3(-0.32, -0.24, -0.5), Vector3(14, 76, 0)], to = [Vector3(0.42, -0.36, -0.6), Vector3(-6, -64, 0)]},
-	spin = {from = [Vector3(0.5, -0.2, -0.45), Vector3(10, -100, 0)], to = [Vector3(-0.35, -0.3, -0.55), Vector3(0, 110, 0)]},
+	right = {power = 1.0, reach = 1.0, arc = 1.0, poise = 1.0, time = 1.0, tilt = 0.3, back = true},
+	left = {power = 1.0, reach = 1.0, arc = 1.0, poise = 1.0, time = 1.0, tilt = -0.3, back = false},
+	down = {power = 1.5, reach = 1.0, arc = 1.0, poise = 3.0, time = 1.25, tilt = 1.45, back = true},
+	charged = {power = 2.8, reach = 1.25, arc = 1.0, poise = 4.0, time = 1.25, tilt = 1.1, back = true},
+	thrust = {power = 1.7, reach = 1.7, arc = 0.45, poise = 3.0, time = 1.0, tilt = 0.0, back = true},
+	riser = {power = 1.3, reach = 1.15, arc = 0.8, poise = 3.0, time = 1.1, tilt = -1.35, back = false, launch = 8.5},
+	stab = {power = 1.0, reach = 1.1, arc = 0.8, poise = 1.0, time = 1.0, tilt = 0.0, back = true},
+	spin = {power = 1.35, reach = 1.05, arc = 9.0, poise = 3.0, time = 1.2, tilt = 0.1, back = true, turn = true},
 }
 
 var game
@@ -73,6 +50,7 @@ var first_cast := true    # and for the Last Page
 var ribbon := false       # you dodged, and the next cut is stronger
 var ribbon_cut := false
 var decoy_wait := 0.0
+var limbs := [null, null]   # your right and left arm, seen from your own eyes
 var ferry_paid := 0       # each Third Coin works once a floor
 var comet := {}           # while you fly: {from, to, time, long, hits, land}
 var rush_view := 0.0      # widens the view for a moment
@@ -134,7 +112,7 @@ var cry_left := 0.0       # War Cry
 var orbit_beat := 0.0
 var safe_spot := Vector3.ZERO
 var safe_wait := 0.0
-var pose_from := REST
+var pose_from: Array = Holds.REST.sword
 
 var dashes := 2.0     # fractions are recharge progress
 var dash_left := 0.0
@@ -188,7 +166,7 @@ func setup(new_game) -> void:
 	head.add_child(lamp)
 	Fx.add_ink(camera)
 	grip = Node3D.new()  # where your hands are when seen from behind: lower than before the eyes
-	grip.position = Vector3(-0.06, -0.22, 0.24)
+	grip.position = Vector3(0.0, -0.2, 0.14)
 	head.add_child(grip)
 	arm = Node3D.new()
 	camera.add_child(arm)
@@ -213,9 +191,10 @@ func setup(new_game) -> void:
 	flasks = 2 + int(s("flasks"))
 	dashes = max_dashes()
 	redress()
-	arm.position = REST[0]  # or the first picture is taken from inside the sword
-	arm.rotation_degrees = REST[1]
+	arm.position = Holds.REST.sword[0]  # or the first picture is taken from inside the sword
+	arm.rotation_degrees = Holds.REST.sword[1]
 	pose_left(1.0, Vector3.ZERO)
+	pose_hands()
 
 # --- Stats ---
 
@@ -345,20 +324,21 @@ func redress() -> void:
 	blade_material = Look.blade_skin(gear.weapon)
 	held = Look.weapon(gear.weapon, blade_material)
 	held.scale = Vector3.ONE * (1.4 if s("giant_blade") > 0 else 1.0)
+	held.position.z = Holds.SHIFT.get(gear.weapon.type, 0.0)
 	arm.add_child(held)
 	var look: Dictionary = game.save.look
 	var g: Array = Doll.worn(gear, look, "gloves")
-	for i in 0 if third else 2:  # seen from behind, the body has its own hands
+	for i in 2:
+		if limbs[i] != null: limbs[i].queue_free()
+		limbs[i] = null
+		if third: continue  # seen from behind, the body has its own hands
 		var colors := {skin = Models.paint(Doll.SKIN[look.skin])}
 		if g: colors = {main = Models.paint(g[1]), main2 = Models.paint(g[1].darkened(0.3)), accent = Models.paint(g[2]), gem = Fx.glow(g[2].lightened(0.3), 1.2)}
-		var hand := Models.build("fist_armored" if g else "fist_bare", colors)
-		if i == 1:
-			hand.scale.x = -1.0
-			hand.visible = Doll.twin(gear) or gear.has("offhand") or two_handed()
-			if gear.has("offhand") and gear.offhand.type in Doll.HANGING and not Doll.twin(gear): hand.rotation.x = -0.75  # the arm is held out straight
-		(arm if i == 0 else off_arm).add_child(hand)
+		limbs[i] = Limb.new()
+		camera.add_child(limbs[i])
+		limbs[i].build(1.0 - 2.0 * i, not g.is_empty(), colors)
 	held_left = null
-	if Doll.twin(gear) or gear.has("offhand"):
+	if Doll.twin(gear) or gear.has("offhand") and not Doll.full(gear):
 		var left := Doll.left_hold(gear, blade_material)
 		if "game" in left: left.game = game
 		off_arm.add_child(left)
@@ -368,7 +348,7 @@ func redress() -> void:
 	doll.dress(gear, look, relics, true)
 
 func two_handed() -> bool:
-	return LONG.has(gear.weapon.type) and not gear.has("offhand")
+	return Doll.full(gear) and not Doll.twin(gear) or gear.weapon.type in Holds.BOTH_IF_FREE and not gear.has("offhand")
 
 func set_view(behind: bool) -> void:
 	third = behind
@@ -790,7 +770,7 @@ func start_cut(forced := "") -> void:
 	var color := blade_color()
 	var left := off_cut
 	get_tree().create_timer(cut_length * 0.22, false).timeout.connect(func():
-		if is_instance_valid(camera): game.fx.slash(head if third else camera, m.tilt * (-1 if left else 1), minf(PI, deg_to_rad(weapon().arc * m.arc)), cut_reach() * m.reach, color, m.back != left))
+		if is_instance_valid(camera): game.fx.slash(head if third else camera, (m.tilt if gear.weapon.type != "claws" or m.tilt == 0.0 else 0.95) * (-1 if left else 1), minf(PI, deg_to_rad(weapon().arc * m.arc)), cut_reach() * m.reach, color, m.back != left))
 	if move_name == "charged" and s("sword_light") > 0:
 		game.shoot(self, "wave", eye(), aim(), cut_power() * 1.5, blade_element)
 	elif s("rune_wave") > 0 and chain == weapon().chain.size() - 1 and move_name == weapon().chain[-1]:
@@ -1324,20 +1304,22 @@ func add_shake(amount: float) -> void:
 	shake = maxf(shake, amount)
 
 func pose_sword(dt: float) -> void:
-	var goal: Array = REST
+	var type: String = gear.weapon.type
+	var goal: Array = Holds.of(Holds.REST, type)
 	var quick := 14.0
 	match act:
 		"cut":
 			if not off_cut:
 				goal = cut_pose()
 				quick = 1000.0
-		"charge": goal = CHARGE
-		"guard": goal = GUARD
-		"plunge": goal = PLUNGE
+		"charge": goal = Holds.of(Holds.CHARGE, type)
+		"guard": goal = Holds.of(Holds.GUARD, type)
+		"plunge": goal = Holds.PLUNGE
 	if comet: goal = [Vector3(0.34, -0.2, -0.85), Vector3(12, 14, 40)]
 	turn_edge(dt)
 	var w := minf(1.0, quick * dt)
 	var sway := Vector3(sin(bob * 0.7) * 0.014, absf(cos(bob * 0.7)) * 0.016 - clampf(velocity.y, -10, 10) * 0.004, 0) * (2.2 if sprinting else 1.0)
+	if third and goal[0].z < -0.8: goal = [Vector3(goal[0].x, goal[0].y, -0.8), goal[1]]
 	arm.position = arm.position.lerp(goal[0] + sway, w)
 	arm.rotation_degrees = arm.rotation_degrees.lerp(goal[1], w)
 	pose_left(dt, sway)
@@ -1347,8 +1329,7 @@ func pose_sword(dt: float) -> void:
 		doll.rotation.y = round
 		grip.rotation.y = round
 		doll.pose(dt, self)
-		doll.reach_for(doll.right_arm, doll.torso.to_local(arm.global_position))
-		doll.reach_for(doll.left_arm, doll.torso.to_local(off_arm.global_position))
+	pose_hands()
 	var shine: float = 0.03 + 0.05 * gear.weapon.rarity
 	if blade_element != "": shine = 0.7 if blade_time > 2.0 or fmod(blade_time, 0.4) > 0.2 else 0.5
 	if act == "charge" and act_time >= CHARGE_TIME: shine += 2.5
@@ -1375,50 +1356,87 @@ func pose_sword(dt: float) -> void:
 
 func turn_edge(dt: float) -> void:
 	## Turns the weapon in the hand, so that it cuts with its edge and not with its flat.
-	var side: int = EDGE.get(gear.weapon.type, -1)
-	var goal := 0.0
-	if act == "cut" and act_time < cut_length * 0.75: goal = ROLL.get(move_name, 0.0) * side if move_name not in ["down", "charged"] else (ROLL[move_name] if side > 0 else 0.0)
-	elif act == "charge" and side > 0: goal = ROLL.charged
+	var type: String = gear.weapon.type
+	var goal := Holds.roll(type, "")
+	if act == "cut" and act_time < cut_length * 0.75: goal = Holds.roll(type, move_name)
+	elif act == "charge": goal = Holds.roll(type, "charged")
+	elif act == "guard": goal = Holds.roll(type, "right")
 	for h in [held, held_left]:
 		if h == null or not is_instance_valid(h): continue
 		var mine: bool = act != "cut" or not Doll.twin(gear) or move_name in ["spin", "charged"] or (h == held_left) == off_cut
-		h.rotation_degrees.z = lerpf(h.rotation_degrees.z, (goal if h == held else -goal) if mine else 0.0, minf(1.0, 22.0 * dt))
+		var to: float = goal if mine else Holds.roll(type, "")
+		h.rotation.z = lerp_angle(h.rotation.z, deg_to_rad(to if h == held else -to), minf(1.0, 22.0 * dt))
+
+func swing_part() -> float:
+	## 0 while a weapon is carried, 1 as it hits: how far the hands have slid along the shaft.
+	if act == "charge": return 0.15
+	if act == "plunge": return 0.6
+	if act != "cut": return 0.0
+	var t := act_time / cut_length
+	return smoothstep(0.12, 0.48, t) * (1.0 - smoothstep(0.62, 1.0, t))
 
 func cut_pose() -> Array:
-	var m: Dictionary = MOVES[move_name]
-	if gear.weapon.type == "scythe": m = REAP.get(move_name, m)
+	var m := Holds.path(gear.weapon.type, move_name)
 	var t := act_time / cut_length
-	if t < 0.2: return mix(pose_from, m.from, ease(t / 0.2, 0.4))
-	if t < 0.52: return mix(m.from, m.to, ease((t - 0.2) / 0.32, 0.35))
-	return mix(m.to, REST, smoothstep(0.6, 1.0, t))
+	if t < 0.2: return mix(pose_from, m[0], ease(t / 0.2, 0.4))
+	if t < 0.52: return mix(m[0], m[1], ease((t - 0.2) / 0.32, 0.35))
+	return mix(m[1], Holds.of(Holds.REST, gear.weapon.type), smoothstep(0.6, 1.0, t))
 
 static func mirror(pose: Array) -> Array:
 	return [pose[0] * Vector3(-1, 1, 1), pose[1] * Vector3(1, -1, -1)]
 
+# How the left hand carries things: where, and which way the thumb points. "open" lies on the palm.
+const CARRY := {
+	shield = [Vector3(-0.33, -0.31, -0.58), Vector3.UP], dagger = [Vector3(-0.32, -0.32, -0.55), Vector3.FORWARD], fan = [Vector3(-0.36, -0.36, -0.62), Vector3.UP], banner = [Vector3(-0.4, -0.38, -0.62), Vector3.UP],
+	lantern = [Vector3(-0.36, -0.16, -0.62), Vector3.RIGHT], censer = [Vector3(-0.36, -0.14, -0.62), Vector3.RIGHT], bell = [Vector3(-0.38, -0.2, -0.62), Vector3.RIGHT],
+	orb = [Vector3(-0.36, -0.38, -0.62), Vector3.ZERO], grimoire = [Vector3(-0.36, -0.38, -0.6), Vector3.ZERO], skull = [Vector3(-0.36, -0.4, -0.62), Vector3.ZERO]}
+
 func pose_left(dt: float, sway: Vector3) -> void:
+	var type: String = gear.weapon.type
 	if two_handed():  # the other hand follows along the shaft
-		var along: float = LONG[gear.weapon.type]
-		off_arm.transform = arm.transform * Transform3D(Basis(Vector3.BACK, -0.5), Vector3(0, 0, -along))
+		off_arm.transform = arm.transform * Transform3D(Basis.IDENTITY, Vector3(0, 0, -Holds.along(Holds.LEFT, type, swing_part())))
 		return
 	var twin := Doll.twin(gear)
-	var goal := [Vector3(-0.44, -0.44, -0.72), Vector3(8, 18, 6)]
+	var goal := [CARRY.get(gear.offhand.type if gear.has("offhand") else "fan", CARRY.fan)[0], Vector3(8, 18, 6)]
 	var quick := 12.0
-	if not twin and gear.has("offhand") and gear.offhand.type in Doll.HANGING: goal = [Vector3(-0.42, -0.2, -0.74), Vector3(8, 18, 6)]
 	if twin or off_dagger():
-		goal = mirror(REST)
+		var rest: Array = Holds.of(Holds.REST, type if twin else "daggers")
+		goal = mirror(rest)
 		var t := act_time / cut_length
-		if act == "cut" and (off_cut or (twin and move_name in ["spin", "charged"])):
+		if act == "cut" and twin and (off_cut or move_name in ["spin", "charged"]):
 			goal = mirror(cut_pose())
 			quick = 1000.0
 		elif act == "cut" and stabbed:
-			goal = mirror(mix(MOVES.stab.to, REST, smoothstep(0.75, 1.0, t)))
+			goal = mirror(mix(Holds.PATHS.any.stab[1], rest, smoothstep(0.75, 1.0, t)))
 			quick = 30.0
-		elif act == "charge": goal = mirror(CHARGE)
-		elif act == "plunge": goal = mirror(PLUNGE)
-	if act == "guard": goal = mirror(GUARD) if twin or off_dagger() else [Vector3(-0.16, -0.24, -0.6), Vector3(8, 18, 6)]
+		elif act == "charge" and twin: goal = mirror(Holds.of(Holds.CHARGE, type))
+		elif act == "plunge" and twin: goal = mirror(Holds.PLUNGE)
+	if act == "guard": goal = mirror(Holds.of(Holds.GUARD, type)) if twin or off_dagger() else [Vector3(-0.14, -0.24, -0.6), Vector3(8, 18, 6)]
 	var w := minf(1.0, quick * dt)
 	off_arm.position = off_arm.position.lerp(goal[0] + sway * Vector3(-1, 1, 1), w)
 	off_arm.rotation_degrees = off_arm.rotation_degrees.lerp(goal[1], w)
+
+func pose_hands() -> void:
+	## Puts your hands where the weapon is, and arms behind them.
+	var claws: bool = gear.weapon.type == "claws"
+	var by := arm.basis.orthonormalized()
+	var at := arm.transform * Vector3(0, 0, -Holds.along(Holds.RIGHT, gear.weapon.type, swing_part()))
+	var hands := [[at, -by.x if claws else -by.z, by.z if claws else Vector3.ZERO, false]]
+	by = off_arm.basis.orthonormalized()
+	if two_handed() or not Doll.twin(gear) and off_dagger(): hands.append([off_arm.position, -by.z, Vector3.ZERO, false])
+	elif Doll.twin(gear): hands.append([off_arm.position, by.x if claws else -by.z, by.z if claws else Vector3.ZERO, false])
+	else:
+		var thumb: Vector3 = CARRY.get(gear.offhand.type if gear.has("offhand") else "fan", CARRY.fan)[1]
+		hands.append([off_arm.position, by * thumb, Vector3.ZERO, thumb == Vector3.ZERO])
+	for i in 2:
+		var h: Array = hands[i]
+		if third: doll.take(i == 0, grip.global_transform * h[0], grip.global_basis.orthonormalized() * h[1], grip.global_basis.orthonormalized() * h[2])
+		elif limbs[i] != null and is_instance_valid(limbs[i]):
+			limbs[i].visible = (arm if i == 0 else off_arm).visible and (i == 0 or uses_left())
+			limbs[i].hold(Vector3(0.21 - 0.42 * i, -0.33, 0.08), h[0], h[1], h[3], h[2])
+
+func uses_left() -> bool:
+	return Doll.twin(gear) or gear.has("offhand") or two_handed()
 
 func mix(a: Array, b: Array, t: float) -> Array:
 	return [a[0].lerp(b[0], t), a[1].lerp(b[1], t)]

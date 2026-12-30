@@ -255,6 +255,43 @@ func hero() -> void:
 			shown.append(d)
 		await wait(0.35); await snap("d_%d" % page)
 
+func flash() -> void:
+	begin(); p.hurt_safe = 9999.0; game.hud.visible = false
+	for i in 6: await wait(0.12); await snap("f_%d" % i)
+	for i in 2: p.limbs[i].visible = false
+	await snap("f_6")
+	p.arm.visible = false; p.off_arm.visible = false
+	await snap("f_7")
+func swing1() -> void: await swings(["longsword", "katana", "claws", "rapier"])
+func swing2() -> void: await swings(["greatsword", "spear", "axe", "daggers"])
+func swing3() -> void: await swings(["glaive", "scythe", "hammer", "cleaver"])
+func swings(list: Array) -> void:
+	## Film strips of whole combos, from both views: s_<weapon>_<view>_<cut>_<moment>.
+	begin(); p.hurt_safe = 9999.0; game.hud.visible = false; game.region = 1
+	game.new_world(false, true); game.arena.blocks = []; game.enemies = []; game.pickups = []
+	p.gear.erase("offhand")
+	var side := Camera3D.new()  # the second strip is seen from in front of you, a little to the side
+	side.fov = 42.0
+	game.add_child(side)
+	for behind in [false, true]:
+		p.set_view(behind)
+		if behind:
+			look_from(Vector3(0, 0.05, 6), Vector3(0, 1.4, 0))
+			side.look_at_from_position(p.position + Vector3(1.5, 1.5, -2.9), p.position + Vector3(0, 1.05, 0))
+			side.make_current()
+		for t in list:
+			look_from(Vector3(0, 0.05, 6), Vector3(0, 1.4, 0))
+			p.equip(D.make_item(5, 1.0, "weapon", 0, t, 2)); p.gear.weapon.hue = 0.5; p.redress(); p.act = "ready"; p.chain_time = 0.0; p.off_cut = false
+			await wait(0.35); await snap("s_%s_%d_0" % [t, int(behind)])
+			var i := 0
+			for m in D.WEAPONS[t].chain.slice(0, 3):
+				i += 1
+				p.start_cut(m)
+				for f in [0.18, 0.32, 0.5]:
+					while p.act == "cut" and p.act_time / p.cut_length < f: await process_frame
+					await snap("s_%s_%d_%d_%d" % [t, int(behind), i, f * 100])
+				while p.act == "cut": await process_frame
+
 func motion() -> void:
 	## Film strips of long weapons, from both views, and of the comet.
 	begin(); p.hurt_safe = 9999.0; game.hud.visible = false; game.region = 1
