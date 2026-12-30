@@ -414,6 +414,7 @@ func load_floor(luck_seed := randi()) -> void:
 	prowls = 0
 	prowl_wait = randf_range(25.0, 60.0)
 	player.ferry_paid = 0
+	player.leave_ladder()
 	stock_rooms()
 	if player.s("r_map") > 0:
 		var dark: Array = arena.rooms.filter(func(x): return not x.seen)
@@ -952,6 +953,7 @@ func add_pickup(kind: String, content, at: Vector3):
 
 func find_focus() -> void:
 	focus = null
+	if player.ladder: return
 	var best := 3.0
 	for p in pickups:
 		var gap: Vector3 = p.position - player.position
@@ -1024,10 +1026,11 @@ func use(p, slot: int) -> void:
 			return
 		"ladder":
 			next_ladder = p.way
+			ladder_used = p
 			fx.sound("level", 0.8)
 			save.write()
 			if floor_number % 5 != 0:
-				climb()
+				go_up()
 				return
 			boon_offer = D.roll_relics(luck() + 0.3)  # a gift for beating a boss
 			set_mode("boon")
@@ -1152,6 +1155,8 @@ func drop_item(i: int) -> void:
 # --- The forge ---
 
 const WORKS := 2   # how much one forge does before it is cold
+var ladder_used = null   # the ladder you chose
+var watch_climb := false # for tests: bots climb rung by rung too
 var anvil = null   # the forge you are at
 
 func hot() -> bool:
@@ -1217,7 +1222,13 @@ func fuse_relics(id: String) -> bool:
 
 func take_boon(i: int) -> void:
 	take_relic(boon_offer[i])
-	climb()
+	if mode != "play": set_mode("play")
+	go_up()
+
+func go_up() -> void:
+	## You climb hand over hand into the cloud, then the next floor begins. Bots don't watch.
+	if (player.bot and not watch_climb) or not is_instance_valid(ladder_used): climb()
+	else: player.take_ladder(ladder_used)
 
 func climb() -> void:
 	var way := next_ladder

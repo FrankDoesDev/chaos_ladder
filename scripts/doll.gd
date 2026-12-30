@@ -227,6 +227,15 @@ func pose(dt: float, p) -> void:
 			bends = [-0.4, -0.3]
 			wind = 1.4
 			lean = -0.75 if p.comet else 0.0
+	if p != null and p.ladder and p.ladder.time > 0.2:  # one foot after the other
+		lean = -0.1
+		twist = 0.0
+		wind = 0.3
+		air = false
+		for i in 2:
+			var step: float = sin(p.ladder.high / 1.2 * TAU + PI * i) * 0.5 + 0.5
+			goals[i] = 0.35 + 0.85 * step
+			bends[i] = -0.55 - 1.05 * step
 	if gown:
 		goals = [clampf(goals[0], -0.3, 0.42), clampf(goals[1], -0.3, 0.42)]
 		bends = [maxf(bends[0], -0.55), maxf(bends[1], -0.55)]

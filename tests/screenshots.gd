@@ -255,6 +255,22 @@ func hero() -> void:
 			shown.append(d)
 		await wait(0.35); await snap("d_%d" % page)
 
+func ladders() -> void:
+	## The four ladders and the black one, then a climb from both views.
+	for view in 2:
+		begin(); p.hurt_safe = 9999.0; game.hud.visible = false; game.watch_climb = true
+		game.floor_number = 7; game.load_floor(); game.region = 2; game.new_world(false, true); game.arena.blocks = []; game.enemies = []; game.pickups = []
+		var made := []
+		for i in 5: made.append(game.add_pickup("ladder", {danger = mini(i, 3), hidden = i == 4, scar = "", changes = [], prize = "none"}, Vector3((i - 2) * 5.0, 0, -6)))
+		p.set_view(false)
+		look_from(Vector3(0, 0.05, 11), Vector3(0, 6.4, -6)); await wait(0.5); await snap("l_%d_all" % view)
+		p.set_view(view == 1)
+		look_from(Vector3(5.3, 0.05, -3.6), Vector3(5, 1.5, -6)); await wait(0.2)
+		game.use(made[3], 0)
+		for k in 9:
+			await wait(0.27); await snap("l_%d_%d" % [view, k])
+		await wait(1.0)
+
 func faces() -> void:
 	## Every haircut up close, and one body from three sides.
 	begin(); p.hurt_safe = 9999.0; game.hud.visible = false; game.region = 1

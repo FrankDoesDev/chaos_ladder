@@ -19,6 +19,7 @@ const PLAYSTATION := {attack = "R2", guard = "L2", jump = "Cross", dash = "Circl
 
 var game
 var hurt := 0.0
+var veil := Color(1, 1, 1, 0)   # the cloud at the top of a ladder
 var lines := []      # {words, color, life}
 var toasts := []     # {id, life}: relics just found
 var title := []      # big, middle, small
@@ -58,6 +59,7 @@ func _input(event: InputEvent) -> void:
 
 func _process(dt: float) -> void:
 	hurt = move_toward(hurt, 0.0, 2.2 * dt)
+	if not game.player.ladder: veil.a = move_toward(veil.a, 0.0, 1.5 * dt)
 	title_life -= dt
 	for l in lines: l.life -= dt
 	lines = lines.filter(func(l): return l.life > 0.0)
@@ -89,6 +91,7 @@ func _draw() -> void:
 	if p == null or game.mode != "play":
 		return
 	var c := size / 2
+	if veil.a > 0.0: draw_rect(Rect2(Vector2.ZERO, size), veil)
 	if hurt > 0.0:
 		for i in 6: draw_rect(Rect2(Vector2.ZERO, size).grow(-i * 14), Color(0.8, 0, 0, hurt * 0.28 * (1.0 - i / 6.0)), false, 28)
 	enemy_bars(p)

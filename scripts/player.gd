@@ -7,6 +7,7 @@ const Models := preload("res://scripts/models.gd")
 const Look := preload("res://scripts/look.gd")
 const Doll := preload("res://scripts/doll.gd")
 const Holds := preload("res://scripts/holds.gd")
+const Pickup := preload("res://scripts/pickup.gd")
 const Limb := preload("res://scripts/limb.gd")
 
 # --- Movement feel: change these first ---
@@ -52,6 +53,7 @@ var ribbon_cut := false
 var decoy_wait := 0.0
 var limbs := [null, null]   # your right and left arm, seen from your own eyes
 var ferry_paid := 0       # each Third Coin works once a floor
+var ladder := {}          # while you climb: {node, from, side, time, high, last}
 var comet := {}           # while you fly: {from, to, time, long, hits, land}
 var rush_view := 0.0      # widens the view for a moment
 var head: Node3D
@@ -549,6 +551,58 @@ func keep_sprinting(dt: float) -> void:
 	still_time = 0.0 if wish.length() > 0.3 and wish.y > -0.3 else still_time + dt
 	if still_time > 0.2 or act in ["guard", "charge"]: sprinting = false
 
+const CLIMB_TIME := 2.5
+const CLIMB_HIGH := 10.8
+
+func take_ladder(node) -> void:
+	## Hand over hand, slowly at first, then the ladder all but pulls you up.
+	act = "ready"
+	sprinting = false
+	comet = {}
+	velocity = Vector3.ZERO
+	ladder = {node = node, from = position, look = head.rotation.x, turn = rotation.y, side = 1.0 if position.z >= node.position.z else -1.0, time = 0.0, high = 0.0, last = 0}
+	for sign in node.signs: sign.visible = false
+
+func leave_ladder() -> void:
+	ladder = {}
+	arm.visible = true
+	off_arm.visible = true
+
+func go_up_ladder(dt: float) -> void:
+	var l := ladder
+	l.time += dt * (3.0 if not bot and (Input.is_action_pressed("jump") or Input.is_action_pressed("attack")) else 1.0)  # in a hurry
+	hurt_safe = 1.0
+	var foot: Vector3 = l.node.position + Vector3(0, 0, 0.62 * l.side)
+	var there := smoothstep(0.0, 0.35, l.time)
+	var t: float = clampf((l.time - 0.3) / CLIMB_TIME, 0.0, 1.0)
+	l.high = CLIMB_HIGH * (0.34 * t + 0.66 * t * t * t)
+	position = l.from.lerp(foot, there) + Vector3.UP * l.high
+	velocity = Vector3.ZERO
+	rotation.y = lerp_angle(l.turn, 0.0 if l.side > 0 else PI, there)
+	head.rotation.x = lerpf(l.look, 0.3, there)
+	arm.visible = there < 0.6
+	off_arm.visible = arm.visible
+	rush_view = 0.7 * t * t
+	var rung := int(l.high / Pickup.RUNG)
+	if rung > l.last:
+		l.last = rung
+		dip = 0.05
+		game.fx.sound("step", 1.1 + 0.03 * rung)
+	var glow: Color = l.node.color
+	game.hud.veil = Color(glow.lerp(Color.WHITE, 0.45 if not l.node.way.hidden else -0.5).clamp(), smoothstep(0.72, 0.97, t))
+	if t >= 1.0: game.climb()
+
+func ladder_hand(right: bool) -> Vector3:
+	## Where a hand is in the world. Each takes every second rung, and the two take turns.
+	var l := ladder
+	var first := Pickup.FIRST_RUNG + (0.0 if right else Pickup.RUNG)
+	var two := Pickup.RUNG * 2.0
+	var low: float = l.high + 1.12
+	var next := first + two * ceilf((low - first) / two)
+	var part := 1.0 - (next - low) / two   # 0 as the hand lets go of the rung below
+	var move := smoothstep(0.0, 0.4, part)
+	return l.node.position + Vector3((0.2 if right else -0.2) * l.side, lerpf(next - two, next, move), (0.03 + 0.14 * sin(PI * move)) * l.side)
+
 func take_off_as_comet(power: float, size: float, element: String, color: Color) -> void:
 	## You really fly: up, ahead and down again, on fire. Nothing can hit you on the way.
 	var to := position + flat_aim() * blink_way(11.0)
@@ -703,9 +757,11 @@ func _physics_process(dt: float) -> void:
 	if blade_element != "":
 		blade_time -= dt
 		if blade_time <= 0.0: blade_element = ""
-	move(dt)
-	fight(dt)
-	pose_sword(dt)
+	if ladder: go_up_ladder(dt)
+	else:
+		move(dt)
+		fight(dt)
+	if ladder or game.playing(): pose_sword(dt)
 
 # --- Sword ---
 
@@ -1429,6 +1485,16 @@ func pose_hands() -> void:
 	else:
 		var thumb: Vector3 = CARRY.get(gear.offhand.type if gear.has("offhand") else "fan", CARRY.fan)[1]
 		hands.append([off_arm.position, by * thumb, Vector3.ZERO, thumb == Vector3.ZERO])
+	if ladder and ladder.time > 0.2:
+		for i in 2:
+			var spot := ladder_hand(i == 0)
+			var thumb := global_basis.x * (-1.0 if i == 0 else 1.0)
+			if third: doll.take(i == 0, spot, thumb)
+			elif limbs[i] != null and is_instance_valid(limbs[i]):
+				limbs[i].visible = true
+				var into := camera.global_transform.affine_inverse()
+				limbs[i].hold(Vector3(0.21 - 0.42 * i, -0.33, 0.08), into * spot, into.basis * thumb, false, into.basis * Vector3(0, -1, 0.35 * ladder.side))
+		return
 	for i in 2:
 		var h: Array = hands[i]
 		if third: doll.take(i == 0, grip.global_transform * h[0], grip.global_basis.orthonormalized() * h[1], grip.global_basis.orthonormalized() * h[2])

@@ -6,6 +6,11 @@ const Fx := preload("res://scripts/fx.gd")
 const Look := preload("res://scripts/look.gd")
 
 var game
+const TALL := 13.0        # of a ladder. Its top is hidden in a cloud
+const RUNG := 0.6
+const FIRST_RUNG := 0.4
+const CLOUD := 11.6       # where the cloud hangs
+
 var kind := ""          # item, relic, rune, tome, flask, orb, chest, shrine, forge, ladder
 var item := {}          # kind "item"
 var power := ""         # kind "tome"
@@ -21,6 +26,9 @@ var cost := 0
 var group := 0          # taking one of a group removes the others
 var color := Color.WHITE
 var spin: Node3D
+var puffs: Node3D       # the cloud over a ladder
+var storm: OmniLight3D
+var signs := []         # the words and skulls on a ladder
 var age := 0.0
 var rise := 0.0
 
@@ -96,8 +104,9 @@ func setup(new_game, new_kind: String, content) -> void:
 			var kind_of: Dictionary = game.Wild.HIDDEN if way.hidden else game.Wild.DANGER[way.danger]
 			color = kind_of.color
 			var wood := Fx.glow(color, 0.5) if not way.hidden else Fx.stone(Color(0.05, 0.04, 0.07))
-			for x in [-0.45, 0.45]: add_child(Fx.mesh(Fx.box(Vector3(0.12, 60, 0.12)), wood, Vector3(x, 30, 0)))
-			for i in 70: add_child(Fx.mesh(Fx.box(Vector3(0.9, 0.08, 0.08)), wood, Vector3(0, 0.4 + i * 0.6, 0)))
+			for x in [-0.45, 0.45]: add_child(Fx.mesh(Fx.box(Vector3(0.12, TALL, 0.12)), wood, Vector3(x, TALL / 2, 0)))
+			cloud(3 if way.hidden else way.danger)
+			for i in int((TALL - 0.4) / RUNG): add_child(Fx.mesh(Fx.box(Vector3(0.9, 0.08, 0.08)), wood, Vector3(0, FIRST_RUNG + i * RUNG, 0)))
 			if way.hidden: label("?", 2.9, 150)
 			else:
 				for i in way.danger: skull(Vector3((i - (way.danger - 1) / 2.0) * 0.62, 3.2, 0.45))
@@ -133,13 +142,48 @@ func label(words: String, tall: float, px: int) -> void:
 	l.outline_size = 16
 	l.modulate = color.lightened(0.4)
 	l.position = Vector3(0, tall, 0.45 if kind == "ladder" else 0.0)
+	signs.append(l)
 	add_child(l)
 
 func skull(at: Vector3) -> void:
 	var s := Look.sign("skull", 0.61, color.lightened(0.3))
 	s.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 	s.position = at
+	signs.append(s)
 	add_child(s)
+
+func cloud(wild: int) -> void:
+	## Where the ladder goes. It glows in the ladder's color: the more dangerous, the bigger, darker and more restless.
+	puffs = Node3D.new()
+	puffs.position.y = CLOUD
+	add_child(puffs)
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 7 + wild
+	var pale := color.lerp(Color.WHITE, 0.62 - 0.14 * wild) if not way.hidden else Color(0.13, 0.1, 0.2)
+	var top := Fx.stone(pale)
+	top.emission_enabled = true
+	top.emission = color
+	top.emission_energy_multiplier = 0.22
+	var heart := Fx.glow(color.lerp(Color.WHITE, 0.15), 1.5)
+	var wide := 2.0 + 0.45 * wild
+	for i in 12 + 3 * wild:
+		var a := TAU * i / (12 + 3 * wild) * 2.0
+		var far := wide * (0.35 if i % 2 else 0.95) * dice.randf_range(0.8, 1.15)
+		var ball := Fx.mesh(Fx.ball(dice.randf_range(0.75, 1.2) * (1.25 if i % 2 else 0.9)), top, Vector3(cos(a) * far, dice.randf_range(0.1, 0.9) + (0.8 if i % 2 else 0.0), sin(a) * far * 0.8))
+		ball.scale.y = 0.72
+		puffs.add_child(ball)
+	for i in 5:  # the glow shines out from under it
+		var a := TAU * i / 5.0
+		var ball := Fx.mesh(Fx.ball(0.85), heart, Vector3(cos(a) * wide * 0.45, -0.2, sin(a) * wide * 0.4))
+		ball.scale.y = 0.5
+		puffs.add_child(ball)
+	for part in puffs.get_children(): part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	storm = OmniLight3D.new()
+	storm.light_color = color
+	storm.omni_range = 13.0
+	storm.light_energy = 2.2 + 0.5 * wild
+	storm.position.y = CLOUD - 1.8
+	add_child(storm)
 
 func beam(tall: float) -> void:
 	add_child(Fx.mesh(Fx.tube(0.07, tall, 0.0), Fx.glow(color, 1.8, 0.4), Vector3(0, tall / 2, 0)))
@@ -151,6 +195,12 @@ func _physics_process(dt: float) -> void:
 	if not game.playing():
 		return
 	age += dt
+	if puffs != null:
+		puffs.rotation.y += dt * (0.05 + 0.07 * way.danger)
+		puffs.position.y = CLOUD + sin(age * 0.9) * 0.12
+		if way.danger >= 2 or way.hidden:  # sheet lightning
+			storm.light_energy = move_toward(storm.light_energy, 2.6, 22.0 * dt)
+			if randf() < dt * (0.35 + 0.35 * way.danger): storm.light_energy = 9.0
 	if kind in ["item", "relic", "rune", "tome", "flask"]:
 		spin.rotation.y += 1.4 * dt
 		spin.position.y = 1.0 + sin(age * 2.2) * 0.08
