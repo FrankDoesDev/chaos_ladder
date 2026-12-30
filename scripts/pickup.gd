@@ -13,6 +13,10 @@ var id := ""            # relic, rune or shrine
 var heat := 2           # forge: works left
 var rank := 0           # chest: 0 wooden, 1 silver, 2 golden
 var changes := []       # kind "ladder"
+var way := {}           # kind "ladder": {danger, hidden, scar, changes, prize}
+var used := false       # an event that has happened
+var trap := false       # taking it shuts the doors
+var keys := 0           # chests: how many more of the group you may open
 var cost := 0
 var group := 0          # taking one of a group removes the others
 var color := Color.WHITE
@@ -67,6 +71,7 @@ func setup(new_game, new_kind: String, content) -> void:
 		"chest":
 			rank = content
 			color = [Color(0.85, 0.6, 0.35), Color(0.45, 0.65, 1), Color(1, 0.75, 0.25)][rank]
+			keys = int(game.player.s("r_key")) if game.player != null else 0
 			spin.add_child(Look.box_chest(rank))
 		"forge":
 			color = Color(0.35, 0.7, 1)
@@ -89,12 +94,22 @@ func setup(new_game, new_kind: String, content) -> void:
 				"mirror": spin.add_child(Look.board(Look.disc(0.5), 0.1, color, Vector3(0, 1.95, 0), Vector3.ZERO, 0.6))
 			beam(4.0)
 		"ladder":
-			changes = content
-			color = Color(1, 0.35, 0.3) if changes.size() > game.base_changes() else Color(0.5, 0.85, 1)
-			var wood := Fx.glow(color, 0.5)
+			way = content
+			changes = way.changes
+			var kind_of: Dictionary = game.Wild.HIDDEN if way.hidden else game.Wild.DANGER[way.danger]
+			color = kind_of.color
+			var wood := Fx.glow(color, 0.5) if not way.hidden else Fx.stone(Color(0.05, 0.04, 0.07))
 			for x in [-0.45, 0.45]: add_child(Fx.mesh(Fx.box(Vector3(0.12, 60, 0.12)), wood, Vector3(x, 30, 0)))
 			for i in 70: add_child(Fx.mesh(Fx.box(Vector3(0.9, 0.08, 0.08)), wood, Vector3(0, 0.4 + i * 0.6, 0)))
-			label("\n".join(changes.map(func(c): return D.CHANGES[c].name)) if changes else "A quiet floor", 2.9, 64)
+			if way.hidden: label("?", 2.9, 150)
+			else:
+				for i in way.danger: skull(Vector3((i - (way.danger - 1) / 2.0) * 0.62, 3.2, 0))
+				label(kind_of.name.trim_prefix("The ").capitalize(), 2.55, 52)
+		"event":
+			id = content
+			color = {campfire = Color(1, 0.55, 0.2), wheel = Color(1, 0.8, 0.3)}.get(id, Color(0.75, 0.6, 1))
+			spin.add_child(Look.scene(id))
+			beam(3.5)
 	if kind not in ["orb", "chest"]:
 		var light := OmniLight3D.new()
 		light.light_color = color
@@ -122,6 +137,15 @@ func label(words: String, tall: float, px: int) -> void:
 	l.modulate = color.lightened(0.4)
 	l.position = Vector3(0, tall, 0)
 	add_child(l)
+
+func skull(at: Vector3) -> void:
+	var s := Sprite3D.new()
+	s.texture = load("res://assets/icons/skull.svg")
+	s.pixel_size = 0.0012 * 512.0 / maxf(1.0, s.texture.get_width())
+	s.modulate = color.lightened(0.3)
+	s.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	s.position = at
+	add_child(s)
 
 func beam(tall: float) -> void:
 	add_child(Fx.mesh(Fx.tube(0.07, tall, 0.0), Fx.glow(color, 1.8, 0.4), Vector3(0, tall / 2, 0)))

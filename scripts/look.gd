@@ -342,10 +342,10 @@ static func item(it: Dictionary) -> Node3D:
 			body = weapon(it, blade_skin(it))
 			var upright := Basis(Vector3.UP, PI / 2) * Basis(Vector3.RIGHT, PI / 2)  # point up, flat side to the front
 			body.basis = upright
-			var long: float = {longsword = 1.35, katana = 1.42, rapier = 1.45, greatsword = 1.95, daggers = 0.72, spear = 2.0, axe = 1.25, hammer = 1.3, scythe = 1.8, runeblade = 1.35}[it.type]
+			var long: float = {longsword = 1.35, katana = 1.42, rapier = 1.45, greatsword = 1.95, daggers = 0.72, spear = 2.0, axe = 1.25, hammer = 1.3, scythe = 1.8, runeblade = 1.35, glaive = 1.95, claws = 0.62, nodachi = 1.95, cleaver = 1.1}[it.type]
 			size = 1.25 / long
 			up = Vector3(0, -0.42, 0)
-			if it.type == "daggers":
+			if it.type in ["daggers", "claws"]:
 				body.basis = Basis(Vector3.BACK, 0.35) * upright
 				var second := weapon(it, blade_skin(it))
 				second.basis = Basis(Vector3.BACK, -0.35) * upright
@@ -355,7 +355,7 @@ static func item(it: Dictionary) -> Node3D:
 				up = Vector3(-0.2, -0.36, 0)
 				root.add_child(second)
 				size *= 0.85
-			if it.type in ["spear", "scythe", "axe", "hammer"]: up.y = {spear = -0.27, scythe = -0.22, axe = -0.24, hammer = -0.22}[it.type]
+			if it.type in ["spear", "scythe", "axe", "hammer", "glaive"]: up.y = {glaive = -0.27, spear = -0.27, scythe = -0.22, axe = -0.24, hammer = -0.22}[it.type]
 		"offhand": body = offhand(it)
 		"amulet", "ring":
 			body = jewel(it)
@@ -612,3 +612,88 @@ static func box_chest(rank: int, lid_open := 0.0) -> Node3D:
 	for x in [-1, 1]: part(lid, "tube", Vector3(0.43, 0.12, 0.43), Vector3(x * 0.5, 0, -0.4), trim, Vector3(0, 0, PI / 2)).scale = Vector3(0.8, 1, 1)
 	part(lid, "gem", Vector3(0.13, 0.32, 0), Vector3(0, -0.05, -0.82), [GOLD, Color(0.4, 0.9, 1), Color(1, 0.4, 0.8)][rank], Vector3.ZERO, 0.8)
 	return r
+
+static func scene(id: String) -> Node3D:
+	## What stands in the room of an event.
+	var n := Node3D.new()
+	var stone := Color(0.5, 0.47, 0.6)
+	match id:
+		"campfire":
+			for i in 7: part(n, "box", Vector3(0.3, 0.24, 0.24), Vector3(sin(i * TAU / 7) * 0.75, 0.1, cos(i * TAU / 7) * 0.75), stone.darkened(0.2 + 0.05 * (i % 3)), Vector3(0, i, 0))
+			for i in 3: part(n, "tube", Vector3(0.04, 0.95, 0.04), Vector3(0, 0.25, 0), Color(0.35, 0.2, 0.13), Vector3(1.1, i * TAU / 3, 0))
+			for i in 3:
+				var f := Fx.mesh(Fx.gem(0.34 - i * 0.09, 0.9 + i * 0.3), Fx.glow([Color(1, 0.3, 0.1), Color(1, 0.6, 0.15), Color(1, 0.9, 0.5)][i], 2.0), Vector3(0.05 * i, 0.6 + i * 0.1, 0))
+				n.add_child(f)
+			part(n, "box", Vector3(1.5, 0.3, 0.4), Vector3(0, 0.15, 1.7), Color(0.4, 0.26, 0.17))
+		"wheel":
+			for s in [-1, 1]: part(n, "box", Vector3(0.16, 2.0, 0.16), Vector3(s * 0.2, 0.9, 0.35), Color(0.4, 0.26, 0.17), Vector3(0, 0, s * 0.25))
+			for i in 8:
+				var a := i * TAU / 8
+				var wedge := PackedVector2Array([Vector2.ZERO, Vector2(sin(a), cos(a)) * 1.1, Vector2(sin(a + TAU / 16), cos(a + TAU / 16)) * 1.14, Vector2(sin(a + TAU / 8), cos(a + TAU / 8)) * 1.1])
+				n.add_child(board(wedge, 0.12, Color(0.1, 0.08, 0.14) if i == 0 else [Color(0.9, 0.3, 0.3), Color(0.95, 0.75, 0.25), Color(0.3, 0.7, 0.75)][i % 3], Vector3(0, 1.6, 0)))
+			part(n, "ball", Vector3(0.16, 0.16, 0.16), Vector3(0, 1.6, -0.08), Color(1, 0.85, 0.4), Vector3.ZERO, 0.6)
+			part(n, "box", Vector3(0.14, 0.3, 0.14), Vector3(0, 2.85, -0.05), Color(1, 0.9, 0.7), Vector3(0, 0, 0.785))
+		"well", "fountain":
+			for i in 10: part(n, "box", Vector3(0.62, 0.8, 0.3), Vector3(sin(i * TAU / 10) * 0.95, 0.4, cos(i * TAU / 10) * 0.95), stone.lightened(0.06 * (i % 3)), Vector3(0, i * TAU / 10, 0))
+			n.add_child(Fx.mesh(Fx.tube(0.85, 0.06), Fx.glow(Color(0.25, 0.75, 1), 1.0), Vector3(0, 0.6, 0)))
+			if id == "well":
+				for s in [-1, 1]: part(n, "box", Vector3(0.14, 1.7, 0.14), Vector3(s * 0.95, 1.4, 0), Color(0.4, 0.26, 0.17))
+				for s in [-1, 1]: part(n, "box", Vector3(1.4, 0.1, 1.5), Vector3(s * 0.55, 2.35, 0), Color(0.65, 0.25, 0.3), Vector3(0, 0, -s * 0.6))
+			else: part(n, "tube", Vector3(0.2, 1.5, 0.2), Vector3(0, 1.0, 0), stone.lightened(0.15))
+		"clock":
+			part(n, "box", Vector3(0.8, 2.3, 0.6), Vector3(0, 1.15, 0), Color(0.42, 0.24, 0.17))
+			part(n, "box", Vector3(1.0, 0.2, 0.8), Vector3(0, 2.4, 0), Color(0.55, 0.33, 0.2))
+			n.add_child(board(disc(0.32), 0.08, Color(0.95, 0.9, 0.75), Vector3(0, 1.85, -0.32)))
+			part(n, "box", Vector3(0.05, 0.28, 0.04), Vector3(0, 1.95, -0.4), Color(0.1, 0.08, 0.12))
+			part(n, "ball", Vector3(0.13, 0.13, 0.05), Vector3(0, 0.95, -0.34), Color(1, 0.8, 0.35), Vector3.ZERO, 0.6)
+		"tea", "cards":
+			part(n, "tube", Vector3(0.8, 0.1, 0.8), Vector3(0, 0.7, 0), Color(0.5, 0.3, 0.2))
+			part(n, "tube", Vector3(0.12, 0.7, 0.12), Vector3(0, 0.35, 0), Color(0.36, 0.22, 0.16))
+			if id == "cards":
+				for i in 3: part(n, "box", Vector3(0.3, 0.02, 0.46), Vector3((i - 1) * 0.42, 0.77, 0), Color(0.75, 0.2, 0.3), Vector3(0, (i - 1) * -0.2, 0))
+			else:
+				part(n, "ball", Vector3(0.25, 0.21, 0.25), Vector3(0, 0.95, 0), Color(0.5, 0.8, 0.75), Vector3.ZERO, 0.4)
+				part(n, "ball", Vector3(0.05, 0.05, 0.05), Vector3(0, 1.2, 0), Color(1, 0.8, 0.4))
+				for i in 5: part(n, "tube", Vector3(0.09, 0.14, 0.09), Vector3(sin(i * TAU / 5) * 0.58, 0.82, cos(i * TAU / 5) * 0.58), Color(0.95, 0.93, 0.85))
+		"nest":
+			for i in 12: part(n, "box", Vector3(0.75, 0.16, 0.16), Vector3(sin(i * TAU / 12) * 0.7, 0.12 + 0.12 * (i % 3), cos(i * TAU / 12) * 0.7), Color(0.5, 0.36, 0.2).lightened(0.05 * (i % 4)), Vector3(0, i * TAU / 12 + 0.3, 0.15))
+			part(n, "ball", Vector3(0.35, 0.475, 0.35), Vector3(0, 0.6, 0), Color(0.55, 0.9, 0.8))
+			for i in 4: part(n, "ball", Vector3(0.075, 0.075, 0.04), Vector3(0.2 * (i % 2) - 0.1, 0.45 + 0.16 * i, -0.33), Color(0.3, 0.6, 0.65))
+		"mirror":
+			part(n, "box", Vector3(1.3, 2.3, 0.14), Vector3(0, 1.3, 0), Color(0.85, 0.7, 0.4), Vector3.ZERO, 0.5)
+			n.add_child(Fx.mesh(Fx.box(Vector3(1.05, 2.05, 0.08)), Fx.glow(Color(0.6, 0.75, 1), 0.5), Vector3(0, 1.3, -0.06)))
+			for i in 4: part(n, "box", Vector3(0.03, 0.75, 0.03), Vector3(0.1, 1.5, -0.12), Color(0.08, 0.06, 0.12), Vector3(0, 0, i * 0.85 + 0.2))
+		"bleeding":
+			part(n, "box", Vector3(1.6, 2.6, 0.3), Vector3(0, 1.3, 0.2), Color(0.35, 0.12, 0.17))
+			for s in [-1, 1]: part(n, "box", Vector3(0.26, 2.8, 0.5), Vector3(s * 0.9, 1.4, 0.2), stone)
+			part(n, "box", Vector3(2.1, 0.3, 0.5), Vector3(0, 2.9, 0.2), stone)
+			part(n, "tube", Vector3(0.35, 0.2, 0.35), Vector3(0, 0.75, -0.5), stone.lightened(0.2))
+			part(n, "tube", Vector3(0.12, 0.7, 0.12), Vector3(0, 0.35, -0.5), stone)
+		"knives":
+			part(n, "box", Vector3(1.5, 0.85, 0.9), Vector3(0, 0.42, 0), stone)
+			for i in 6: part(n, "box", Vector3(0.09, 0.7, 0.03), Vector3((i - 2.5) * 0.23, 1.1, 0.1 * (i % 2)), Color(0.85, 0.88, 0.95), Vector3(0, 0, (i - 2.5) * 0.12), 0.7)
+		"voice":
+			part(n, "box", Vector3(2.0, 2.4, 0.5), Vector3(0, 1.2, 0), stone.darkened(0.2))
+			part(n, "ball", Vector3(0.5, 0.25, 0.15), Vector3(0, 0.95, -0.2), Color(0.06, 0.04, 0.09))
+			for s in [-1, 1]: n.add_child(Fx.mesh(Fx.ball(0.13), Fx.glow(Color(1, 0.4, 0.3), 1.6), Vector3(s * 0.4, 1.75, -0.24)))
+		"bridge":
+			for i in 7: part(n, "box", Vector3(0.7, 0.07, 0.12), Vector3(0, 0.5 + i * 0.6, 0), Color(0.55, 0.38, 0.24))
+			for s in [-1, 1]: part(n, "box", Vector3(0.05, 4.6, 0.05), Vector3(s * 0.32, 2.4, 0), Color(0.8, 0.68, 0.45))
+		"smith":
+			part(n, "box", Vector3(1.0, 0.3, 0.45), Vector3(0, 0.85, 0), Color(0.25, 0.25, 0.32), Vector3.ZERO, 0.4)
+			part(n, "box", Vector3(0.45, 0.7, 0.4), Vector3(0, 0.4, 0), Color(0.25, 0.25, 0.32))
+			part(n, "box", Vector3(0.3, 0.2, 0.2), Vector3(0.2, 1.1, 0), Color(0.6, 0.6, 0.68), Vector3(0, 0.4, 0), 0.4)
+			part(n, "tube", Vector3(0.025, 0.8, 0.025), Vector3(0.45, 1.15, 0.15), Color(0.45, 0.28, 0.18), Vector3(0, 0, 1.3))
+			for i in 3: part(n, "tube", Vector3(0.2, 0.55, 0.2), Vector3(-1.0 + i * 0.15, 0.28 + (0.55 if i == 2 else 0.0), 0.7 - (i % 2) * 0.5), Color(0.5, 0.32, 0.2))
+		_: # somebody sitting or standing there
+			var cloth: Color = {stranger = Color(0.35, 0.22, 0.5), climber = Color(0.3, 0.5, 0.65), skeleton = Color(0.9, 0.87, 0.78), statue = stone.lightened(0.15)}.get(id, stone)
+			if id == "statue": part(n, "box", Vector3(1.3, 0.5, 1.3), Vector3(0, 0.25, 0), stone.darkened(0.15))
+			var y := 0.5 if id == "statue" else 0.0
+			var cone := Fx.mesh(Fx.tube(0.55, 1.4, 0.2), skin(cloth), Vector3(0, 0.7 + y, 0))
+			n.add_child(cone)
+			part(n, "ball", Vector3(0.26, 0.26, 0.26), Vector3(0, 1.45 + y, 0), cloth.lightened(0.1))
+			if id != "statue":
+				part(n, "ball", Vector3(0.2, 0.2, 0.15), Vector3(0, 1.42, -0.14), Color(0.05, 0.03, 0.08))
+				for s in [-1, 1]: n.add_child(Fx.mesh(Fx.ball(0.045), Fx.glow(Color(1, 0.9, 0.5), 2.0), Vector3(s * 0.09, 1.46, -0.29)))
+			for s in [-1, 1]: part(n, "ball", Vector3(0.09, 0.09, 0.09), Vector3(s * 0.42, 0.95 + y, -0.32), cloth.lightened(0.2))
+	return n

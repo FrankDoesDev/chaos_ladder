@@ -1,6 +1,6 @@
 extends SceneTree
 ## Opens a window briefly and saves pictures of each part of the game.
-## godot --path . --script res://tests/screenshots.gd -- <output folder> <world|menus|items>
+## godot --path . --script res://tests/screenshots.gd -- <output folder> <world|menus|items|wilds|foes>
 
 const Save := preload("res://scripts/save.gd")
 const D := preload("res://scripts/data.gd")
@@ -111,7 +111,7 @@ func menus() -> void:
 			await wait(0.3)
 		await snap("m1_" + t[0])
 	game.set_mode("forge"); await wait(0.7); await snap("m2_forge")
-	game.next_changes = ["giants", "ice"]
+	game.next_ladder = {danger = 1, hidden = false, scar = "", prize = "relic", changes = ["giants", "ice"]}
 	game.boon_offer = D.roll_relics(2.0); game.set_mode("boon"); await wait(0.7); await snap("m3_ascend")
 	game.set_mode("play")
 	p.set_view(true)
@@ -124,6 +124,49 @@ func menus() -> void:
 	p.phoenix_left = 0; p.stats.r_halo = 0; p.hurt_safe = 0; p.take_hit(99999, Vector3.ZERO, false)
 	await wait(1.0); await snap("m6_dead")
 	game.go_to_hub(); await wait(0.6); await snap("m7_hub")
+
+func wilds() -> void:
+	## Ladders, events, special rooms, records.
+	for i in 7: game.save.enter_score({score = 21400 - i * 2650, floor = 14 - i, kills = 340 - i * 31, time = 2400 - i * 200, weapon = "Moonlit Katana of Thorns", omen = game.Wild.OMENS.keys()[i * 2]})
+	begin(); p.hurt_safe = 9999.0
+	game.omen = "o_giants"; game.scars = ["limp", "marked"]; game.nerve = 2.75; game.score = 12840.0; p.refresh()
+	game.floor_number = 7; game.changes = ["ice", "thin"]; game.load_floor(); await wait(0.6)
+	p.position = game.arena.exit_room().center + Vector3(0, 0.1, 1.0); await wait(0.4)
+	for e in game.enemies.duplicate(): game.kill_enemy(e, "none")
+	if game.room != null: game.room.waves = []; await wait(0.2)
+	for e in game.enemies.duplicate(): game.kill_enemy(e, "none")
+	await wait(0.6)
+	for x in game.pickups.filter(func(x): return x.kind == "ladder"): x.free()
+	game.pickups = game.pickups.filter(func(x): return is_instance_valid(x))
+	var ways := [game.roll_ladder(0), game.roll_ladder(2), game.roll_ladder(3), game.roll_black_ladder()]
+	for i in 4: game.add_pickup("ladder", ways[i], game.arena.ladder_spot(i, 4))
+	game.hud.title_life = 0.0
+	look_from(game.arena.exit_room().center + Vector3(0, 0.1, -1.0), game.arena.ladder_spot(1, 3) + Vector3(2, 2, 0)); await wait(0.5); await snap("x0_ladders")
+	for i in 4: look_from(game.arena.ladder_spot(i, 4) + Vector3(0, 0.1, 2.2), game.arena.ladder_spot(i, 4) + Vector3(0, 1.6, 0)); await wait(0.35); await snap("x1_ladder_%d" % i)
+	game.enemies = []; game.room = null
+	for id in game.Events.LIST:
+		game.new_world(false, true); game.arena.blocks = []; game.enemies = []; game.pickups = []
+		p.position = Vector3(0, 0.05, 0); p.gold = 500
+		var e = game.add_pickup("event", id, Vector3(0, 0, -4)); look_from(Vector3(0.6, 0.05, 0), Vector3(0, 1.2, -4)); await wait(0.4); await snap("x2_" + id)
+		if id in ["well", "nest", "wheel", "stranger"]: game.use(e, 0); await wait(0.4); await snap("x3_" + id); game.menus.leave_event(false)
+	for r in game.arena.rooms: r.seen = true
+	game.floor_number = 8; game.load_floor(); await wait(0.5)
+	for r in game.arena.rooms: r.seen = true
+	game.menus.tab.sheet = "map"; game.set_mode("sheet"); await wait(0.5); await snap("x4_map"); game.set_mode("play")
+	p.phoenix_left = 0; p.stats.r_halo = 0; p.hurt_safe = 0; p.take_hit(99999, Vector3.ZERO, false)
+	await wait(1.0); await snap("x5_dead")
+	game.go_to_hub(); game.menus.tab.hub = "records"; game.menus.show_page("hub", true); await wait(0.5); await snap("x6_records")
+
+func foes() -> void:
+	## Every enemy up close, from the front and a little from the side.
+	begin(); p.hurt_safe = 9999.0; game.hud.visible = false
+	for k in D.ENEMIES:
+		game.new_world(false, true); game.arena.blocks = []; game.enemies = []; game.pickups = []
+		var e = game.spawn_enemy(k, Vector3(0, 0.05, -4)); e.state = "rest"; e.timer = 999.0
+		var far: float = maxf(2.6, e.height * 1.35)
+		await wait(0.05); e.position = Vector3(0, 0.05, 0); e.rotation.y = PI + 0.45
+		look_from(Vector3(0, 0.05, far), Vector3(0, e.height * 0.5, 0)); p.hand.visible = false
+		await wait(0.35); await snap("e_" + k)
 
 func items() -> void:
 	## Every model on contact sheets, through the icon camera.

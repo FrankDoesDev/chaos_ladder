@@ -94,6 +94,9 @@ var off_cut := false  # the left hand makes this cut
 var stabbed := false  # an off-hand dagger has followed up
 var step_left := 0.0  # until the next footstep
 var cuts_landed := 0
+var rush := 0.0       # kills since you were last hit, up to 10
+var flow := 0.0       # cuts since you were last hit
+var hour_wait := 0.0
 var queued := 0.0     # an attack pressed a little early
 var holding := false
 var guarding := false
@@ -208,7 +211,9 @@ func refresh() -> void:
 		if set_count[id] >= 2: add_up(D.SETS[id].two, 1.0)
 		if set_count[id] >= 4: add_up(D.SETS[id].four, 1.0)
 	for id in relics: add_up(D.RELICS[id].mods, relics[id])
-	for c in game.changes: add_up(D.CHANGES[c].mods, 1.0)
+	for mods in game.burdens(): add_up(mods, 1.0)
+	if s("ponderous") > 0: add_up({damage = 1.1, speed = -0.3}, 1.0)
+	if s("rush") > 0: add_up({speed = 0.06 * rush}, 1.0)
 	if cry_left > 0.0: add_up({damage = 0.4, speed = 0.4, move = 0.15}, 1.0)
 	var part := hp / max_hp
 	var hurt := wounds / max_hp
@@ -253,6 +258,14 @@ func might() -> float:
 	## Damage from relics and legends that depends on the moment.
 	var extra: float = s("r_star") * 0.002 * game.kills + 0.6 * s("glass_heart")
 	if hp < max_hp * 0.5: extra += 0.3 * s("r_mask")
+	if s("last_stand") > 0 and hp < max_hp / 3.0: extra += 1.0
+	if s("rooted") > 0 and Vector2(velocity.x, velocity.z).length() < 1.0: extra += 0.45
+	if s("gallop") > 0 and (sprint_time > 0.3 and (sprinting or move_name == "riser") or dash_after > 0.0 or move_name == "thrust"): extra += 0.45
+	if s("flow") > 0: extra += minf(0.75, flow * 0.03)
+	if air_time > 0.1: extra += 0.25 * s("r_fish")
+	extra += minf(0.5 * s("r_purse"), gold * 0.00025 * s("r_purse"))
+	extra += 0.02 * game.trophies * s("r_trophy")
+	extra += 0.12 * int(game.nerve - 1.0) * s("r_nerve")
 	if s("gold_blade") > 0: extra += minf(1.0, gold * 0.0005)
 	return extra
 
@@ -296,7 +309,7 @@ func equip_from_bag(i: int) -> void:
 	if old != null: bag.insert(i, old)
 
 func max_dashes() -> float:
-	return 2.0 + s("more_dash")
+	return maxf(1.0, 2.0 + s("more_dash"))
 
 func redress() -> void:
 	## Rebuilds everything you can see of yourself.
@@ -422,9 +435,16 @@ func press_guard() -> void:
 		parry_wait = 0.45
 
 func drink() -> void:
+	if s("w_dry") > 0:
+		game.fx.sound("deny")
+		game.say("The flask is dry on this floor", Color.TOMATO)
+		return
 	if flasks > 0 and hp < max_hp:
 		flasks -= 1
-		heal(max_hp * 0.4, true)
+		heal(max_hp * 0.4 * maxf(0.2, 1.0 + s("flask")), true)
+		if s("drunk") > 0:
+			cry_left = maxf(cry_left, 8.0)
+			refresh()
 		game.fx.sound("drink")
 
 const WOUND := 0.6   # this part of every hit stays
@@ -432,6 +452,7 @@ const WOUND := 0.6   # this part of every hit stays
 func heal(amount: float, deep := false) -> void:
 	## Relics, life steal and powers only heal up to your wounds. Flasks, orbs, bosses and
 	## climbing are deep: they close wounds too.
+	if s("w_thin") > 0: amount *= 0.5
 	if deep: wounds = maxf(0.0, wounds - amount)
 	hp = maxf(hp, minf(max_hp - wounds, hp + amount))
 
@@ -586,6 +607,9 @@ func _physics_process(dt: float) -> void:
 	for p in powers:
 		if p != null: p.wait -= dt
 	halo_wait -= dt
+	hour_wait -= dt
+	if s("r_second") > 0: wounds = maxf(0.0, wounds - max_hp * 0.006 * s("r_second") * dt)
+	if s("r_hunger") > 0 and game.room != null: hp = maxf(1.0, hp - max_hp * 0.01 * s("r_hunger") * dt)
 	drain_left = minf(max_hp * 0.06, drain_left + max_hp * 0.05 * dt)
 	if s("regen") > 0.0: heal(s("regen") * dt)
 	if cry_left > 0.0:
@@ -714,10 +738,19 @@ func sweep() -> void:
 			continue
 		cut_hits.append(e)
 		var power: float = cut_power() * m.power
+		if s("spender") > 0 and gold >= 2:
+			gold -= 2
+			power *= 1.7
+		if s("rainbow") > 0: blade_with(D.ELEMENTS.keys().pick_random())
 		if riposte_left > 0.0 and s("riposte") > 0:
 			power *= 2.0
 			riposte_left = 0.0
 		cuts_landed += 1
+		flow += 1.0
+		if s("r_metro") > 0 and cuts_landed % 5 == 0: power *= 1.0 + 0.8 * s("r_metro")
+		if s("hundred") > 0 and cuts_landed % 100 == 0:
+			power *= 30.0
+			game.fx.number(e.middle(), "HUNDRED", Color.GOLD, true)
 		var strong: bool = m.poise >= 3.0 or s("heavy") > 0
 		mana = minf(max_mana, mana + 2.0)
 		add_shake(0.05 if strong else 0.025)
@@ -751,7 +784,7 @@ func land_plunge() -> void:
 	act = "ready"
 	var big := s("big_plunge") > 0
 	var reach := (3.9 if big else 2.9) * minf(1.5, area())
-	var power := cut_power() * clampf(0.35 + 0.2 * (plunge_from - position.y), 0.5, 1.2) * (1.25 if big else 1.0)
+	var power := cut_power() * clampf(0.35 + 0.2 * (plunge_from - position.y), 0.5, 1.2) * (1.25 if big else 1.0) * (1.0 + 0.4 * s("r_anchor"))
 	add_shake(0.12)
 	dip = 0.3
 	game.fx.sound("slam")
@@ -762,6 +795,11 @@ func land_plunge() -> void:
 		var close: bool = gap < reach * 0.45
 		game.hurt_enemy(e, power * (1.0 if close else 0.5), "echo", 2.0 if close else 1.0, blade_element)
 		if close and not e.dead: e.launch(4.0)
+
+func blade_with(element: String) -> void:
+	## Without a word, for blades that change with every cut.
+	blade_element = element
+	blade_time = 1.0
 
 func imbue(element: String) -> void:
 	if element == "":
@@ -800,6 +838,7 @@ func take_hit(amount: float, from: Vector3, can_parry: bool, attacker = null) ->
 			dodge_paid = true
 			game.train("footwork", 8.0)
 			game.fx.number(eye() + aim() * 2, "DODGE", Color.LIGHT_SKY_BLUE)
+			if s("graceful") > 0: heal(max_hp * 0.06, true)
 		return "dodged"
 	var to := from - position
 	to.y = 0
@@ -813,6 +852,12 @@ func take_hit(amount: float, from: Vector3, can_parry: bool, attacker = null) ->
 		game.fx.sound("block", 1.5)
 		game.fx.number(eye() + aim() * 2, "HALO", Color(1, 0.9, 0.5), true)
 		return "safe"
+	if s("r_umbrella") > 0 and randf() < 1.0 - pow(0.93, s("r_umbrella")):
+		hurt_safe = 0.35
+		game.fx.sound("block", 1.6)
+		game.fx.number(eye() + aim() * 2, "UMBRELLA", Color(1, 0.8, 0.9))
+		return "safe"
+	stung(attacker)
 	var armor := maxf(0.0, s("armor"))
 	amount *= 1.25 if s("glass_heart") > 0 else 1.0
 	amount *= 1.0 - armor / (armor + 60.0 + 12.0 * game.floor_number)
@@ -846,7 +891,31 @@ func take_hit(amount: float, from: Vector3, can_parry: bool, attacker = null) ->
 			game.die()
 	return "hit"
 
+func stung(attacker) -> void:
+	## What being hit sets off.
+	rush = 0.0
+	flow = 0.0
+	if s("rush") > 0: refresh()
+	if game.room != null: game.room.clean = false
+	if s("w_tax") > 0 and gold > 0:
+		game.say("-%d gold" % ceili(gold * 0.1), Color.TOMATO)
+		gold -= ceili(gold * 0.1)
+	if s("thorns") > 0 and attacker != null and is_instance_valid(attacker): game.hurt_enemy(attacker, cut_power() * 0.8 * s("thorns"), "echo", 1.0)
+	for i in mini(12, int(3 * s("r_bees"))): game.homing("talisman", eye() + Vector3.UP * 0.3, cut_power() * 0.45)
+	if s("wrath") > 0:
+		game.fx.sphere(position + Vector3.UP, 5.0, Color(1, 0.4, 0.15))
+		game.blast(position, 5.0, magic_power() * 1.6, "echo", 4.0, "fire")
+	if s("r_hour") > 0 and hour_wait <= 0.0:
+		hour_wait = 20.0 / (1.0 + 0.4 * (s("r_hour") - 1.0))
+		game.fx.sphere(position + Vector3.UP, 7.0, Color(0.7, 0.9, 1))
+		for e in game.enemies: if e.position.distance_to(position) < 7.0: e.freeze(1.8)
+
 func parry(attacker) -> void:
+	if s("answer") > 0: for p in powers: if p != null: p.wait = 0.0
+	if s("bell_ring") > 0:
+		game.fx.sound("parry", 0.5)
+		game.fx.sphere(position + Vector3.UP, 6.0, Color(1, 0.85, 0.4))
+		game.blast(position, 6.0, cut_power() * 0.3, "echo", 5.0)
 	parry_left = 0.0
 	parry_wait = 0.0
 	hurt_safe = 0.15
@@ -870,15 +939,19 @@ func parry(attacker) -> void:
 # --- Powers ---
 
 func power_cost(p: Dictionary) -> float:
-	return D.POWERS[p.id].cost * (2.0 if s("w_silence") > 0 else 1.0) * pow(0.4, p.runes.count("frugal"))
+	return 0.0 if pays_blood(p) else D.POWERS[p.id].cost * (2.0 if s("w_silence") > 0 else 1.0) * pow(0.4, p.runes.count("frugal"))
 
 func power_wait(p: Dictionary) -> float:
-	return D.POWERS[p.id].cooldown * (1.0 - s("cooldown") / (0.6 + s("cooldown")) * 0.85) * pow(0.65, p.runes.count("swift"))
+	var fast := maxf(-0.3, s("cooldown"))
+	return D.POWERS[p.id].cooldown * (1.0 - fast / (0.6 + fast) * 0.85) * pow(0.65, p.runes.count("swift")) * (1.0 + p.runes.count("heavy_rune"))
 
 func power_element(p: Dictionary) -> String:
 	for id in p.runes:
 		if D.RUNES[id].has("element"): return id
 	return D.POWERS[p.id].get("element", "")
+
+func pays_blood(p: Dictionary) -> bool:
+	return s("blood_mage") > 0 or "blood_rune" in p.runes
 
 func cast(slot: int) -> bool:
 	var p = powers[slot]
@@ -889,11 +962,19 @@ func cast(slot: int) -> bool:
 	else:
 		mana -= power_cost(p)
 		p.wait = power_wait(p)
+	if pays_blood(p):
+		hp = maxf(1.0, hp - max_hp * D.POWERS[p.id].cost * 0.0012)
+		game.hud.hurt = maxf(game.hud.hurt, 0.3)
+	game.books += 1
+	if "lucky_rune" in p.runes and randf() < 0.25 * p.runes.count("lucky_rune"): p.wait = 0.2
 	var element := power_element(p)
 	var size: float = area() * (1.0 + 0.5 * p.runes.count("giant"))
 	var power: float = magic_power() * (1.0 + 0.35 * (p.level - 1)) * (1.0 + 0.2 * p.runes.count("giant"))
 	for id in p.runes:
 		if D.RUNES[id].has("element"): power *= 1.15
+	power *= 1.0 + 0.03 * game.books * s("r_book")
+	power *= (1.6 if s("blood_mage") > 0 else 1.0) * (1.0 + 0.25 * p.runes.count("blood_rune")) * (1.0 + p.runes.count("heavy_rune")) * (1.0 + 0.3 * p.runes.count("wild"))
+	for i in p.runes.count("wave_rune"): game.shoot(self, "wave", eye(), aim(), cut_power() * 1.0, blade_element)
 	heal(max_hp * 0.04 * p.runes.count("thirst"))
 	var times: int = 1 + p.runes.count("twin")
 	if times > 1: power *= 0.65
@@ -909,6 +990,7 @@ func later(seconds: float, p: Dictionary, power: float, size: float, element: St
 
 func release(p: Dictionary, power: float, size: float, element: String) -> void:
 	## What each power does. Runes and relics have already set its strength, size and element.
+	if s("r_wild") > 0 or "wild" in p.runes: element = D.ELEMENTS.keys().pick_random()
 	var color: Color = D.ELEMENTS[element].color if element != "" else D.POWERS[p.id].color
 	var hand := eye() + aim() * 0.6 - Vector3.UP * 0.2
 	game.fx.sound("cast")
@@ -971,6 +1053,58 @@ func release(p: Dictionary, power: float, size: float, element: String) -> void:
 			game.fx.sphere(position + Vector3.UP, 14.0, color, 0.8)
 			game.fx.sound("ice", 0.5)
 			for e in game.enemies: e.freeze((1.2 if e.boss else 3.0) * size)
+		"comet_rush":
+			blink(power * 0.8, element)
+			game.fx.sphere(position + Vector3.UP * 0.5, 4.0 * size, color)
+			game.fx.sound("slam")
+			add_shake(0.14)
+			for e in game.blast(position, 4.0 * size, power * 1.9, "power", 4.0, element):
+				if not e.dead: e.launch(7.0)
+		"soul_harvest":
+			game.fx.slash(head, 0.0, PI, 6.0 * size, color, false)
+			game.fx.sphere(position + Vector3.UP, 6.0 * size, color)
+			heal(max_hp * 0.03 * mini(8, game.blast(position, 6.0 * size, power * 1.7, "power", 1.5, element).size()))
+		"hailstorm":
+			for i in 10: game.delayed.append({time = i * 0.09, run = func():
+				if not game.enemies.is_empty(): game.meteor(game.ground(game.enemies.pick_random().position), power * 0.75, element, 0.36 * size, 0.4)})
+		"thorn_ring":
+			for i in 12:
+				var at := position + Vector3(sin(i * TAU / 12), 0, cos(i * TAU / 12)) * (2.6 + (i % 2) * 1.6) * size
+				at.y = game.arena.ground_y(at)
+				game.fx.spike(at, color, 0.8 * size)
+			game.fx.sound("block", 0.7)
+			for e in game.blast(position, 5.4 * size, power * 1.5, "power", 3.0, element):
+				if not e.dead: e.launch(7.5)
+		"collapse":
+			game.fx.sphere(position + Vector3.UP, 11.0 * size, color, 0.6)
+			for e in game.enemies:
+				var gap: Vector3 = position - e.position
+				gap.y = 0
+				if gap.length() < 11.0 * size and not e.boss: e.knock += gap * 5.5
+			game.delayed.append({time = 0.55, run = func():
+				game.fx.sphere(position + Vector3.UP, 4.5 * size, color)
+				game.fx.sound("boom")
+				game.blast(position, 4.5 * size, power * 2.4, "power", 5.0, element)})
+		"blood_rite":
+			hp = maxf(1.0, hp - max_hp / 6.0)
+			cry_left = 16.0 * size
+			game.fx.sphere(position + Vector3.UP, 4.0, color)
+			refresh()
+		"storm_cage":
+			for i in 9: game.delayed.append({time = i * 0.45, run = func():
+				if game.enemies.is_empty(): return
+				var at: Vector3 = game.ground(game.enemies.pick_random().position)
+				game.fx.bolt(at + Vector3.UP * 14, at, color)
+				game.fx.sound("thunder", 1.2, at)
+				game.blast(at, 2.0 * size, power * 0.95, "power", 1.5, element)})
+		"sky_hammer":
+			var at := aim_point(16.0)
+			game.fx.beam(at + Vector3.UP * 16, at, color, 1.6 * size)
+			game.fx.sphere(at, 4.2 * size, color)
+			game.fx.sound("slam", 0.7)
+			add_shake(0.2)
+			for e in game.enemies: if e.shield and e.flat_gap_to(at) < 4.2 * size: e.break_shield()
+			game.blast(at, 4.2 * size, power * 4.2, "power", 7.0, element)
 		"war_cry":
 			cry_left = 8.0 * size
 			game.fx.sphere(position + Vector3.UP, 4.0, color)

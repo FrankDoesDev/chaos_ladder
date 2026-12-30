@@ -6,8 +6,8 @@ const Fx := preload("res://scripts/fx.gd")
 const Look := preload("res://scripts/look.gd")
 const ORANGE := Color(1, 0.55, 0.1)
 const RED := Color(1, 0.08, 0.05)
-const RANGES := {swipe = 1.9, lunge = 6.5, slam = 3.0, bolt = 17.0, burst = 1.8, ring = 30.0, volley = 30.0, call = 30.0, doom = 24.0}
-const UNPARRYABLE := ["slam", "burst", "ring", "doom"]
+const RANGES := {swipe = 1.9, lunge = 6.5, slam = 3.0, bolt = 17.0, burst = 1.8, ring = 30.0, volley = 30.0, call = 30.0, doom = 24.0, rain = 26.0, beam = 20.0, blink = 18.0, charge = 13.0}
+const UNPARRYABLE := ["slam", "burst", "ring", "doom", "rain", "beam"]
 const KEEP_AWAY := ["bolt", "doom"]
 const STATUS_TIME := 5.0
 
@@ -25,6 +25,10 @@ var haste := 1.0
 var poise := 1.0
 var elite := false
 var boss := false
+var mini := false       # a mini boss
+var flees := false      # a thief: seconds until it is gone are in "leaving"
+var leaving := 16.0
+var ray_mark: MeshInstance3D  # where a beam is about to go
 var dead := false
 var state := "rise"  # rise, chase, windup, lunge, rest, stagger, air, frozen
 var timer := 0.7
@@ -60,6 +64,8 @@ func setup(new_game, new_kind: String, is_elite: bool) -> void:
 	info = D.ENEMIES[kind]
 	elite = is_elite
 	boss = info.get("boss", false)
+	mini = info.get("mini", false)
+	flees = info.get("flees", false)
 	var f: int = game.floor_number
 	var size: float = clampf(1.0 + game.change("e_size"), 0.5, 2.2) * (1.25 if elite else 1.0)
 	radius = info.radius * size
@@ -69,11 +75,11 @@ func setup(new_game, new_kind: String, is_elite: bool) -> void:
 	hp = max_hp
 	damage = info.damage * 1.1 * beat * pow(1.15, f - 1) * pow(1.08, maxf(0, f - 6)) * (1.0 + game.change("e_damage")) * (1.3 if elite else 1.0)
 	haste = 1.0 + game.change("e_speed")
-	speed = info.speed * haste * randf_range(0.9, 1.1)
+	speed = info.speed * haste * (1.0 + game.change("e_run")) * randf_range(0.9, 1.1)
 	poise = info.poise * (2.0 if elite else 1.0)
-	if kind in ["hexer", "oracle"] or elite or boss or (f > 1 and randf() < 0.2):
-		element = D.ELEMENTS.keys().pick_random()
-	title = ("Fierce " if elite else "") + (D.ELEMENTS[element].name + " " if element != "" and not boss else "") + info.name
+	if kind in ["hexer", "oracle"] or elite or boss or mini or (f > 1 and randf() < 0.2) or game.change("w_elements") > 0:
+		element = info.get("element", D.ELEMENTS.keys().pick_random())
+	title = ("Fierce " if elite else "") + (D.ELEMENTS[element].name + " " if element != "" and not boss and not mini else "") + info.name
 	collision_layer = 4
 	collision_mask = 1 | 2 | 4
 	platform_floor_layers = 1
@@ -143,6 +149,10 @@ func build(size: float) -> void:
 	disc = Fx.mesh(Fx.tube(1.0, 0.03), Fx.glow(RED, 1.5, 0.35), Vector3(0, 0.05, 0))
 	disc.visible = false
 	add_child(disc)
+	if "beam" in info.attacks:
+		ray_mark = Fx.mesh(Fx.box(Vector3(0.5, 0.04, 24.0)), Fx.glow(RED, 1.8, 0.4), Vector3(0, 0.1, -12.0))
+		ray_mark.visible = false
+		add_child(ray_mark)
 	if boss:
 		var crown := TorusMesh.new()
 		crown.inner_radius = r * 0.55
@@ -231,6 +241,17 @@ func _physics_process(dt: float) -> void:
 				body.position.y = 0
 				state = "chase"
 		"chase":
+			if flees:
+				go = step_toward(away_from(prey.position), dt) * speed * (1.0 if far < 14.0 else 0.4)
+				turn(go, 9.0 * pace)
+				leaving -= dt
+				if leaving <= 0.0:
+					game.say("The loot goblin is gone", Color.LIGHT_GRAY)
+					game.fx.sphere(middle(), 2.0, info.color)
+					game.kill_enemy(self, "none")
+					return
+				move_by(go, dt)
+				return
 			turn(gap, 9.0 * pace)
 			attack = info.attacks[next_attack % info.attacks.size()]
 			var reach: float = RANGES[attack] + radius
@@ -254,7 +275,7 @@ func _physics_process(dt: float) -> void:
 			if timer <= 0.0:
 				strike(prey)
 		"lunge":
-			go = -global_basis.z * 15.0 * haste
+			go = -global_basis.z * (15.0 if attack != "charge" else 17.0) * haste
 			for t in [game.player, prey]:
 				if state == "lunge" and t not in lunge_hits and flat_gap(t) < radius + 0.9 and absf(t.position.y - position.y) < height + 0.4:
 					lunge_hits.append(t)
@@ -275,6 +296,21 @@ func _physics_process(dt: float) -> void:
 			if timer <= 0.0: state = "chase"
 	if status.has("frost"):
 		go *= 0.45
+	move_by(go, dt)
+
+func away_from(at: Vector3) -> Vector3:
+	## The door or corner of this room farthest from a point.
+	var r = game.arena.room_at(position)
+	if r == null: return position + (position - at).normalized() * 6.0
+	var spots: Array = r.doors.map(func(d): return d.body.position) + [r.center]
+	for t in [r.tiles[0], r.tiles[-1]]: spots.append(game.arena.middle_of(t, r.y))
+	spots.sort_custom(func(a, b): return a.distance_to(at) - a.distance_to(position) * 0.4 > b.distance_to(at) - b.distance_to(position) * 0.4)
+	return spots[0]
+
+func flat_gap_to(at: Vector3) -> float:
+	return Vector2(at.x - position.x, at.z - position.z).length() - radius
+
+func move_by(go: Vector3, dt: float) -> void:
 	knock = knock.lerp(Vector3.ZERO, minf(1.0, 7.0 * dt))
 	velocity = Vector3(go.x + knock.x, velocity.y - 17.0 * dt, go.z + knock.z)
 	move_and_slide()
@@ -306,22 +342,39 @@ func slam_size() -> float:
 func begin_windup() -> void:
 	state = "windup"
 	next_attack += 1
-	windup = info.windup / haste
+	windup = info.windup / haste * (1.5 if attack == "beam" else 1.0)
 	timer = windup
 	disc.visible = attack in ["slam", "burst"]
+	if ray_mark != null: ray_mark.visible = attack == "beam"
 	disc.scale = Vector3(slam_size(), 1, slam_size()) if attack == "slam" else Vector3(3.2, 1, 3.2)
 	if flat_gap(game.player) < 14.0:
 		game.fx.sound("warn", 0.6 if attack in UNPARRYABLE else 1.0, position)
-		game.fx.sound("v_boss" if boss else "v_" + kind, 1.15 if boss else (0.8 if elite else 1.0), position)
+		game.fx.sound("v_boss" if boss or mini else "v_" + kind, 1.15 if boss else (0.8 if elite else 1.0), position)
 
 func strike(prey) -> void:
 	disc.visible = false
+	if ray_mark != null: ray_mark.visible = false
 	var ahead := -global_basis.z
 	match attack:
-		"lunge":
+		"lunge", "charge":
 			state = "lunge"
-			timer = 0.42
+			timer = 0.42 if attack == "lunge" else 0.85
 			lunge_hits = []
+			return
+		"blink":  # behind you, and it cuts at once
+			game.fx.sphere(middle(), 1.6, info.color)
+			var behind: Vector3 = prey.position + prey.global_basis.z * (2.2 + radius)
+			var r = game.arena.room_at(behind)
+			if r != null and r == game.arena.room_at(prey.position) and game.arena.solid_ground(behind, 0.7) and game.clear_path(prey.position + Vector3.UP, behind + Vector3.UP): position = behind + Vector3.UP * 0.1
+			game.fx.sphere(middle(), 1.6, info.color)
+			game.fx.sound("dash", 0.7, position)
+			var gap: Vector3 = prey.position - position
+			rotation.y = atan2(-gap.x, -gap.z)
+			attack = "swipe"
+			state = "windup"
+			windup = maxf(0.36, info.windup * 0.8 / haste)
+			timer = windup
+			game.fx.sound("warn", 1.0, position)
 			return
 		"burst":
 			game.fx.sphere(middle(), 3.2, info.color)
@@ -350,6 +403,20 @@ func strike(prey) -> void:
 			for i in 5: shoot(prey, (i - 2) * 0.2)
 		"ring":
 			game.shockwave(position, damage)
+		"rain":
+			for i in 5:
+				var spot: Vector3 = prey.position + (Vector3.ZERO if i == 0 else Vector3(randf_range(-6, 6), 0, randf_range(-6, 6)))
+				if game.arena.solid_ground(spot, 0.5): game.falling_star(game.ground(spot), damage, false, 1.0 + i * 0.12)
+		"beam":
+			var from := middle()
+			var hit: Dictionary = game.ray(from, from + ahead * 24.0)
+			var end: Vector3 = hit.position if hit else from + ahead * 24.0
+			game.fx.beam(from, end, RED, 0.6)
+			game.fx.sound("zap", 0.6, position)
+			for t in targets(prey):
+				var mid: Vector3 = t.position + Vector3.UP
+				var near := Geometry3D.get_closest_point_to_segment(mid, from, end)
+				if Vector2(near.x - mid.x, near.z - mid.z).length() < 0.8 and t.position.y - position.y < height: t.take_hit(damage * 1.2, position, false, self)
 		"call":
 			for i in 2: game.spawn_enemy("skitter", game.arena.free_spot(0.0, position))
 
@@ -374,7 +441,7 @@ func parried() -> void:
 	if boss:
 		lose_poise(8.0)
 	else:
-		stagger(2.0)
+		stagger(2.0 if not mini else 1.3)
 
 func lose_poise(amount: float) -> void:
 	if state in ["stagger", "air", "frozen"]:
@@ -387,6 +454,7 @@ func stagger(seconds: float) -> void:
 	state = "stagger"
 	timer = seconds
 	disc.visible = false
+	if ray_mark != null: ray_mark.visible = false
 	game.fx.burst(middle(), Color.YELLOW, 10)
 
 # --- Elements ---
@@ -423,7 +491,7 @@ func status_glow() -> Color:
 	return Color(0.35, 0.2, 0.0) if elite else Color.BLACK
 
 func launch(up: float) -> void:
-	if dead or boss or shield or info.poise >= 9.0 or state == "frozen":
+	if dead or boss or mini or shield or info.poise >= 9.0 or state == "frozen":
 		return
 	state = "air"
 	timer = 0.6

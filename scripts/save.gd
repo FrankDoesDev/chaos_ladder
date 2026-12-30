@@ -15,6 +15,7 @@ var hub := {}        # id: level
 var echoes := 0
 var best_floor := 0
 var runs := 0
+var scores := []      # your best climbs, best first: {score, floor, kills, time, weapon, omen, day}
 var relics_seen := []
 var styles := []     # armor looks found, for the wardrobe
 var look := {hair = 0, hair_color = 0, eyes = 0, skin = 0, main = 0, accent = 0, helm = "", chest = "", gloves = "", boots = "", cape = ""}
@@ -84,6 +85,7 @@ func _init(n := 1) -> void:
 	echoes = int(saved.get("echoes", 0))
 	best_floor = int(saved.get("best_floor", 0))
 	runs = int(saved.get("runs", 0))
+	scores = saved.get("scores", []).filter(func(x): return x is Dictionary and x.has("score") and x.has("floor"))
 	stamp = int(saved.get("stamp", 0))
 	played = float(saved.get("played", 0.0))
 	var text: String = saved.get("run", "")
@@ -103,7 +105,19 @@ func found_style(id: String) -> void:
 func write() -> void:
 	stamp = int(Time.get_unix_time_from_system())
 	put(file_of(slot), {stamp = stamp, played = played, run = Marshalls.variant_to_base64(run) if run else "", arts = arts, hub = hub, echoes = echoes,
-		best_floor = best_floor, runs = runs, relics_seen = relics_seen, styles = styles, look = look})
+		best_floor = best_floor, runs = runs, scores = scores, relics_seen = relics_seen, styles = styles, look = look})
+
+func best_score() -> int:
+	return int(scores[0].score) if scores else 0
+
+func enter_score(one: Dictionary) -> int:
+	## Returns its place among the ten best, from 1, or 0.
+	var at := 0
+	while at < scores.size() and scores[at].score >= one.score: at += 1
+	if at >= 10 or one.score <= 0: return 0
+	scores.insert(at, one)
+	scores.resize(mini(10, scores.size()))
+	return at + 1
 
 static func xp_needed(level: int) -> float:
 	return 30.0 * pow(1.32, level - 1)

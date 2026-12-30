@@ -88,7 +88,7 @@ func run() -> void:
 	await tap(JOY_BUTTON_A)
 	check(game.save.hub.satchel == 1, "A buys an upgrade")
 	game.save.hub.satchel = 0
-	for i in 4: await tap(JOY_BUTTON_RIGHT_SHOULDER)
+	for i in game.menus.HUB_TABS.size(): await tap(JOY_BUTTON_RIGHT_SHOULDER)
 	check(game.menus.tab.hub == "altar", "RB goes all the way around")
 	await tap(JOY_BUTTON_B); check(game.menus.tab.hub == "climb" and focused() == "Altar", "B steps back to the ladder")
 	for i in 6:

@@ -10,6 +10,8 @@ const STATS := {  # key: [label, shown as percent]
 	summon = ["Summon damage", true], parry = ["Parry timing", true], luck = ["Luck", true],
 	gold = ["Gold", true], cooldown = ["Cooldown reduction", true], area = ["Area size", true],
 	regen = ["Health a second", false],
+	thorns = ["Damage returned when hit", true], slayer = ["Damage to fierce foes and bosses", true],
+	opener = ["Damage to unhurt enemies", true], flask = ["Flask healing", true], stagger = ["Stagger", true],
 }
 
 const ELEMENTS := {
@@ -50,6 +52,10 @@ const WEAPONS := {  # arc: half the swing's width in degrees. chain: the order o
 	hammer = {name = "War Hammer", damage = 29.0, time = 0.8, reach = 3.3, arc = 62.0, size = 1.1, chain = ["down", "spin"], text = "Every blow is heavy", mods = {heavy = 1}},
 	scythe = {name = "Scythe", damage = 18.0, time = 0.58, reach = 3.9, arc = 98.0, size = 1.5, chain = ["right", "left", "spin"], text = "Huge sweeps that drink blood", mods = {leech = 0.02}},
 	runeblade = {name = "Runeblade", damage = 11.0, time = 0.44, reach = 3.0, arc = 60.0, size = 1.05, chain = ["right", "left", "down"], text = "Every last cut throws a blade wave", mods = {rune_wave = 1}},
+	glaive = {name = "Glaive", damage = 17.0, time = 0.52, reach = 4.2, arc = 80.0, size = 1.6, chain = ["right", "left", "spin", "thrust"], text = "Sweeps wide from far away", mods = {area = 0.1}},
+	claws = {name = "Claws", damage = 8.5, time = 0.24, reach = 2.4, arc = 70.0, size = 0.55, chain = ["right", "left", "right", "left", "down"], twin = true, text = "Opens wounds: cuts on unhurt enemies bite", mods = {opener = 0.5}},
+	nodachi = {name = "Nodachi", damage = 21.0, time = 0.64, reach = 4.3, arc = 70.0, size = 1.45, chain = ["thrust", "right", "left"], text = "A sword as long as you are tall", mods = {crit = 0.06}},
+	cleaver = {name = "Cleaver", damage = 20.0, time = 0.5, reach = 2.8, arc = 64.0, size = 0.95, chain = ["down", "down", "right"], text = "Made for large animals", mods = {slayer = 0.2}},
 }
 
 const SLOTS := ["weapon", "offhand", "helm", "chest", "gloves", "boots", "cape", "amulet", "ring", "ring2"]
@@ -80,6 +86,9 @@ const OFFHANDS := {
 	shield = {name = "Buckler", mods = {armor = 14, parry = 0.12}}, dagger = {name = "Parrying Dagger", text = "Stabs after every cut of your weapon", mods = {speed = 0.08, crit = 0.05}},
 	orb = {name = "Spirit Orb", mods = {spell = 0.15, mana = 20}}, lantern = {name = "Ghost Lantern", mods = {summon = 0.2, luck = 0.08}},
 	fan = {name = "War Fan", mods = {move = 0.06, area = 0.12}}, grimoire = {name = "Grimoire", mods = {cooldown = 0.06, mana_regen = 0.25}},
+	bell = {name = "Hand Bell", text = "Rings when you parry and staggers everyone near", mods = {parry = 0.1, stagger = 0.2, bell_ring = 1}},
+	skull = {name = "Laughing Skull", text = "Laughs when something dies. It feeds you", mods = {crit_damage = 0.2, r_lantern = 1}},
+	banner = {name = "War Banner", mods = {damage = 0.08, summon = 0.15}}, censer = {name = "Censer", mods = {regen = 1, health = 12}},
 }
 
 const AFFIXES := [  # stat, smallest, largest, word for the item's name
@@ -89,8 +98,13 @@ const AFFIXES := [  # stat, smallest, largest, word for the item's name
 	["mana_regen", 0.12, 0.3, "Flowing"], ["spell", 0.1, 0.22, "Arcane"], ["summon", 0.12, 0.28, "Kindred"],
 	["parry", 0.08, 0.2, "Patient"], ["luck", 0.08, 0.2, "Lucky"], ["cooldown", 0.04, 0.09, "Restless"],
 	["area", 0.08, 0.18, "Vast"], ["regen", 1, 2, "Mending"], ["gold", 0.15, 0.3, "Gilded"],
+	["thorns", 0.4, 1.0, "Bristling"], ["slayer", 0.1, 0.25, "Proud"], ["opener", 0.15, 0.4, "Sudden"], ["flask", 0.15, 0.4, "Bubbling"], ["stagger", 0.12, 0.3, "Stubborn"],
+	["health_pct", 0.04, 0.09, "Stout"],
 ]
-const RELIC_AFFIXES := ["r_foxfire", "r_icicle", "r_bell", "r_toad", "r_talisman", "r_kunai", "r_gourd", "r_wolf", "r_mirror", "r_geta", "r_lantern"]
+const CURSES := [  # what a cursed piece takes in return for being half again as strong
+	["health_pct", -0.15], ["move", -0.08], ["armor", -14], ["mana_regen", -0.4], ["luck", -0.3], ["speed", -0.09], ["parry", -0.3], ["flask", -0.4], ["cooldown", -0.1], ["gold", -0.4],
+]
+const RELIC_AFFIXES := ["r_foxfire", "r_icicle", "r_bell", "r_toad", "r_talisman", "r_kunai", "r_gourd", "r_wolf", "r_mirror", "r_geta", "r_lantern", "r_bees", "r_snake", "r_fish", "r_metro", "r_umbrella"]
 
 const UNIQUES := [  # legendary effects: key, item name, text
 	["storm_third", "Stormcaller's", "Every third cut releases lightning"],
@@ -107,6 +121,22 @@ const UNIQUES := [  # legendary effects: key, item name, text
 	["orbit_two", "Constellation", "Two blades circle you"],
 	["gold_blade", "Midas", "+1% damage for every 20 gold you hold, up to 100%"],
 	["air_king", "Skyborn", "Deal 50% more while you are in the air"],
+	["rush", "Bloodrush", "Each kill gives 6% attack speed, up to 60%, until you are hit"],
+	["skyfall", "Skyfall", "Every tenth cut calls down a meteor"],
+	["rooted", "Mountain", "Deal 45% more while you stand still"],
+	["gallop", "Galloping", "Deal 45% more out of a sprint or a dash"],
+	["wrath", "Wrathful", "Being hit releases a burst of fire"],
+	["drunk", "Drunkard's", "Drinking a flask also works as War Cry"],
+	["flow", "Flowing", "Each cut that lands gives 3% damage, up to 75%, until you are hit"],
+	["spender", "Spendthrift", "Cuts cost 2 gold each and deal 70% more while you can pay"],
+	["graceful", "Graceful", "Dashing through an attack heals 6%, wounds too"],
+	["answer", "Answering", "Parries make all powers ready"],
+	["rainbow", "Rainbow", "Every cut carries a random element"],
+	["ponderous", "Ponderous", "+110% damage, 30% slower"],
+	["hundred", "Hundredfold", "Every hundredth cut deals thirty times its damage"],
+	["blood_mage", "Bloodbound", "Powers cost health instead of mana, and deal 60% more"],
+	["last_stand", "Last Stand", "Deal double damage while below a third of your health"],
+	["shepherd", "Shepherd's", "Every fight begins with a wolf at your side"],
 ]
 
 ## Relics stack without limit. Every mod is multiplied by how many you hold.
@@ -153,6 +183,48 @@ const RELICS := {
 	world_seed = {name = "World Tree Seed", rarity = 4, text = "+12% to nearly everything", mods = {damage = 0.12, spell = 0.12, summon = 0.12, speed = 0.08, move = 0.05, health_pct = 0.12, area = 0.12, luck = 0.12}},
 	star = {name = "Fallen Star", rarity = 4, text = "+0.2% damage for every kill this climb", mods = {r_star = 1}},
 	knot = {name = "Infinity Knot", rarity = 4, text = "All chance effects happen twice as often", mods = {r_fate = 1}},
+	acorn = {name = "Stubborn Acorn", rarity = 0, text = "+10 health, +5 armor", mods = {health = 10, armor = 5}},
+	shell = {name = "Tide Shell", rarity = 0, text = "+10 mana, +15% mana recovery", mods = {mana = 10, mana_regen = 0.15}},
+	pear = {name = "Golden Pear", rarity = 0, text = "Flasks heal 30% more", mods = {flask = 0.3}},
+	cactus = {name = "Angry Cactus", rarity = 0, text = "Whoever hits you takes 60% of it back", mods = {thorns = 0.6}},
+	coin = {name = "Two-Headed Coin", rarity = 0, text = "+10% gold, +4% critical chance", mods = {gold = 0.1, crit = 0.04}},
+	candle = {name = "Birthday Candle", rarity = 0, text = "+20% damage to unhurt enemies", mods = {opener = 0.2}},
+	compass = {name = "Crooked Compass", rarity = 0, text = "+11% luck", mods = {luck = 0.11}},
+	bone = {name = "Good Bone", rarity = 0, text = "+18% summon damage", mods = {summon = 0.18}},
+	sock = {name = "Lead Sock", rarity = 0, text = "+18% stagger", mods = {stagger = 0.18}},
+	bees = {name = "Beehive", rarity = 1, text = "3 bees fly out when you are hit", mods = {r_bees = 1}},
+	snake = {name = "Sleeping Snake", rarity = 1, text = "Every 5 seconds it bites the nearest enemy", mods = {r_snake = 1}},
+	raven = {name = "Nosy Raven", rarity = 1, text = "+18% damage to fierce foes and bosses", mods = {slayer = 0.18}},
+	anchor = {name = "Pocket Anchor", rarity = 1, text = "Ground pounds hit 40% harder", mods = {r_anchor = 1}},
+	fish = {name = "Flying Fish", rarity = 1, text = "+25% damage while in the air", mods = {r_fish = 1}},
+	metronome = {name = "Metronome", rarity = 1, text = "Every fifth cut deals 80% more", mods = {r_metro = 1}},
+	cup = {name = "Dice Cup", rarity = 1, text = "Won rooms pay a random purse", mods = {r_cup = 1}},
+	teapot = {name = "Travel Teapot", rarity = 1, text = "Won rooms heal 5% of your health, wounds too", mods = {r_tea = 1}},
+	sandals = {name = "Burning Sandals", rarity = 1, text = "Sprinting sets enemies you pass alight", mods = {r_trail = 1}},
+	umbrella = {name = "Paper Umbrella", rarity = 1, text = "+7% chance to take no damage from a hit", mods = {r_umbrella = 1}},
+	hour = {name = "Borrowed Hour", rarity = 2, text = "Being hit freezes everyone near, every 20 seconds", mods = {r_hour = 1}},
+	lost = {name = "Candle of the Lost", rarity = 2, text = "Fights begin with a flying blade by your side", mods = {r_lost = 1}},
+	purse = {name = "Fat Purse", rarity = 2, text = "+1% damage for every 40 gold you hold, up to 50%", mods = {r_purse = 1}},
+	book = {name = "Overdue Book", rarity = 2, text = "Each power you cast adds 3% power damage on this floor", mods = {r_book = 1}},
+	scales = {name = "Merchant's Scales", rarity = 2, text = "Everything costs 15% less", mods = {r_cheap = 1}},
+	trophy = {name = "Dusty Trophy", rarity = 2, text = "Every fierce foe you slay gives 2% damage for this climb", mods = {r_trophy = 1}},
+	mushroom = {name = "Doubling Mushroom", rarity = 2, text = "8% chance that a relic you take comes twice", mods = {r_double = 1}},
+	key = {name = "Crooked Key", rarity = 2, text = "You may open one more chest in treasure rooms", mods = {r_key = 1}},
+	comet = {name = "Comet on a String", rarity = 3, text = "Every twelfth cut calls a meteor, sooner with more", mods = {r_comet = 1}},
+	thunderhead = {name = "Thunderhead", rarity = 3, text = "Lightning strikes near you while you sprint", mods = {r_thunderhead = 1}},
+	second_heart = {name = "Second Heart", rarity = 3, text = "+25% health, and wounds slowly close", mods = {health_pct = 0.25, r_second = 1}},
+	egg = {name = "Strange Egg", rarity = 3, text = "It is warm. Something hatches after three floors", mods = {r_egg = 1}},
+	nerve = {name = "Crown of Nerve", rarity = 3, text = "+12% damage for every full point of Nerve above 1", mods = {r_nerve = 1}},
+	sun = {name = "Sun in a Box", rarity = 4, text = "Every 12 kills the sun comes out and burns everyone", mods = {r_sun = 1}},
+	black_sun = {name = "Black Sun", rarity = 4, text = "+80% damage and power damage, but half your health", mods = {damage = 0.8, spell = 0.8, health_pct = -0.5}},
+	wheel = {name = "Wheel of Everything", rarity = 4, text = "Gives you a random common relic on every new floor", mods = {r_wheel = 1}},
+	# Pacts: strong, and they take something. Only vaults, bets and strangers have them
+	hunger = {name = "Hungry Ring", rarity = 3, pact = true, text = "+50% damage. It eats 1% of your health a second in fights", mods = {damage = 0.5, r_hunger = 1}},
+	broken_crown = {name = "Broken Crown", rarity = 3, pact = true, text = "+100% luck. All enemies have 20% more health", mods = {luck = 1.0, e_hp = 0.2}},
+	glass_eye = {name = "Glass Eye", rarity = 3, pact = true, text = "+25% critical chance, +50% critical damage, -30% health", mods = {crit = 0.25, crit_damage = 0.5, health_pct = -0.3}},
+	lead_heart = {name = "Heart of Lead", rarity = 3, pact = true, text = "+100 health, +35 armor, one dash less, 12% slower", mods = {health = 100, armor = 35, more_dash = -1, move = -0.12}},
+	wild_soul = {name = "Wild Soul", rarity = 3, pact = true, text = "Cuts and powers take random elements. +50% power damage, -30 mana", mods = {rainbow = 1, r_wild = 1, spell = 0.5, mana = -30}},
+	debt = {name = "Signed Paper", rarity = 3, pact = true, text = "+40% damage, +60% gold. Every hit you take costs a tenth of your gold", mods = {damage = 0.4, gold = 0.6, w_tax = 1}},
 	# Made at a forge from two others
 	twilight = {name = "Twilight Ember", rarity = 4, fused = ["foxfire", "icicle"], text = "Every cut burns or chills in turn", mods = {r_twilight = 1}},
 	festival = {name = "Festival Bomb", rarity = 4, fused = ["gourd", "bell"], text = "Enemies you strike down launch 3 homing fireworks", mods = {r_firework = 1, r_gourd = 1}},
@@ -177,6 +249,11 @@ const RUNES := {  # socketed into powers, two each
 	frost = {name = "Rime Rune", text = "Turns the power to Frost, 15% stronger", element = "frost", color = Color(0.45, 0.8, 1)},
 	storm = {name = "Volt Rune", text = "Turns the power to Storm, 15% stronger", element = "storm", color = Color(0.72, 0.6, 1)},
 	venom = {name = "Toxin Rune", text = "Turns the power to Venom, 15% stronger", element = "venom", color = Color(0.5, 0.95, 0.3)},
+	wild = {name = "Wild Rune", text = "A new random element with every cast, 30% stronger", color = Color(1, 0.6, 0.9)},
+	heavy_rune = {name = "Heavy Rune", text = "Twice as strong, twice the cooldown", color = Color(0.75, 0.7, 0.65)},
+	blood_rune = {name = "Blood Rune", text = "Costs a little health instead of mana, 25% stronger", color = Color(0.85, 0.1, 0.2)},
+	lucky_rune = {name = "Lucky Rune", text = "One cast in four is ready again at once", color = Color(0.4, 0.9, 0.4)},
+	wave_rune = {name = "Crescent Rune", text = "Every cast also throws a blade wave", color = Color(0.7, 0.95, 1)},
 }
 
 const POWERS := {
@@ -204,6 +281,14 @@ const POWERS := {
 	star_fall = {name = "Starfall", text = "Twelve small stars crash down around your aim", cost = 50, cooldown = 10.0, color = Color(1, 0.8, 0.95)},
 	earth_spikes = {name = "Earth Spikes", text = "A line of stone erupts, launching enemies", cost = 30, cooldown = 5.0, color = Color(0.8, 0.6, 0.35)},
 	stone_golem = {name = "Stone Golem", text = "Summon: draws enemies to itself, 25 seconds", cost = 55, cooldown = 24.0, color = Color(0.7, 0.65, 0.55)},
+	comet_rush = {name = "Comet Rush", text = "Hurl yourself ahead and land like a meteor", element = "fire", cost = 34, cooldown = 6.0, color = Color(1, 0.55, 0.2)},
+	soul_harvest = {name = "Soul Harvest", text = "Reaps everyone near. Heals 3% for each one hit", cost = 40, cooldown = 9.0, color = Color(0.7, 0.3, 0.6)},
+	hailstorm = {name = "Hailstorm", text = "Ten shards of ice seek out enemies", element = "frost", cost = 40, cooldown = 7.0, color = Color(0.65, 0.9, 1)},
+	thorn_ring = {name = "Ring of Thorns", text = "Thorns burst out all around you, throwing enemies up", element = "venom", cost = 32, cooldown = 6.0, color = Color(0.45, 0.8, 0.3)},
+	collapse = {name = "Collapse", text = "Pulls everyone to you, then lets go", cost = 42, cooldown = 9.0, color = Color(0.45, 0.25, 0.8)},
+	blood_rite = {name = "Blood Rite", text = "Costs a sixth of your health. War Cry for twice as long", cost = 0, cooldown = 20.0, color = Color(0.9, 0.1, 0.2)},
+	storm_cage = {name = "Storm Cage", text = "Lightning strikes random enemies for four seconds", element = "storm", cost = 44, cooldown = 10.0, color = Color(0.75, 0.7, 1)},
+	sky_hammer = {name = "Sky Hammer", text = "A single enormous blow from above. Breaks shields", cost = 46, cooldown = 8.0, color = Color(1, 0.85, 0.4)},
 }
 
 ## Stats change the player. e_ keys change enemies. w_ keys change the world.
@@ -222,6 +307,27 @@ const CHANGES := {
 	silence = {name = "Silence", text = "Powers cost double. Cuts deal 45% more", mods = {w_silence = 1, damage = 0.45}},
 	bones = {name = "Restless Dead", text = "Some of the slain rise as your wolves", mods = {w_raise = 0.3, e_hp = 0.15}},
 	cursed = {name = "Cursed", text = "A quarter less health, much better loot", mods = {health_pct = -0.25, luck = 1.2}},
+	haste = {name = "Quick March", text = "Everyone runs a third faster", mods = {move = 0.3, e_run = 0.3}},
+	harvest = {name = "Harvest", text = "The slain often drop healing. They are tougher", mods = {w_orbs = 0.2, e_hp = 0.2}},
+	ironskin = {name = "Iron Skin", text = "+40 armor, but you are slower", mods = {armor = 40, move = -0.12}},
+	echoing = {name = "Echoing Halls", text = "Every power casts twice. Mana returns slowly", mods = {r_shadow = 5, mana_regen = -0.6}},
+	wildhunt = {name = "Wild Hunt", text = "Summons hit twice as hard. More enemies", mods = {summon = 1.0, e_count = 0.25, w_raise = 0.12}},
+	wispseason = {name = "Wisp Season", text = "Burning wisps join every fight", mods = {w_wisps = 1}},
+	hail = {name = "Falling Stars", text = "Stars fall on everyone during fights", mods = {w_hail = 1}},
+	proud = {name = "Proud Ones", text = "Many fierce foes, and they carry good things", mods = {e_fierce = 0.3, luck = 0.5}},
+	elements = {name = "Bitter Elements", text = "Every enemy carries an element. So does your blade", mods = {w_elements = 1, rainbow = 1}},
+	bounty = {name = "Bounty", text = "Kills pay three times the gold. They hit harder", mods = {w_bounty = 2, e_damage = 0.15}},
+	# Perils: only bad. Dangerous ladders have them
+	dry = {name = "Dry Throat", grim = true, text = "Your flasks do nothing", mods = {w_dry = 1}},
+	thin = {name = "Thin Blood", grim = true, text = "All healing is halved", mods = {w_thin = 1}},
+	hunted = {name = "Hunted", grim = true, text = "Something strong is looking for you", mods = {w_hunted = 1}},
+	brutal = {name = "Cruelty", grim = true, text = "Enemies hit 35% harder", mods = {e_damage = 0.35}},
+	hulking = {name = "Stone Flesh", grim = true, text = "Enemies have 45% more health", mods = {e_hp = 0.45}},
+	nomap = {name = "Blindfold", grim = true, text = "No map, and doors do not say what is behind them", mods = {w_nomap = 1}},
+	taxed = {name = "Loose Pockets", grim = true, text = "Every hit you take costs a tenth of your gold", mods = {w_tax = 1}},
+	heavy = {name = "Heavy Air", grim = true, text = "No second jump and one dash less", mods = {air_jump = -1, more_dash = -1}},
+	crowd = {name = "No Room to Breathe", grim = true, text = "Half again as many enemies", mods = {e_count = 0.5}},
+	dull = {name = "Dull Edge", grim = true, text = "Your cuts deal 20% less", mods = {damage = -0.2}},
 }
 
 const ENEMIES := {
@@ -247,8 +353,28 @@ const ENEMIES := {
 		attacks = ["volley", "ring", "swipe", "volley"], windup = 0.8, rest = 0.8, color = Color(0.95, 0.7, 0.2), boss = true},
 	mother = {name = "Mother of Blades", hp = 1400.0, damage = 21.0, speed = 5.8, poise = 22.0, radius = 0.95, height = 3.3, gold = 100,
 		attacks = ["lunge", "swipe", "call", "lunge", "volley"], windup = 0.7, rest = 0.65, color = Color(0.95, 0.25, 0.55), boss = true},
+	weaver = {name = "The Lamp Eater", hp = 1350.0, damage = 21.0, speed = 4.4, poise = 21.0, radius = 1.0, height = 3.5, gold = 100,
+		attacks = ["beam", "rain", "swipe", "volley", "ring"], windup = 0.85, rest = 0.8, color = Color(0.5, 0.2, 0.75), boss = true},
+	usurper = {name = "The Last Climber", hp = 1250.0, damage = 21.0, speed = 6.4, poise = 20.0, radius = 0.6, height = 2.3, gold = 110,
+		attacks = ["blink", "swipe", "lunge", "rain", "blink"], windup = 0.55, rest = 0.6, color = Color(0.85, 0.85, 0.95), boss = true},
+	# Mini bosses: one waits in some rooms, and some look for you
+	butcher = {name = "The Butcher", hp = 480.0, damage = 23.0, speed = 4.6, poise = 14.0, radius = 0.85, height = 2.9, gold = 45,
+		attacks = ["charge", "slam", "swipe"], windup = 0.7, rest = 0.9, color = Color(0.75, 0.25, 0.25), mini = true},
+	duelist = {name = "The Polite Duelist", hp = 360.0, damage = 20.0, speed = 6.6, poise = 9.0, radius = 0.45, height = 2.1, gold = 45,
+		attacks = ["blink", "swipe", "swipe", "lunge"], windup = 0.45, rest = 0.7, color = Color(0.2, 0.55, 0.6), mini = true},
+	stargazer = {name = "The Stargazer", hp = 340.0, damage = 21.0, speed = 3.8, poise = 8.0, radius = 0.5, height = 2.5, gold = 45,
+		attacks = ["rain", "volley", "beam"], windup = 0.8, rest = 1.1, color = Color(0.25, 0.3, 0.8), mini = true},
+	gaoler = {name = "The Gaoler", hp = 420.0, damage = 21.0, speed = 3.9, poise = 12.0, radius = 0.75, height = 2.7, gold = 45,
+		attacks = ["ring", "swipe", "slam"], windup = 0.75, rest = 1.0, color = Color(0.35, 0.4, 0.45), mini = true, shield = true},
+	pyre = {name = "The Walking Pyre", hp = 440.0, damage = 22.0, speed = 4.0, poise = 11.0, radius = 0.7, height = 2.7, gold = 45,
+		attacks = ["swipe", "rain", "ring"], windup = 0.75, rest = 0.9, color = Color(1, 0.4, 0.1), mini = true, element = "fire"},
+	brood = {name = "The Brood Queen", hp = 400.0, damage = 19.0, speed = 6.4, poise = 11.0, radius = 0.85, height = 1.9, gold = 45,
+		attacks = ["call", "lunge", "charge", "volley"], windup = 0.6, rest = 0.9, color = Color(0.6, 0.85, 0.2), mini = true},
+	thief = {name = "Loot Goblin", hp = 95.0, damage = 1.0, speed = 8.3, poise = 5.0, radius = 0.4, height = 1.4, gold = 60,
+		attacks = ["swipe"], windup = 0.5, rest = 1.0, color = Color(0.95, 0.8, 0.25), from = 1, weight = 0, flees = true},
 }
-const BOSSES := ["keeper", "bellringer", "mother"]
+const BOSSES := ["keeper", "bellringer", "mother", "weaver", "usurper"]
+const MINIS := ["butcher", "duelist", "stargazer", "gaoler", "pyre", "brood"]
 
 const REGIONS := [  # floor and wall are painted with a pattern; accent marks trims and lights
 	{name = "The Blossom Terraces", floor = Color(0.96, 0.86, 0.82), floor2 = Color(0.93, 0.72, 0.74), wall = Color(0.98, 0.95, 0.9), accent = Color(0.9, 0.2, 0.22), light = Color(1, 0.93, 0.85),
@@ -294,17 +420,18 @@ const TECHNIQUES := [  # art, level, name, text, key
 	["blade", 8, "Sword Light", "Charged cuts release a blade wave", "sword_light"],
 ]
 # --- What a climb opens, floor by floor ---
-const FROM := {shop = 2, elite = 3, forge = 3, rune = 3, shrine = 4, fuse_gear = 5, fuse_relics = 8}
+const FROM := {event = 1, rest = 3, library = 3, trial = 2, gamble = 3, vault = 4, miniboss = 3, shop = 2, elite = 3, forge = 3, rune = 3, shrine = 4, fuse_gear = 5, fuse_relics = 8}
 const TOP_RARITY := [1, 1, 2, 2, 2, 3, 3, 3, 4]   # best rarity on floors 1, 2, 3 ... Bosses go one higher
-const RELIC_FROM := {riceball = 4, fang = 4, lantern = 4, orbit = 4, moon = 4, storm_jar = 5, gourd = 3}
+const RELIC_FROM := {riceball = 4, fang = 4, lantern = 4, orbit = 4, moon = 4, storm_jar = 5, gourd = 3, teapot = 4, second_heart = 6, lost = 4}
 const NEWS := {
-	2: "Merchants have set up on some floors", 3: "Forges, runes, rare finds and fierce foes begin here",
-	4: "Shrines stand on some floors. Healing relics can be found", 5: "Forges can now fuse three pieces of gear",
+	2: "Merchants and trials can be found from here on", 3: "Forges, runes, rare finds, bets and mini bosses begin here",
+	4: "Shrines and vaults stand on some floors. Healing relics can be found", 5: "Forges can now fuse three pieces of gear",
 	6: "Epic finds begin here", 8: "Forges can now fuse relics", 9: "Legendary finds begin here"}
 # Enemies grow every floor, but not evenly: easier after a boss, hardest right before the next.
 const RHYTHM := [0.88, 0.96, 1.06, 1.15, 1.0]
 static var depth := 99   # the floor you are on. 99 opens everything (tests and pictures)
 static var bonus := 0    # 1 while a boss pays out
+static var wonder := 0.03   # how often something is better than its floor allows. The great climbs start here
 
 static func open(what: String) -> bool:
 	return depth >= FROM[what]
@@ -321,6 +448,7 @@ const HUB := {  # bought with Echoes, for each level
 }
 
 static func roll_rarity(luck: float, lowest := 0) -> int:
+	if depth < 99 and wonder > 0.0 and randf() < wonder * (1.0 + maxf(luck, 0.0) * 0.5): return mini(4, top_rarity() + (2 if randf() < 0.2 else 1))
 	lowest = mini(lowest, top_rarity())
 	var total := 0.0
 	var weights := []
@@ -353,7 +481,8 @@ static func make_item(level: int, luck: float, slot := "", lowest := 0, type := 
 		item.type = type if type != "" else OFFHANDS.keys().pick_random()
 		for k in OFFHANDS[item.type].mods:
 			var v: float = OFFHANDS[item.type].mods[k] * tier.power
-			item.base[k] = roundf(v * grow) if not STATS[k][1] else snappedf(v, 0.01)
+			if not STATS.has(k): item.base[k] = OFFHANDS[item.type].mods[k]
+			else: item.base[k] = roundf(v * grow) if not STATS[k][1] else snappedf(v, 0.01)
 	else:
 		if slot in STYLED: item.style = type if type != "" else SETS.keys().pick_random()
 		if ARMOR[slot].armor > 0: item.base.armor = roundf(ARMOR[slot].armor * grow * tier.power)
@@ -382,6 +511,16 @@ static func roll_affixes(item: Dictionary) -> void:
 		item.unique = u[2]
 		word = u[1] + " "
 	item.name = word + base_name(item)
+	if item.get("curse", []): lay_curse(item, item.curse)
+
+static func lay_curse(item: Dictionary, curse := []) -> Dictionary:
+	## Half again as strong, and it takes something from you.
+	item.curse = curse if curse else CURSES.pick_random()
+	for k in item.mods: item.mods[k] = roundf(item.mods[k] * 1.5) if not STATS.has(k) or not STATS[k][1] else snappedf(item.mods[k] * 1.5, 0.01)
+	if item.slot == "weapon" and curse.is_empty(): item.damage *= 1.3
+	item.mods[item.curse[0]] = item.mods.get(item.curse[0], 0.0) + item.curse[1]
+	item.name = "Cursed " + item.name
+	return item
 
 static func base_name(item: Dictionary) -> String:
 	if item.slot == "weapon": return WEAPONS[item.type].name
@@ -391,7 +530,7 @@ static func base_name(item: Dictionary) -> String:
 
 static func roll_relic(luck: float, lowest := 0) -> String:
 	var tier := roll_rarity(luck, lowest)
-	return RELICS.keys().filter(func(id): return RELICS[id].rarity == tier and not RELICS[id].has("fused") and depth >= RELIC_FROM.get(id, 1)).pick_random()
+	return RELICS.keys().filter(func(id): return RELICS[id].rarity == tier and not RELICS[id].has("fused") and not RELICS[id].has("pact") and depth >= RELIC_FROM.get(id, 1)).pick_random()
 
 static func roll_relics(luck: float, count := 3, lowest := 0) -> Array:
 	var out := []
@@ -408,9 +547,9 @@ static func describe(mods: Dictionary) -> PackedStringArray:
 			var sign_text := "+" if v >= 0 else ""
 			out.append("%s%s %s" % [sign_text, (String.num(v * 100, 1 if absf(v) < 0.0095 else 0) + "%") if STATS[k][1] else ("%.0f" % v), STATS[k][0]])
 	for id in RELICS:  # relic effects carried by gear
-		if RELICS[id].has("fused") or id in ["phoenix"]: continue
+		if RELICS[id].has("fused") or RELICS[id].has("pact") or id in ["phoenix"]: continue
 		var key: String = RELICS[id].mods.keys()[0]
-		if key.begins_with("r_") and mods.has(key): out.append("Counts as %d %s" % [mods[key], RELICS[id].name])
+		if key.begins_with("r_") and RELICS[id].mods.size() == 1 and mods.has(key): out.append("Counts as %d %s" % [mods[key], RELICS[id].name])
 	return out
 
 static func item_icon(item: Dictionary) -> String:
