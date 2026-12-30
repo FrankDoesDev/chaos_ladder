@@ -44,7 +44,7 @@ const WEAPONS := {  # arc: half the swing's width in degrees. chain: the order o
 	katana = {name = "Katana", damage = 12.0, time = 0.37, reach = 3.1, arc = 62.0, size = 1.02, chain = ["right", "left", "thrust"], text = "+10% critical chance", mods = {crit = 0.1}},
 	rapier = {name = "Rapier", damage = 10.0, time = 0.29, reach = 3.4, arc = 38.0, size = 0.95, chain = ["stab", "stab", "thrust"], text = "All thrusts, long and quick", mods = {crit_damage = 0.4}},
 	greatsword = {name = "Greatsword", damage = 27.0, time = 0.72, reach = 3.9, arc = 75.0, size = 1.35, chain = ["right", "down"], text = "Slow and enormous", mods = {}},
-	daggers = {name = "Daggers", damage = 7.0, time = 0.2, reach = 2.6, arc = 60.0, size = 0.6, chain = ["left", "right", "left", "spin"], text = "Very fast. Chance effects love them", mods = {move = 0.08}},
+	daggers = {name = "Daggers", damage = 7.0, time = 0.2, reach = 2.6, arc = 60.0, size = 0.6, chain = ["left", "right", "left", "spin"], twin = true, text = "Very fast. Chance effects love them", mods = {move = 0.08}},
 	spear = {name = "Spear", damage = 14.0, time = 0.42, reach = 4.5, arc = 26.0, size = 1.7, chain = ["stab", "stab", "spin"], text = "Longest reach", mods = {}},
 	axe = {name = "Battle Axe", damage = 22.0, time = 0.6, reach = 3.2, arc = 58.0, size = 1.05, chain = ["down", "right", "down"], text = "Breaks shields, bites deep", mods = {crit_damage = 0.3}},
 	hammer = {name = "War Hammer", damage = 29.0, time = 0.8, reach = 3.3, arc = 62.0, size = 1.1, chain = ["down", "spin"], text = "Every blow is heavy", mods = {heavy = 1}},
@@ -77,7 +77,7 @@ const ARMOR := {
 	ring = {names = ["Band", "Ring", "Signet"], armor = 0.0},
 }
 const OFFHANDS := {
-	shield = {name = "Buckler", mods = {armor = 14, parry = 0.12}}, dagger = {name = "Parrying Dagger", mods = {speed = 0.08, crit = 0.05}},
+	shield = {name = "Buckler", mods = {armor = 14, parry = 0.12}}, dagger = {name = "Parrying Dagger", text = "Stabs after every cut of your weapon", mods = {speed = 0.08, crit = 0.05}},
 	orb = {name = "Spirit Orb", mods = {spell = 0.15, mana = 20}}, lantern = {name = "Ghost Lantern", mods = {summon = 0.2, luck = 0.08}},
 	fan = {name = "War Fan", mods = {move = 0.06, area = 0.12}}, grimoire = {name = "Grimoire", mods = {cooldown = 0.06, mana_regen = 0.25}},
 }

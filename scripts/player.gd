@@ -56,6 +56,7 @@ var game
 var head: Node3D
 var camera: Camera3D
 var arm: Node3D
+var grip: Node3D
 var off_arm: Node3D       # what your left hand holds
 var doll
 var third := false        # seen from behind
@@ -89,6 +90,9 @@ var move_name := "right"
 var chain := 0
 var chain_time := 0.0
 var cut_hits := []
+var off_cut := false  # the left hand makes this cut
+var stabbed := false  # an off-hand dagger has followed up
+var step_left := 0.0  # until the next footstep
 var cuts_landed := 0
 var queued := 0.0     # an attack pressed a little early
 var holding := false
@@ -157,6 +161,9 @@ func setup(new_game) -> void:
 	lamp.light_color = Color(1, 0.9, 0.75)
 	head.add_child(lamp)
 	Fx.add_ink(camera)
+	grip = Node3D.new()  # where your hands are when seen from behind: lower than before the eyes
+	grip.position = Vector3(0, -0.3, 0.16)
+	head.add_child(grip)
 	arm = Node3D.new()
 	camera.add_child(arm)
 	off_arm = Node3D.new()
@@ -309,22 +316,18 @@ func redress() -> void:
 		hand.rotation = Vector3(1.9, 0, 0)
 		hand.position = Vector3(0, -0.01, 0.06)
 		(arm if i == 0 else off_arm).add_child(hand)
-	if gear.weapon.type == "daggers":
-		off_arm.add_child(Look.weapon(gear.weapon, blade_material))
-	elif gear.has("offhand"):
-		var off := Look.offhand(gear.offhand)
-		off.scale = Vector3.ONE * 0.6
-		off.position = Vector3(0, 0.12, -0.05)
-		off_arm.add_child(off)
+	if Doll.twin(gear) or gear.has("offhand"):
+		var left := Doll.left_hold(gear, blade_material)
+		if "game" in left: left.game = game
+		off_arm.add_child(left)
 	for part in arm.find_children("*", "MeshInstance3D", true, false) + off_arm.find_children("*", "MeshInstance3D", true, false):
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	doll.dress(gear, look, relics)
+	doll.dress(gear, look, relics, true)
 
 func set_view(behind: bool) -> void:
 	third = behind
 	doll.visible = third
-	off_arm.visible = not third
-	arm.reparent(head if third else camera, false)
+	for a in [arm, off_arm]: a.reparent(grip if third else camera, false)
 	if third: redress()
 
 func arrange_orbit() -> void:
@@ -422,7 +425,7 @@ func drink() -> void:
 	if flasks > 0 and hp < max_hp:
 		flasks -= 1
 		heal(max_hp * 0.4, true)
-		game.fx.sound("pickup", 0.7)
+		game.fx.sound("drink")
 
 const WOUND := 0.6   # this part of every hit stays
 
@@ -444,6 +447,7 @@ func try_jump() -> void:
 	if is_on_floor() or air_time < COYOTE:
 		velocity.y = JUMP
 		air_time = 1.0
+		game.fx.sound("jump")
 	elif is_on_wall_only() and get_wall_normal().distance_to(last_wall) > 0.5:
 		last_wall = get_wall_normal()
 		velocity = last_wall * WALL_KICK + wish_dir() * 4.0
@@ -529,6 +533,7 @@ func move(dt: float) -> void:
 	pull = pull.lerp(Vector3.ZERO, minf(1.0, 12.0 * dt))
 	if is_on_floor():
 		if air_time > 0.2:
+			if act != "plunge": game.fx.sound("land", 1.0 if falling < -9.0 else 1.2)
 			dip = clampf(-falling * 0.012, 0.0, 0.25)
 			if s("r_geta") > 0 and act != "plunge":
 				game.fx.sphere(position, 3.0 * area(), Color(1, 0.7, 0.3))
@@ -538,6 +543,10 @@ func move(dt: float) -> void:
 		air_jumps = 1 + int(s("triple_jump") + s("air_jump"))
 		if act == "plunge": land_plunge()
 		bob += Vector2(velocity.x, velocity.z).length() * dt
+		step_left -= Vector2(velocity.x, velocity.z).length() * dt
+		if step_left <= 0.0 and dash_left <= 0.0:
+			step_left = 3.1 if not sprinting else 3.9
+			game.fx.sound("step")
 	else:
 		air_time += dt
 	try_jump()
@@ -611,6 +620,7 @@ func fight(dt: float) -> void:
 		"cut":
 			var t := act_time / cut_length
 			if t >= 0.2 and t <= 0.62: sweep()
+			if t >= 0.6 and not stabbed and off_dagger(): off_stab()
 			if t >= 1.0:
 				act = "ready"
 				chain_time = 0.45
@@ -640,7 +650,12 @@ func start_cut(forced := "") -> void:
 		velocity.y = JUMP * 0.7
 		air_time = 1.0
 	cut_hits = []
-	pose_from = [arm.position, arm.rotation_degrees]
+	stabbed = false
+	# Two blades take turns. Spins and charged cuts use both.
+	off_cut = Doll.twin(gear) and move_name not in ["spin", "charged"] and not off_cut
+	var hand := off_arm if off_cut else arm
+	pose_from = [hand.position, hand.rotation_degrees]
+	if off_cut: pose_from = mirror(pose_from)
 	act = "cut"
 	act_time = 0.0
 	cut_length = weapon().time * m.time / (1.0 + maxf(-0.5, s("speed")))
@@ -648,8 +663,9 @@ func start_cut(forced := "") -> void:
 	game.fx.sound("heavy" if m.poise >= 3.0 else "swing", 1.0 / weapon().size)
 	step_in(m)
 	var color := blade_color()
+	var left := off_cut
 	get_tree().create_timer(cut_length * 0.22, false).timeout.connect(func():
-		if is_instance_valid(camera): game.fx.slash(head if third else camera, m.tilt, minf(PI, deg_to_rad(weapon().arc * m.arc)), cut_reach() * m.reach, color, m.back))
+		if is_instance_valid(camera): game.fx.slash(head if third else camera, m.tilt * (-1 if left else 1), minf(PI, deg_to_rad(weapon().arc * m.arc)), cut_reach() * m.reach, color, m.back != left))
 	if move_name == "charged" and s("sword_light") > 0:
 		game.shoot(self, "wave", eye(), aim(), cut_power() * 1.5, blade_element)
 	elif s("rune_wave") > 0 and chain == weapon().chain.size() - 1 and move_name == weapon().chain[-1]:
@@ -716,6 +732,19 @@ func sweep() -> void:
 		if s("storm_third") > 0 and cuts_landed % 3 == 0:
 			game.lightning(e.middle(), magic_power(), 4, "echo")
 
+func off_dagger() -> bool:
+	return gear.has("offhand") and gear.offhand.type == "dagger" and not Doll.twin(gear)
+
+func off_stab() -> void:
+	## The off-hand dagger follows every cut. It sets off nothing, like all echoes.
+	stabbed = true
+	game.fx.sound("swing", 1.5)
+	for e in game.enemies.duplicate():
+		if e.dead or not in_reach(e.position, e.radius, maxf(2.7, cut_reach() * 0.8), 45.0) or absf(e.position.y - position.y) > 3.0 or not game.clear_path(eye(), e.middle()): continue
+		game.hurt_enemy(e, cut_power() * 0.25, "echo", 0.5, blade_element)
+		game.fx.sound("hit", 1.3)
+		return
+
 func land_plunge() -> void:
 	## An opener, not a finisher: hits harder from higher up, half as hard near the edge,
 	## and sets off nothing that a cut would.
@@ -725,7 +754,7 @@ func land_plunge() -> void:
 	var power := cut_power() * clampf(0.35 + 0.2 * (plunge_from - position.y), 0.5, 1.2) * (1.25 if big else 1.0)
 	add_shake(0.12)
 	dip = 0.3
-	game.fx.sound("boom")
+	game.fx.sound("slam")
 	game.fx.sphere(position, reach, blade_color().lightened(0.3))
 	for e in game.enemies.duplicate():
 		var gap: float = e.flat_gap(self) - e.radius
@@ -1018,12 +1047,9 @@ func pose_sword(dt: float) -> void:
 	var quick := 14.0
 	match act:
 		"cut":
-			var m: Dictionary = MOVES[move_name]
-			var t := act_time / cut_length
-			if t < 0.2: goal = mix(pose_from, m.from, ease(t / 0.2, 0.4))
-			elif t < 0.52: goal = mix(m.from, m.to, ease((t - 0.2) / 0.32, 0.35))
-			else: goal = mix(m.to, REST, smoothstep(0.6, 1.0, t))
-			quick = 1000.0
+			if not off_cut:
+				goal = cut_pose()
+				quick = 1000.0
 		"charge": goal = CHARGE
 		"guard": goal = GUARD
 		"plunge": goal = PLUNGE
@@ -1031,11 +1057,11 @@ func pose_sword(dt: float) -> void:
 	var sway := Vector3(sin(bob * 0.7) * 0.014, absf(cos(bob * 0.7)) * 0.016 - clampf(velocity.y, -10, 10) * 0.004, 0) * (2.2 if sprinting else 1.0)
 	arm.position = arm.position.lerp(goal[0] + sway, w)
 	arm.rotation_degrees = arm.rotation_degrees.lerp(goal[1], w)
-	off_arm.position = off_arm.position.lerp((Vector3(-0.16, -0.24, -0.6) if act == "guard" else Vector3(-0.44, -0.44, -0.72)) + Vector3(-sway.x, sway.y, 0), minf(1.0, 12.0 * dt))
-	off_arm.rotation_degrees = Vector3(50, -14, 0) if gear.weapon.type == "daggers" else Vector3(8, 18, 6)
+	pose_left(dt, sway)
 	if third:
 		doll.pose(dt, self)
-		doll.reach_for(doll.torso.to_local(arm.global_position))
+		doll.reach_for(doll.right_arm, doll.torso.to_local(arm.global_position))
+		doll.reach_for(doll.left_arm, doll.torso.to_local(off_arm.global_position))
 	var shine: float = 0.03 + 0.05 * gear.weapon.rarity
 	if blade_element != "": shine = 0.7 if blade_time > 2.0 or fmod(blade_time, 0.4) > 0.2 else 0.5
 	if act == "charge" and act_time >= CHARGE_TIME: shine += 2.5
@@ -1058,6 +1084,37 @@ func pose_sword(dt: float) -> void:
 	camera.rotation = Vector3(kick.y + randf_range(-shake, shake) * 0.3, kick.x + randf_range(-shake, shake) * 0.3, lerpf(camera.rotation.z, lean, minf(1.0, 10.0 * dt)))
 	var fast := Vector2(velocity.x, velocity.z).length()
 	camera.fov = lerpf(camera.fov, 84.0 + clampf(fast - RUN, 0.0, 16.0) * 0.8, minf(1.0, 11.0 * dt))
+
+func cut_pose() -> Array:
+	var m: Dictionary = MOVES[move_name]
+	var t := act_time / cut_length
+	if t < 0.2: return mix(pose_from, m.from, ease(t / 0.2, 0.4))
+	if t < 0.52: return mix(m.from, m.to, ease((t - 0.2) / 0.32, 0.35))
+	return mix(m.to, REST, smoothstep(0.6, 1.0, t))
+
+static func mirror(pose: Array) -> Array:
+	return [pose[0] * Vector3(-1, 1, 1), pose[1] * Vector3(1, -1, -1)]
+
+func pose_left(dt: float, sway: Vector3) -> void:
+	var twin := Doll.twin(gear)
+	var goal := [Vector3(-0.44, -0.44, -0.72), Vector3(8, 18, 6)]
+	var quick := 12.0
+	if not twin and gear.has("offhand") and gear.offhand.type == "lantern": goal = [Vector3(-0.42, -0.2, -0.74), Vector3(8, 18, 6)]
+	if twin or off_dagger():
+		goal = mirror(REST)
+		var t := act_time / cut_length
+		if act == "cut" and (off_cut or (twin and move_name in ["spin", "charged"])):
+			goal = mirror(cut_pose())
+			quick = 1000.0
+		elif act == "cut" and stabbed:
+			goal = mirror(mix(MOVES.stab.to, REST, smoothstep(0.75, 1.0, t)))
+			quick = 30.0
+		elif act == "charge": goal = mirror(CHARGE)
+		elif act == "plunge": goal = mirror(PLUNGE)
+	if act == "guard": goal = mirror(GUARD) if twin or off_dagger() else [Vector3(-0.16, -0.24, -0.6), Vector3(8, 18, 6)]
+	var w := minf(1.0, quick * dt)
+	off_arm.position = off_arm.position.lerp(goal[0] + sway * Vector3(-1, 1, 1), w)
+	off_arm.rotation_degrees = off_arm.rotation_degrees.lerp(goal[1], w)
 
 func mix(a: Array, b: Array, t: float) -> Array:
 	return [a[0].lerp(b[0], t), a[1].lerp(b[1], t)]

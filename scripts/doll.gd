@@ -3,6 +3,7 @@ extends Node3D
 
 const D := preload("res://scripts/data.gd")
 const Look := preload("res://scripts/look.gd")
+const Dangle := preload("res://scripts/dangle.gd")
 
 const HAIR := [Color(0.12, 0.1, 0.16), Color(0.95, 0.9, 0.95), Color(1, 0.82, 0.4), Color(0.9, 0.3, 0.3), Color(0.4, 0.6, 1), Color(1, 0.6, 0.8), Color(0.45, 0.85, 0.6), Color(0.6, 0.4, 0.9), Color(0.5, 0.3, 0.2)]
 const EYES := [Color(0.3, 0.6, 1), Color(0.9, 0.25, 0.3), Color(0.35, 0.85, 0.45), Color(1, 0.75, 0.2), Color(0.75, 0.4, 1), Color(0.4, 0.3, 0.25)]
@@ -19,7 +20,8 @@ var cape: Node3D
 var relics: Node3D
 var time := 0.0
 
-func dress(gear: Dictionary, look: Dictionary, owned := {}) -> void:
+func dress(gear: Dictionary, look: Dictionary, owned := {}, armed := false) -> void:
+	## armed: the player holds the weapons, the hands here stay empty.
 	for c in get_children(): c.queue_free()
 	legs = []
 	cape = null
@@ -63,11 +65,17 @@ func dress(gear: Dictionary, look: Dictionary, owned := {}) -> void:
 		torso.add_child(cape)
 	if gear.has("amulet"): Look.part(torso, "gem", Vector3(0.045, 0.11, 0), Vector3(0, 0.36, -0.22), Color.from_hsv(gear.amulet.hue, 0.75, 1), Vector3.ZERO, 0.8)
 	build_head(skin, HAIR[look.hair_color], EYES[look.eyes], look.hair, worn(gear, look, "helm"))
-	if gear.has("offhand"):
+	if gear.has("offhand") and twin(gear):  # both hands are full: it hangs from the belt
 		var off := Look.offhand(gear.offhand)
-		off.position = Vector3(-0.03, -0.52, -0.12)
-		off.scale = Vector3.ONE * 0.85
-		left_arm.add_child(off)
+		off.position = Vector3(-0.24, -0.1, 0.1)
+		off.rotation.y = PI / 2
+		off.scale = Vector3.ONE * 0.6
+		torso.add_child(off)
+	elif not armed and (gear.has("offhand") or twin(gear)):
+		var hand := left_hold(gear, null if not twin(gear) else Look.blade_skin(gear.weapon))
+		hand.position = Vector3(0, -0.52, -0.02)
+		hand.scale *= 1.3
+		left_arm.add_child(hand)
 	relics = Node3D.new()  # your rarest relics float around you
 	relics.position.y = 1.15
 	add_child(relics)
@@ -79,6 +87,33 @@ func dress(gear: Dictionary, look: Dictionary, owned := {}) -> void:
 		r.scale = Vector3.ONE * 0.24
 		r.position = Vector3(sin(TAU * i / ids.size()), sin(i * 2.4) * 0.2, cos(TAU * i / ids.size())) * 0.85
 		relics.add_child(r)
+
+static func twin(gear: Dictionary) -> bool:
+	return gear.has("weapon") and D.WEAPONS[gear.weapon.type].get("twin", false)
+
+static func left_hold(gear: Dictionary, blade: Material) -> Node3D:
+	## What the left hand holds, with the hand at the origin. Blades point ahead, a lantern hangs from its ring.
+	if twin(gear): return Look.weapon(gear.weapon, blade)
+	var root := Node3D.new()
+	var off := Look.offhand(gear.offhand)
+	off.scale = Vector3.ONE * 0.62
+	match gear.offhand.type:
+		"dagger":
+			off.rotation.x = -PI / 2
+			off.position = Vector3(0, 0, -0.08)
+			off.scale = Vector3.ONE * 0.95
+		"lantern":
+			root.free()
+			root = Dangle.new()
+			root.position = Vector3(0, -0.05, -0.05)
+			off.position.y = -0.24
+			off.scale = Vector3.ONE * 0.75
+		"shield": off.position = Vector3(0, 0.04, -0.12)
+		"orb": off.position = Vector3(0, 0.24, -0.05)
+		"fan": off.position = Vector3(0, 0.14, -0.04)
+		"grimoire": off.position = Vector3(0, 0.16, -0.05)
+	root.add_child(off)
+	return root
 
 static func worn(gear: Dictionary, look: Dictionary, slot: String) -> Array:
 	## Style and colors to show for a slot, or nothing. The wardrobe can override both.
@@ -139,8 +174,8 @@ func pose(dt: float, p) -> void:
 	left_arm.rotation = left_arm.rotation.lerp(Vector3(1.2 if p != null and p.act == "guard" else -swing * 0.8 + 0.12, 0, -0.18), w)
 	if cape != null: cape.rotation.x = lerpf(cape.rotation.x, 0.12 + absf(lean) * 2.6 + sin(time * 3.0) * 0.05 + (0.5 if air else 0.0), w * 0.6)
 
-func reach_for(at: Vector3) -> void:
-	## Points the sword arm at a place, given in the torso's space.
-	var way := at - right_arm.position
-	right_arm.quaternion = Quaternion(Vector3.DOWN, way.normalized()) if way.length() > 0.05 else Quaternion.IDENTITY
-	right_arm.scale = Vector3(1, clampf(way.length() / 0.5, 0.7, 1.5), 1)
+func reach_for(arm: Node3D, at: Vector3) -> void:
+	## Points an arm at a place, given in the torso's space.
+	var way := at - arm.position
+	arm.quaternion = Quaternion(Vector3.DOWN, way.normalized()) if way.length() > 0.05 else Quaternion.IDENTITY
+	arm.scale = Vector3(1, clampf(way.length() / 0.5, 0.7, 1.5), 1)

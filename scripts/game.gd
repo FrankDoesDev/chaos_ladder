@@ -214,6 +214,7 @@ func new_world(boss_floor: bool, hub := false) -> void:
 	for attempt in 6:
 		if arena != null and is_instance_valid(arena): arena.queue_free()
 		arena = Arena.new()
+		arena.fx = fx
 		world.add_child(arena)
 		arena.gifts = gifts
 		arena.build(maxi(1, floor_number), boss_floor, dark, region, hub)
@@ -429,7 +430,8 @@ func enter_room(r: Dictionary) -> void:
 	for d in r.doors: d.locked = true
 	plan_waves(r)
 	wave_wait = 0.5
-	fx.sound("block", 0.5)
+	fx.sound("lock")
+	if r.kind == "boss": fx.sound("v_boss")
 	if r.kind == "elite": hud.banner("A FIERCE FOE", "It guards something good", "")
 	elif r.kind == "boss": hud.banner(D.ENEMIES[r.waves[0][0]].name.to_upper(), "Guards the way up", "")
 	elif r.kind == "exit": hud.banner("THE WAY UP", "Win here and the ladders come down", "")
@@ -518,6 +520,7 @@ func magic_choice() -> Array:
 func purse(base: float) -> void:
 	var sum := int(price_at_floor(base) * (1.0 + player.s("gold")))
 	player.gold += sum
+	fx.sound("gold")
 	say("+%d gold" % sum, Color.GOLD)
 
 func change(key: String) -> float:
@@ -645,7 +648,7 @@ func use(p, slot: int) -> void:
 				fx.sound("deny")
 				say("This forge has gone cold", Color.LIGHT_GRAY)
 				return
-			fx.sound("block", 0.8)
+			fx.sound("anvil", 0.8)
 			anvil = p
 			set_mode("forge")
 			return
@@ -687,13 +690,13 @@ func take_relic(id: String) -> void:
 	if id not in save.relics_seen: save.relics_seen.append(id)
 	if id == "phoenix": player.phoenix_left += 1
 	hud.toast(id)
-	fx.sound("pickup", 0.9 + 0.12 * D.RELICS[id].rarity)
+	fx.sound("relic", 0.85 + 0.08 * D.RELICS[id].rarity)
 
 func open_chest(p) -> void:
 	pickups.erase(p)
 	focus = null
 	if p.rank == 1 and p.group > 0 and randf() < 0.1:
-		fx.sound("crit", 0.6)
+		fx.sound("v_mimic")
 		say("The chest has teeth!", Color.TOMATO)
 		var e = spawn_enemy("mimic", p.position + Vector3.UP * 0.1)
 		e.set_meta("loot", true)
@@ -703,7 +706,7 @@ func open_chest(p) -> void:
 	p.cost = 0
 	for c in p.get_children():
 		if c is Label3D: c.queue_free()
-	fx.sound("level", 1.2)
+	fx.sound("chest", 1.0 - 0.06 * p.rank)
 	fx.burst(p.position + Vector3.UP, p.color, 20, 7.0)
 	var f := floor_number
 	var loot: Array = [
@@ -756,7 +759,7 @@ func pray(p) -> void:
 func scrap(i: int) -> void:
 	player.gold += D.scrap_value(player.bag[i])
 	player.bag.remove_at(i)
-	fx.sound("block")
+	fx.sound("gold")
 
 func scrap_common() -> void:
 	## Everything common or uncommon that is not better than what you wear.
@@ -799,7 +802,7 @@ func pay(cost: int, run: Callable) -> bool:
 	run.call()
 	player.refresh()
 	player.redress()
-	fx.sound("parry", 0.7)
+	fx.sound("anvil")
 	return true
 
 func to_fuse(rarity: int) -> Array:
@@ -1092,7 +1095,8 @@ func kill_enemy(e, by: String) -> void:
 	enemies.erase(e)
 	e.collision_layer = 0
 	e.queue_free()
-	fx.sound("die")
+	fx.sound("die", 1.0, e.position)
+	if e.boss: fx.sound("v_boss", 0.8)
 	fx.burst(e.middle(), e.info.color.lightened(0.4), 26, 7.0)
 	if e == boss:
 		boss = null

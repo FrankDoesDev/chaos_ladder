@@ -311,7 +311,8 @@ func begin_windup() -> void:
 	disc.visible = attack in ["slam", "burst"]
 	disc.scale = Vector3(slam_size(), 1, slam_size()) if attack == "slam" else Vector3(3.2, 1, 3.2)
 	if flat_gap(game.player) < 14.0:
-		game.fx.sound("warn", 0.6 if attack in UNPARRYABLE else 1.0)
+		game.fx.sound("warn", 0.6 if attack in UNPARRYABLE else 1.0, position)
+		game.fx.sound("v_boss" if boss else "v_" + kind, 1.15 if boss else (0.8 if elite else 1.0), position)
 
 func strike(prey) -> void:
 	disc.visible = false
@@ -339,7 +340,7 @@ func strike(prey) -> void:
 					t.take_hit(damage, position, true, self)
 		"slam":
 			game.fx.sphere(position, slam_size(), RED)
-			game.fx.sound("boom")
+			game.fx.sound("slam", 1.0, position)
 			hit_around(slam_size(), 1.25)
 		"bolt":
 			shoot(prey, 0.0)

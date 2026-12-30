@@ -294,6 +294,7 @@ func item_lines(item: Dictionary) -> Array:
 	if item.slot == "weapon":
 		var w: Dictionary = D.WEAPONS[item.type]
 		out.append("%.0f damage, %.1f cuts a second" % [item.damage * (1.0 + 0.08 * item.plus), 1.0 / w.time])
+	if item.slot == "offhand" and D.OFFHANDS[item.type].has("text"): out.append(D.OFFHANDS[item.type].text)
 	out.append_array(Array(D.describe(item.mods)))
 	if item.unique != "": out.append(item.unique)
 	return out

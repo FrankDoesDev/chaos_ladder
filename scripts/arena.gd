@@ -27,6 +27,7 @@ var blocks := []    # {at, radius}: keeps things from overlapping
 var solids: StaticBody3D
 var barrier: StaticBody3D  # unseen walls above the walls
 var player_at := Vector3.ZERO
+var fx              # sounds
 var plans := {}     # walker: the path it is on
 var gifts := ["treasure"]   # rooms without a fight, chosen by the game
 var whole := true   # every room can be walked to
@@ -230,7 +231,7 @@ func raise_room(r: Dictionary) -> void:
 		if r.id not in [h.a, h.b]: continue
 		var here: Vector3 = h.from if h.a == r.id else h.to
 		var out: Vector3 = (h.to - h.from) * (1 if h.a == r.id else -1)
-		add_door(r, here, atan2(out.x, out.z))
+		add_door(r, rooms[h.b if h.a == r.id else h.a], here, atan2(out.x, out.z))
 
 func is_floor(t: Vector2i, id: int) -> bool:
 	return tiles.has(t) and tiles[t].room == id and not tiles[t].pit
@@ -326,8 +327,8 @@ func raise_hall(h: Dictionary, dark: bool) -> void:
 	add_part(Fx.box(Vector3(TILE + 1.4, 0.7, 0.8)), trim_skin, mid + Vector3.UP * 4.6, turn)
 	if not dark: lamp(mid + Vector3.UP * 3.0, region.light, 9.0, 0.8)
 
-func add_door(r: Dictionary, at: Vector3, turn: float) -> void:
-	var color: Color = KIND[r.kind][0]
+func add_door(r: Dictionary, next: Dictionary, at: Vector3, turn: float) -> void:
+	## Each side shows the room you would walk into: the next one from within, this one from the corridor.
 	var side := Vector3(cos(turn), 0, -sin(turn))
 	var out := Vector3(sin(turn), 0, cos(turn))
 	at += out * 0.3
@@ -349,19 +350,20 @@ func add_door(r: Dictionary, at: Vector3, turn: float) -> void:
 	c.shape = shape
 	c.position.y = 2.0
 	gate.add_child(c)
-	var skin := Fx.stone(color.darkened(0.25))
-	for x in [-1, 1]:
-		gate.add_child(Fx.mesh(Fx.box(Vector3(1.94, 3.8, 0.24)), skin, Vector3(x, 1.95, 0)))
-		for z in [-0.14, 0.14]: gate.add_child(Fx.mesh(Fx.box(Vector3(1.4, 3.1, 0.06)), Fx.stone(color), Vector3(x, 1.95, z)))
 	for z in [-1, 1]:
+		var ahead: Dictionary = r if z > 0 else next
+		var color: Color = KIND[ahead.kind][0]
+		for x in [-1, 1]:
+			gate.add_child(Fx.mesh(Fx.box(Vector3(1.94, 3.8, 0.12)), Fx.stone(color.darkened(0.25)), Vector3(x, 1.95, z * 0.06)))
+			gate.add_child(Fx.mesh(Fx.box(Vector3(1.4, 3.1, 0.06)), Fx.stone(color), Vector3(x, 1.95, z * 0.14)))
 		var sign := Sprite3D.new()  # what waits behind the door
-		sign.texture = load("res://assets/icons/%s.svg" % KIND[r.kind][1])
+		sign.texture = load("res://assets/icons/%s.svg" % KIND[ahead.kind][1])
 		sign.pixel_size = 0.011
 		sign.modulate = Color.WHITE
 		sign.position = Vector3(0, 2.1, z * 0.22)
 		gate.add_child(sign)
 	add_child(gate)
-	var door := {body = gate, room = r, base = at.y, open = 0.0, locked = false, shape = c}
+	var door := {body = gate, room = r, next = next, base = at.y, open = 0.0, locked = false, shape = c}
 	doors.append(door)
 	r.doors.append(door)
 
@@ -370,6 +372,7 @@ func _physics_process(dt: float) -> void:
 		var near: bool = d.body.position.distance_to(player_at) < 6.5 + d.open * 1.5
 		var goal := 1.0 if near and not d.locked else 0.0
 		if d.open != goal:
+			if fx != null and d.open == 0.0 and not d.locked: fx.sound("door", 1.0, d.body.position)
 			d.open = move_toward(d.open, goal, dt * 4.5)
 			d.body.position.y = d.base - 4.05 * d.open
 			d.shape.disabled = d.open > 0.6

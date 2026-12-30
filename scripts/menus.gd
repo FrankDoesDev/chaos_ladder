@@ -54,7 +54,7 @@ func _input(event: InputEvent) -> void:
 		if step != 0:
 			var ids := tabs().map(func(t): return t[0])
 			tab[page_mode] = ids[posmod(ids.find(tab[page_mode]) + step, ids.size())]
-			game.fx.sound("swing", 1.8)
+			game.fx.sound("tick")
 			show_page(page_mode, true)
 			return
 	# The first press only wakes the menu, unless nothing here can be selected.
@@ -236,7 +236,7 @@ func ladder(top: float, list: Array) -> Button:
 	stage.move_child(l, 0)  # its shade goes below all words
 	var first: Button = null
 	for i in list.size():
-		var b := slab("rung", Rect2(312, top + i * Rungs.GAP - 30, 380, 60), {title = list[i][0], sub = list[i][1]}, func(): came_from = list[i][0]; game.fx.sound("block", 1.5); list[i][2].call())
+		var b := slab("rung", Rect2(312, top + i * Rungs.GAP - 30, 380, 60), {title = list[i][0], sub = list[i][1]}, func(): came_from = list[i][0]; game.fx.sound("click"); list[i][2].call())
 		b.mouse_entered.connect(b.grab_focus)
 		l.items.append(b)
 		if first == null or list[i][0] == came_from: first = b
@@ -439,7 +439,7 @@ func bag_page() -> Control:
 		var r := Rect2(58 if i < 5 else 402, 104 + (i % 5) * 80, 60, 60)
 		if item == null: slab("slot", r, {art = "@item/%s/%s/%s/0/0.6/1" % [name.trim_suffix("2"), "shield" if name == "offhand" else name, "holy" if name in D.STYLED else ""], empty = true})
 		else: slab("slot", r, slot_props(item, false), func():
-			if p.take_off(name): game.fx.sound("swing")
+			if p.take_off(name): game.fx.sound("click")
 			else: game.fx.sound("deny")
 			again())
 		paint(Rect2(r.position + Vector2(-10, 60), Vector2(80, 18)), func(c): Ui.text(c, Vector2(40, 13), D.SLOT_NAMES[name], 12, Ui.DIM, null, 1))
@@ -644,7 +644,7 @@ func wardrobe_page() -> Control:
 		var now: int = maxi(0, row[2].find(look[row[0]]))
 		var step := func(by: int) -> void:
 			look[row[0]] = row[2][posmod(now + by, row[2].size())]
-			game.fx.sound("swing", 1.6)
+			game.fx.sound("page")
 			if game.player != null: game.player.redress()
 			again()
 		var b := slab("button", Rect2(at + Vector2(116, 0), Vector2(204, 46)), {title = row[3][now] if row[3][now] is String else ""}, func(): step.call(1))
@@ -693,8 +693,8 @@ func grimoire_page() -> Control:
 		var power = p.powers[i]
 		var y := 146 + i * 130
 		var b := slab("row", Rect2(58, y, 524, 118), {art = power.id if power != null else "tome", tint = D.POWERS[power.id].color if power != null else Ui.DIM, picked = i == rune_slot},
-			func(): rune_slot = i; game.fx.sound("swing", 1.5); again())
-		b.alt = func(): p.unsocket(i); game.fx.sound("swing"); again()
+			func(): rune_slot = i; game.fx.sound("click"); again())
+		b.alt = func(): p.unsocket(i); game.fx.sound("click"); again()
 		if first == null or i == rune_slot: first = b
 		paint(Rect2(58, y, 524, 118), func(c):
 			if i == rune_slot: Ui.outline(c, Rect2(4, 4, 516, 110), 9, Ui.BRIGHT, 2)
@@ -840,7 +840,7 @@ func forge_page() -> Control:
 		var it: Dictionary = p.gear[worn[i]]
 		var props := slot_props(it, false)
 		props.picked = it == forge_item
-		var b := slab("slot", Rect2(66 + (i % 2) * 104, 188 + int(i / 2.0) * 94, 86, 86), props, func(): forge_item = it; game.fx.sound("swing", 1.5); again())
+		var b := slab("slot", Rect2(66 + (i % 2) * 104, 188 + int(i / 2.0) * 94, 86, 86), props, func(): forge_item = it; game.fx.sound("click"); again())
 		if first == null or it == forge_item: first = b
 	panel(Rect2(306, 126, 330, 546), "Work on", D.RARITIES[forge_item.rarity].color)
 	paint(Rect2(306, 126, 330, 390), func(c): item_sheet(c, forge_item, 54, 330))
