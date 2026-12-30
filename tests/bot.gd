@@ -1030,7 +1030,8 @@ func moves() -> void:
 		p.wish = Vector2(0, 1); await ticks(1)
 		if p.is_on_wall_only(): break
 	if p.is_on_wall_only():
-		p.jump(); check(p.velocity.y > 6 and p.velocity.z > 3, "jumping off a wall kicks away from it")
+		var out: Vector3 = p.get_wall_normal()  # the wall may be slanted, it depends on the room
+		p.jump(); check(p.velocity.y > 6 and p.velocity.dot(out) > 3, "jumping off a wall kicks away from it")
 	else: check(false, "bot reaches the wall")
 	# deflecting
 	await fresh()

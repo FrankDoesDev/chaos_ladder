@@ -4,6 +4,25 @@ Newest first. Every version is a git tag: `git checkout v0.4.0` brings that vers
 `git switch -` goes back to where you were. Versions before 0.5.0 were rebuilt from snapshots without
 their pictures, fonts and sounds, so they are for reading, not for playing.
 
+## v0.9.0 - Wild runs (2026-12-29)
+Asked for: no placeholder sounds, much better models, working dual wield and lantern, doors that show
+what is behind them, a new ladder system, far more items, rooms and events, and a high score.
+- **Ladders are gambles.** Each one names its danger and its prize, from Calm to Mad, and sometimes a
+  black ladder tells you nothing. Every climb starts under an omen, and some dangers leave scars.
+- **High score.** Kills, floors and nerve count. Dangerous ladders raise nerve, which multiplies
+  everything. The best climbs are on the new Records page.
+- **Never the same twice.** 18 events, trials, vaults, hidden doors, roaming enemies, 7 mini bosses,
+  6 kinds of floor plan, new room shapes, larger maps, floor vents.
+- **More to find.** 40 new relics, 4 new weapons (glaive, claws, nodachi, cleaver), 4 new off hands (bell, skull,
+  banner, censer), more runes, powers, traits and unique effects.
+- **New models** for every enemy, your character, all weapons, armor, off hands, chests and relics.
+  Enemies walk, swing their arms and look at you. `art/pipeline` builds all of them:
+  `blender -b --python art/pipeline/build.py -- [names]`.
+- **New sounds** for everything, mixed from CC0 recordings by `sounds/build.py`.
+- Fixed: both hands cut with paired weapons, in third person too. Lanterns hang from their ring and swing.
+- Doors show the symbol of the room behind them.
+- Tests: `wild` and `kin` in the bot, pictures of enemies, hands, armor, ladders and events.
+
 ## v0.8.0 - Soundtrack (2026-12-29)
 Asked for: a chiptune power metal soundtrack.
 - Four songs and a lament, written for the game: "Every Rung Was a Sword" (title), "Steps of Steel"

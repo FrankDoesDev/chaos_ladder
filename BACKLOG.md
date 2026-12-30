@@ -3,6 +3,9 @@
 Move a line to CHANGELOG.md when it is done.
 
 ## Watch while playing
+- Do Mad ladders pay enough for what they do to you? Is the black ladder worth it?
+- Test climbs ended anywhere from floor 2 to past floor 12. Does that spread feel exciting or unfair?
+- Are the new sounds balanced against the music?
 - Is the music too loud or soft beside the sword sounds? Does any song get tiring?
 - The Spellblade, Caller and Vanguard bonuses are gone. Could they return as relics or gear?
 - On which floor does it get too easy, or too hard? Floor 4 is meant to be the first real wall.
@@ -12,9 +15,9 @@ Move a line to CHANGELOG.md when it is done.
 
 ## Next, from feedback
 - Permanent unlocks between climbs: earn the right to find new relics or weapons.
-- More kinds of rooms, so that floors surprise more: ambush, curse, timed vault, gamble.
 - Enemies that punish standing still and jumping in circles.
 
 ## Later
-- Real character animation, secrets and events, more enemies and bosses, a story.
+- Real character animation, more common enemies, a story.
+- Models for the props of events (well, clock, smith), which are still simple shapes.
 - Export a Windows build that runs without Godot.

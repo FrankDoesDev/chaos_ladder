@@ -1,5 +1,5 @@
 """Downloads the drawings named in icons.txt: python icons.py <file with a list of author/name of the whole library>
-Icons go to assets/icons, drawings for models to art/pipeline/shapes. Prints the credits."""
+Icons go to assets/icons. Prints the credits."""
 import re, sys, os, urllib.request, concurrent.futures as cf, collections
 here = os.path.dirname(os.path.abspath(__file__)); root = os.path.dirname(os.path.dirname(here))
 have = [l.strip() for l in open(sys.argv[1], encoding="utf-8")]
@@ -15,9 +15,8 @@ def get(job):
     svg = re.sub(r'<path d="M0 0h512v512H0z"[^>]*/>', "", svg)
     if "fill=" not in svg: svg = svg.replace("<path ", '<path fill="#fff" ')
     svg = re.sub(r'fill="#(?:000|000000)"', 'fill="#fff"', svg)
-    model = id.startswith("relic_")
-    d = os.path.join(here, "shapes") if model else os.path.join(root, "assets", "icons"); os.makedirs(d, exist_ok=True)
-    open(os.path.join(d, id.replace("relic_", "") + ".svg"), "w", encoding="utf-8").write(svg)
+    d = os.path.join(root, "assets", "icons"); os.makedirs(d, exist_ok=True)
+    open(os.path.join(d, id + ".svg"), "w", encoding="utf-8").write(svg)
     return p
 with cf.ThreadPoolExecutor(8) as ex: got = list(ex.map(get, want))
 by = collections.defaultdict(set)

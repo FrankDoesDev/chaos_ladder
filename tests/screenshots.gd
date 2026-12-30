@@ -60,7 +60,8 @@ func world() -> void:
 		game.new_world(false)
 		while game.region != i: game.new_world(false)
 		game.stock_rooms()
-		var r: Dictionary = game.arena.rooms.filter(func(x): return x.kind == ["exit", "treasure", "shop", "fight", "shrine", "forge", "fight", "exit"][i])[0]
+		var liked := game.arena.rooms.filter(func(x): return x.kind == ["exit", "treasure", "shop", "fight", "shrine", "forge", "fight", "exit"][i]) as Array
+		var r: Dictionary = liked[0] if liked else game.arena.exit_room()  # not every floor has every room
 		r.state = "done"
 		game.hud.title_life = 0.0
 		var corner: Vector3 = Vector3(r.box.position.x + 1.6, 0, r.box.position.y + r.box.size.y - 1.6) * 4.0
