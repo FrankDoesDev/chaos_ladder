@@ -67,6 +67,12 @@ const REAP := {  # a scythe swings low and wide, with its blade ahead of it
 var game
 var held: Node3D          # the weapon, which can turn in the hand
 var held_left: Node3D
+var first_hit := true     # of this fight, for the Iron Thimble
+var first_cast := true    # and for the Last Page
+var ribbon := false       # you dodged, and the next cut is stronger
+var ribbon_cut := false
+var decoy_wait := 0.0
+var ferry_paid := false   # the Third Coin works once a floor
 var comet := {}           # while you fly: {from, to, time, long, hits, land}
 var rush_view := 0.0      # widens the view for a moment
 var head: Node3D
@@ -206,11 +212,15 @@ func setup(new_game) -> void:
 	flasks = 2 + int(s("flasks"))
 	dashes = max_dashes()
 	redress()
+	arm.position = REST[0]  # or the first picture is taken from inside the sword
+	arm.rotation_degrees = REST[1]
+	pose_left(1.0, Vector3.ZERO)
 
 # --- Stats ---
 
 func s(key: String) -> float:
-	return stats.get(key, 0.0)
+	## What a stat is worth. High sums are worth less than they say, see D.SOFT.
+	return D.soft(key, stats.get(key, 0.0))
 
 func refresh() -> void:
 	stats = {}
@@ -233,7 +243,7 @@ func refresh() -> void:
 	if cry_left > 0.0: add_up({damage = 0.4, speed = 0.4, move = 0.15}, 1.0)
 	var part := hp / max_hp
 	var hurt := wounds / max_hp
-	max_hp = maxf(20.0, (100.0 + s("health")) * (1.0 + s("health_pct")))
+	max_hp = maxf(20.0, (100.0 + s("health") + 4.0 * game.floor_number * s("r_tooth")) * (1.0 + s("health_pct")))
 	hp = minf(max_hp, part * max_hp)
 	wounds = hurt * max_hp
 	max_mana = 60.0 + s("mana")
@@ -283,7 +293,8 @@ func might() -> float:
 	extra += 0.02 * game.trophies * s("r_trophy")
 	extra += 0.12 * int(game.nerve - 1.0) * s("r_nerve")
 	if s("gold_blade") > 0: extra += minf(1.0, gold * 0.0005)
-	return extra
+	extra += 0.04 * game.floor_number * s("r_tooth")
+	return extra if extra <= 0.8 else 0.8 + 0.7 * log(1.0 + (extra - 0.8) / 0.7)
 
 func magic_power() -> float:
 	# Based on item level rather than weapon type, so slow swords gain no edge.
@@ -463,6 +474,9 @@ func drink() -> void:
 	if flasks > 0 and hp < max_hp:
 		flasks -= 1
 		heal(max_hp * 0.4 * maxf(0.2, 1.0 + s("flask")), true)
+		if s("r_bread") > 0:
+			mana = max_mana
+			stamina = 100.0
 		if s("drunk") > 0:
 			cry_left = maxf(cry_left, 8.0)
 			refresh()
@@ -497,6 +511,9 @@ func try_jump() -> void:
 		game.fx.sound("dash", 0.8)
 	elif air_jumps > 0:
 		air_jumps -= 1
+		if s("r_frog") > 0:
+			game.fx.sphere(position, 3.2 * area(), Color(0.45, 0.9, 0.4))
+			game.blast(position, 3.2 * area(), cut_power() * 0.45 * s("r_frog"), "echo", 2.0)
 		velocity.y = JUMP * 0.95
 		var flat := Vector2(velocity.x, velocity.z).length()
 		if wish != Vector2.ZERO:  # a second jump can change direction
@@ -534,6 +551,9 @@ func sprint() -> void:
 		plunge_wait = PLUNGE_WAIT
 		velocity = flat_aim() * 5.0 + Vector3.DOWN * 24.0
 		game.fx.sound("heavy")
+		return
+	if s("no_sprint") > 0:
+		game.fx.sound("deny")
 		return
 	sprinting = not sprinting
 	sprint_time = 0.0
@@ -750,6 +770,9 @@ func start_cut(forced := "") -> void:
 		velocity.y = JUMP * 0.7
 		air_time = 1.0
 	cut_hits = []
+	ribbon_cut = ribbon
+	ribbon = false
+	if move_name == "charged" and s("r_hook") > 0: reel_in()
 	stabbed = false
 	# Two blades take turns. Spins and charged cuts use both.
 	off_cut = Doll.twin(gear) and move_name not in ["spin", "charged"] and not off_cut
@@ -772,6 +795,16 @@ func start_cut(forced := "") -> void:
 		game.shoot(self, "wave", eye(), aim(), cut_power() * 1.3, blade_element)
 	elif s("all_wave") > 0:
 		game.shoot(self, "wave", eye(), aim(), cut_power() * 0.5, blade_element)
+
+func reel_in() -> void:
+	## The fishhook: whoever stands ahead of you comes along.
+	var far := 4.0 + 3.5 * s("r_hook")
+	for e in game.enemies:
+		var gap: Vector3 = e.position - position
+		gap.y = 0
+		if e.boss or e.out_of_reach() or gap.length() > far or gap.length() < 2.2 or flat_aim().angle_to(gap) > 1.0 or not game.clear_path(eye(), e.middle()): continue
+		e.knock = -gap.normalized() * (gap.length() - 1.8) * 7.0 * (0.5 if e.mini else 1.0)
+		game.fx.beam(eye() - Vector3.UP * 0.4, e.middle(), Color(0.8, 0.95, 1), 0.05)
 
 func step_in(m: Dictionary) -> void:
 	## Close a small gap to the enemy you are looking at.
@@ -824,6 +857,9 @@ func sweep() -> void:
 		cuts_landed += 1
 		flow += 1.0
 		if s("r_metro") > 0 and cuts_landed % 5 == 0: power *= 1.0 + 0.8 * s("r_metro")
+		if ribbon_cut: power *= 1.0 + 0.8 * s("r_ribbon")
+		if move_name == "charged": power *= 1.0 + 0.3 * s("r_spring") + 1.1 * s("r_fork")
+		elif move_name in ["thrust", "riser"]: power *= 1.0 + 0.35 * s("r_knight") + 1.1 * s("r_fork")
 		if s("hundred") > 0 and cuts_landed % 100 == 0:
 			power *= 30.0
 			game.fx.number(e.middle(), "HUNDRED", Color.GOLD, true)
@@ -894,6 +930,7 @@ func deflected(shot, perfect: bool) -> void:
 	game.reflects += 1
 	imbue(shot.element)
 	shot.reflect(perfect)
+	shot.power *= 1.0 + 0.6 * s("r_mitt")
 	if perfect and s("split_return") > 0:
 		for turn in [-0.25, 0.25]:
 			game.shoot(self, "returned", shot.position, shot.way.rotated(Vector3.UP, turn), shot.power, shot.element)
@@ -915,6 +952,10 @@ func take_hit(amount: float, from: Vector3, can_parry: bool, attacker = null) ->
 			game.train("footwork", 8.0)
 			game.fx.number(eye() + aim() * 2, "DODGE", Color.LIGHT_SKY_BLUE)
 			if s("graceful") > 0: heal(max_hp * 0.06, true)
+			ribbon = s("r_ribbon") > 0
+			if s("r_eye") > 0 and attacker != null and is_instance_valid(attacker) and attacker.has_method("freeze"):
+				attacker.freeze(1.0 + 0.5 * s("r_eye"))
+				game.fx.sound("ice", 1.3)
 		return "dodged"
 	var to := from - position
 	to.y = 0
@@ -937,6 +978,10 @@ func take_hit(amount: float, from: Vector3, can_parry: bool, attacker = null) ->
 	var armor := maxf(0.0, s("armor"))
 	amount *= 1.25 if s("glass_heart") > 0 else 1.0
 	amount *= 1.0 - armor / (armor + 60.0 + 12.0 * game.floor_number)
+	if first_hit: amount *= pow(0.5, minf(3.0, s("r_thimble")))
+	first_hit = false
+	if s("r_hermit") > 0 and Vector2(velocity.x, velocity.z).length() < 1.0: amount *= pow(0.7, minf(4.0, s("r_hermit")))
+	if s("r_doll") > 0: amount = minf(amount, max_hp * 0.45 / (1.0 + 0.15 * (s("r_doll") - 1.0)))
 	if can_parry and facing and guarding and stamina > 0.0:
 		stamina = maxf(0.0, stamina - 25.0)
 		amount *= 0.3
@@ -962,6 +1007,15 @@ func take_hit(amount: float, from: Vector3, can_parry: bool, attacker = null) ->
 			game.say("The phoenix burns. You stand back up.", Color.ORANGE)
 			game.fx.sphere(position + Vector3.UP, 6.0, Color.ORANGE)
 			game.blast(position, 6.0, magic_power() * 3.0, "echo", 5.0)
+		elif s("r_ferry") > 0 and gold >= 150 and not ferry_paid:
+			ferry_paid = true
+			gold = int(gold / 2.0)
+			hp = max_hp * 0.35
+			wounds = minf(wounds, max_hp * 0.5)
+			hurt_safe = 1.5
+			game.say("The ferryman takes half your gold, and looks away", Color.GOLD)
+			game.fx.sound("gold")
+			game.fx.sphere(position + Vector3.UP, 4.0, Color.GOLD)
 		else:
 			hp = 0.0
 			game.die()
@@ -1007,6 +1061,12 @@ func parry(attacker) -> void:
 	game.train("guard", 10.0)
 	if attacker != null and is_instance_valid(attacker):
 		attacker.parried()
+	if s("r_squid") + s("r_abyss") > 0:
+		var ink := (4.0 + s("r_squid")) * area()
+		game.fx.sphere(position + Vector3.UP, ink, Color(0.45, 0.4, 0.95))
+		for e in game.enemies.duplicate(): if e.flat_gap(self) < ink + e.radius:
+			if s("r_abyss") > 0: e.freeze(1.2)
+			else: e.apply_element("frost")
 	if s("parry_nova") > 0:
 		nova(magic_power() * 1.0, 5.0 * area(), "frost")
 	for i in int(3 * s("r_mirror")):
@@ -1031,12 +1091,13 @@ func pays_blood(p: Dictionary) -> bool:
 
 func cast(slot: int) -> bool:
 	var p = powers[slot]
-	if p == null or p.wait > 0.0 or mana < power_cost(p):
+	var free: bool = first_cast and s("r_page") > 0 and game.room != null
+	if p == null or p.wait > 0.0 or (mana < power_cost(p) and not free):
 		game.fx.sound("deny")
 		return false
 	if s("free_cast") > 0 and randf() < 0.25: p.wait = 0.2
 	else:
-		mana -= power_cost(p)
+		if not free: mana -= power_cost(p)
 		p.wait = power_wait(p)
 	if pays_blood(p):
 		hp = maxf(1.0, hp - max_hp * D.POWERS[p.id].cost * 0.0012)
@@ -1048,6 +1109,10 @@ func cast(slot: int) -> bool:
 	var power: float = magic_power() * (1.0 + 0.35 * (p.level - 1)) * (1.0 + 0.2 * p.runes.count("giant"))
 	for id in p.runes:
 		if D.RUNES[id].has("element"): power *= 1.15
+	if free:
+		power *= 1.0 + s("r_page")
+		game.fx.number(eye() + aim() * 2, "LAST PAGE", Color(0.75, 0.6, 1), true)
+	first_cast = false
 	power *= 1.0 + 0.03 * game.books * s("r_book")
 	power *= (1.6 if s("blood_mage") > 0 else 1.0) * (1.0 + 0.25 * p.runes.count("blood_rune")) * (1.0 + p.runes.count("heavy_rune")) * (1.0 + 0.3 * p.runes.count("wild"))
 	for i in p.runes.count("wave_rune"): game.shoot(self, "wave", eye(), aim(), cut_power() * 1.0, blade_element)

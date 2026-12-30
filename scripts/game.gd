@@ -413,7 +413,12 @@ func load_floor(luck_seed := randi()) -> void:
 	books = 0
 	prowls = 0
 	prowl_wait = randf_range(25.0, 60.0)
+	player.ferry_paid = false
 	stock_rooms()
+	if player.s("r_map") > 0:
+		var dark: Array = arena.rooms.filter(func(x): return not x.seen)
+		dark.shuffle()
+		for x in dark.slice(0, int(3 * player.s("r_map"))): x.seen = true
 	pay_prize()
 	var words: String = {lean = "There is little to find here", fair = D.WHISPERS.pick_random(), rich = "Riches lie on this floor"}[mood]
 	if floor_number == 1 and omen != "o_clear":
@@ -547,6 +552,8 @@ func enter_room(r: Dictionary) -> void:
 	for e in enemies: e.position = arena.free_spot(6.0, player.position, r)  # a mimic you ran from follows you in
 	for d in r.doors: d.locked = true
 	plan_waves(r)
+	player.first_hit = true
+	player.first_cast = true
 	wave_wait = 0.5
 	r.clean = true
 	r.clock = 0.0
@@ -724,6 +731,7 @@ func front() -> Vector3:
 # --- Score ---
 
 func add_score(points: float) -> void:
+	points *= 1.0 + 0.08 * player.s("r_chalk") if player != null else 1.0
 	score += points * nerve * (1.0 + 0.12 * (floor_number - 1))
 	if not beaten and save.best_score() > 0 and score > save.best_score():
 		beaten = true
@@ -1327,6 +1335,8 @@ func hurt_enemy(e, power: float, kind: String, poise: float, element := "") -> v
 	if e.exposed_left > 0.0: power *= 1.4
 	if hot and e.hp >= e.max_hp: power *= 1.0 + player.s("opener")
 	if e.elite or e.boss or e.mini: power *= 1.0 + player.s("slayer")
+	if e.status: power *= 1.0 + 0.12 * e.status.size() * player.s("r_pepper")
+	if kind == "tick" and element == "fire": power *= 1.0 + 0.4 * player.s("r_match")
 	poise *= 1.0 + player.s("stagger")
 	if e.state in ["stagger", "air", "frozen"] and kind != "tick": power *= 1.35 + 0.35 * player.s("r_belt")
 	if e.brittle_left > 0.0 and poise >= 3.0:
@@ -1358,6 +1368,13 @@ func hurt_enemy(e, power: float, kind: String, poise: float, element := "") -> v
 			if crit and player.s("wolf_crit") > 0 and randf() < 0.2:
 				summon("wolf", 1)
 			on_cut(e, power, crit)
+			if player.s("r_yarn") + player.s("r_silk") > 0:
+				var tied := 0
+				for x in enemies.duplicate():
+					if x == e or x.dead or tied >= 5 or x.position.distance_to(e.position) > 10.0 or (x.kind != e.kind and player.s("r_silk") <= 0): continue
+					tied += 1
+					fx.beam(e.middle(), x.middle(), Color(1, 0.3, 0.4), 0.03)
+					hurt_enemy(x, power * (0.12 * player.s("r_yarn") + 0.2 * player.s("r_silk")), "echo", 0.0)
 			if e.dead: return
 		"power": train("sorcery", 2.0)
 		"summon": train("calling", 1.0)
@@ -1382,6 +1399,7 @@ func on_cut(e, power: float, crit: bool) -> void:
 	var fate: float = 1.0 + p.s("r_fate")
 	for pair in [["r_foxfire", "fire"], ["r_icicle", "frost"], ["r_bell", "storm"], ["r_toad", "venom"]]:
 		if p.s(pair[0]) > 0 and not e.dead and randf() < 0.1 * p.s(pair[0]) * fate: e.apply_element(pair[1])
+	if p.s("r_kite") > 0 and p.air_time > 0.1 and randf() < 0.35 * p.s("r_kite") * fate: lightning(e.middle(), p.magic_power() * 0.7, 2, "echo", null, "storm")
 	if p.s("r_twilight") > 0 and not e.dead:
 		twilight = not twilight
 		e.apply_element("fire" if twilight else "frost")
@@ -1406,6 +1424,9 @@ func on_dash(way: Vector3) -> void:
 	if p.s("r_kunai") > 0:
 		var count := mini(15, int(3 * p.s("r_kunai")))
 		for i in count: shoot(p, "kunai", p.eye() - Vector3.UP * 0.3, way.rotated(Vector3.UP, (i - (count - 1) / 2.0) * 0.12), p.cut_power() * 0.35, "")
+	if p.s("r_decoy") > 0 and p.decoy_wait <= run_time:
+		p.decoy_wait = run_time + 6.0 / (0.7 + 0.3 * p.s("r_decoy"))
+		summon("double", 1, p.position)
 	if p.s("r_tails") > 0:
 		for i in 9: shoot(p, "foxfire", p.eye(), Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 9) + Vector3.UP * 0.3, p.cut_power() * 0.3 * p.s("r_tails"), "fire")
 	if p.s("dash_blast") > 0:
@@ -1426,6 +1447,9 @@ func on_kill(e, at: Vector3, by: String) -> void:
 		delayed.append({time = 0.08, run = func(): blast(at, 3.2 * p.area(), p.cut_power() * 0.5 * p.s("r_gourd"), "echo", 2.0)})
 	if p.s("r_firework") > 0 and by != "echo":
 		for i in int(3 * p.s("r_firework")): homing("foxfire", at + Vector3.UP * 1.5, p.magic_power() * 0.6)
+	if p.s("r_abacus") > 0 and kills % 10 == 0:
+		p.gold += int(12 * p.s("r_abacus"))
+		fx.number(at + Vector3.UP * 2, "+%d GOLD" % int(12 * p.s("r_abacus")), Color.GOLD, true)
 	if p.s("r_lantern") > 0: p.heal(2.0 * p.s("r_lantern"))
 	if p.s("r_wolf") > 0 and randf() < 0.06 * p.s("r_wolf") * fate and summons.size() < 8: summon("wolf", 1, at)
 	if p.s("r_void") > 0 and randf() < 0.08 * p.s("r_void") * fate: zone("void", at, 5.0 * p.area(), 2.0, p.magic_power() * 0.5, "")
@@ -1629,6 +1653,16 @@ func summon(kind: String, level: int, at = null) -> void:
 	s.position = at if at != null else player.position + Vector3(randf_range(-1, 1), 0.2, randf_range(-1, 1))
 	summons.append(s)
 	fx.burst(s.position + Vector3.UP, s.info.color)
+
+var shaking := false
+func on_stagger(e) -> void:
+	## The Temple Gong. One stroke, not a chain without end.
+	if shaking or player == null or player.s("r_gong") <= 0: return
+	shaking = true
+	fx.sound("parry", 0.5, e.position)
+	fx.sphere(e.middle(), 5.0, Color(1, 0.8, 0.35))
+	for x in enemies.duplicate(): if x != e and x.position.distance_to(e.position) < 5.0 + x.radius: x.lose_poise(3.0 * player.s("r_gong"))
+	shaking = false
 
 func lose_summon(s) -> void:
 	summons.erase(s)

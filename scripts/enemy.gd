@@ -166,7 +166,7 @@ func target():
 	var best = game.player
 	var near: float = position.distance_to(best.position)
 	for t in game.summons:
-		if t.kind == "golem" and position.distance_to(t.position) < near + 5.0:
+		if t.kind in ["golem", "double"] and position.distance_to(t.position) < near + 5.0:
 			best = t
 			near = position.distance_to(t.position) - 5.0
 	return best
@@ -546,6 +546,7 @@ func stagger(seconds: float) -> void:
 	state = "stagger"
 	timer = seconds
 	hide_marks()
+	game.on_stagger(self)
 	game.fx.burst(middle(), Color.YELLOW, 10)
 
 # --- Elements ---

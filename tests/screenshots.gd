@@ -169,6 +169,15 @@ func foes() -> void:
 		look_from(Vector3(0, 0.05, far), Vector3(0, e.height * 0.5, 0)); p.arm.visible = false; p.off_arm.visible = false
 		await wait(0.35); await snap("e_" + k)
 
+func allies() -> void:
+	## Those who fight for you.
+	begin(); p.hurt_safe = 9999.0; game.hud.visible = false; game.region = 6
+	game.new_world(false, true); game.arena.blocks = []; game.enemies = []; game.pickups = []
+	look_from(Vector3(0, 0.05, 4.2), Vector3(0, 1.0, 0)); p.arm.visible = false; p.off_arm.visible = false
+	for i in 4: game.summon(["wolf", "blade", "golem", "double"][i], 1, Vector3(-3.0 + i * 1.9, 0.05, 0))
+	for x in game.summons: x.set_physics_process(false); x.rotation.y = PI + 0.6; if x.kind == "double": x.body.position.y = 0.85
+	await wait(0.5); await snap("ally")
+
 func items() -> void:
 	## Every model on contact sheets, through the icon camera.
 	begin()
@@ -187,13 +196,13 @@ func items() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 50
 	root.add_child(layer)
-	for page in 2:
+	for page in ceili(keys.size() / 98.0):
 		for c in layer.get_children(): c.free()
 		var back := ColorRect.new()
 		back.color = Color(0.2, 0.18, 0.28)
 		back.size = Vector2(1920, 1080)
 		layer.add_child(back)
-		var part: Array = keys.slice(0, 98) if page == 0 else keys.slice(98)
+		var part: Array = keys.slice(page * 98, page * 98 + 98)
 		for i in part.size():
 			var t := TextureRect.new()
 			t.texture = Thumbs.ready_made[part[i]]

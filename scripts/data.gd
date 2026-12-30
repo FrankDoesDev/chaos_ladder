@@ -218,6 +218,35 @@ const RELICS := {
 	sun = {name = "Sun in a Box", rarity = 4, text = "Every 12 kills the sun comes out and burns everyone", mods = {r_sun = 1}},
 	black_sun = {name = "Black Sun", rarity = 4, text = "+80% damage and power damage, but half your health", mods = {damage = 0.8, spell = 0.8, health_pct = -0.5}},
 	wheel = {name = "Wheel of Everything", rarity = 4, text = "Gives you a random common relic on every new floor", mods = {r_wheel = 1}},
+	thimble = {name = "Iron Thimble", rarity = 0, text = "The first hit of every fight hurts half as much", mods = {r_thimble = 1}},
+	button = {name = "Spare Button", rarity = 0, text = "+4% move speed, +4% attack speed", mods = {move = 0.04, speed = 0.04}},
+	spoon = {name = "Soup Spoon", rarity = 0, text = "Life orbs heal 50% more", mods = {r_spoon = 1}},
+	marble = {name = "Cat's Eye Marble", rarity = 0, text = "+14% critical damage", mods = {crit_damage = 0.14}},
+	snail = {name = "Unhurried Snail", rarity = 0, text = "+14 armor, 3% slower", mods = {armor = 14, move = -0.03}},
+	match = {name = "Last Match", rarity = 0, text = "Burning hurts enemies 40% more", mods = {r_match = 1}},
+	map = {name = "Crumpled Map", rarity = 0, text = "3 rooms of every new floor are already on your map", mods = {r_map = 1}},
+	chalk = {name = "Scorekeeper's Chalk", rarity = 0, text = "+8% score", mods = {r_chalk = 1}},
+	spring = {name = "Overwound Spring", rarity = 1, text = "+30% damage with charged cuts", mods = {r_spring = 1}},
+	frog = {name = "Royal Frog", rarity = 1, text = "Jumping in the air strikes everyone below you", mods = {r_frog = 1}},
+	ribbon = {name = "Dancer's Ribbon", rarity = 1, text = "Dodge a hit and your next cut deals 80% more", mods = {r_ribbon = 1}},
+	squid = {name = "Shy Squid", rarity = 1, text = "Parries chill everyone near you", mods = {r_squid = 1}},
+	pepper = {name = "Ghost Pepper", rarity = 1, text = "+12% damage for every element on an enemy", mods = {r_pepper = 1}},
+	mitt = {name = "Catcher's Mitt", rarity = 1, text = "Bolts you send back hit 60% harder", mods = {r_mitt = 1}},
+	bread = {name = "Warm Bread", rarity = 1, text = "Flasks also fill your mana and stamina, and heal 10% more", mods = {r_bread = 1, flask = 0.1}},
+	magnet = {name = "Greedy Magnet", rarity = 1, text = "+12% gold. Life orbs fly to you from afar", mods = {gold = 0.12, r_magnet = 1}},
+	knight = {name = "Runaway Knight", rarity = 1, text = "+35% damage with dash thrusts and sprint cuts", mods = {r_knight = 1}},
+	doll = {name = "Straw Double", rarity = 2, text = "No single hit takes more than 45% of your health", mods = {r_doll = 1}},
+	abacus = {name = "Reaper's Abacus", rarity = 2, text = "Every tenth kill pays 12 gold", mods = {r_abacus = 1}},
+	yarn = {name = "Red Yarn", rarity = 2, text = "Cuts also hurt others of the same kind for 12%", mods = {r_yarn = 1}},
+	gong = {name = "Temple Gong", rarity = 2, text = "Staggering an enemy shakes everyone around it", mods = {r_gong = 1}},
+	fishhook = {name = "Big Fishhook", rarity = 2, text = "Charged cuts pull enemies to you first", mods = {r_hook = 1}},
+	hermit = {name = "Hermit Crab", rarity = 2, text = "Hits hurt 30% less while you stand still", mods = {r_hermit = 1}},
+	decoy = {name = "Paper Double", rarity = 3, text = "Dashing leaves a double behind that enemies fall for", mods = {r_decoy = 1}},
+	third_eye = {name = "Third Eye", rarity = 3, text = "Dodging a hit freezes whoever swung at you", mods = {r_eye = 1}},
+	kite = {name = "Storm Kite", rarity = 3, text = "35% chance for cuts in the air to call lightning", mods = {r_kite = 1}},
+	page = {name = "The Last Page", rarity = 3, text = "The first power of every fight is free and twice as strong", mods = {r_page = 1}},
+	tooth = {name = "The Tower's Tooth", rarity = 4, text = "+4% damage and +4 health for every floor you have reached", mods = {r_tooth = 1}},
+	third_coin = {name = "The Third Coin", rarity = 4, text = "Once a floor, half your gold buys you back from death. It takes at least 150", mods = {r_ferry = 1}},
 	# Pacts: strong, and they take something. Only vaults, bets and strangers have them
 	hunger = {name = "Hungry Ring", rarity = 3, pact = true, text = "+50% damage. It eats 1% of your health a second in fights", mods = {damage = 0.5, r_hunger = 1}},
 	broken_crown = {name = "Broken Crown", rarity = 3, pact = true, text = "+100% luck. All enemies have 20% more health", mods = {luck = 1.0, e_hp = 0.2}},
@@ -225,7 +254,13 @@ const RELICS := {
 	lead_heart = {name = "Heart of Lead", rarity = 3, pact = true, text = "+100 health, +35 armor, one dash less, 12% slower", mods = {health = 100, armor = 35, more_dash = -1, move = -0.12}},
 	wild_soul = {name = "Wild Soul", rarity = 3, pact = true, text = "Cuts and powers take random elements. +50% power damage, -30 mana", mods = {rainbow = 1, r_wild = 1, spell = 0.5, mana = -30}},
 	debt = {name = "Signed Paper", rarity = 3, pact = true, text = "+40% damage, +60% gold. Every hit you take costs a tenth of your gold", mods = {damage = 0.4, gold = 0.6, w_tax = 1}},
+	shackle = {name = "Old Shackle", rarity = 3, pact = true, text = "+45% damage. You can no longer sprint", mods = {damage = 0.45, no_sprint = 1}},
+	moth_lamp = {name = "Moth Lamp", rarity = 3, pact = true, text = "+35% attack speed. 30% more enemies come to every fight", mods = {speed = 0.35, e_count = 0.3}},
 	# Made at a forge from two others
+	silk_road = {name = "Silk Road", rarity = 4, fused = ["yarn", "ribbon"], text = "Cuts also hurt everyone near for 20%. The cut after a dodge deals 160% more", mods = {r_silk = 1, r_ribbon = 2}},
+	royal_fork = {name = "Royal Fork", rarity = 4, fused = ["knight", "spring"], text = "+110% damage with charged cuts, dash thrusts and sprint cuts", mods = {r_fork = 1}},
+	deep_sea = {name = "What Lives Below", rarity = 4, fused = ["squid", "fishhook"], text = "Charged cuts pull from twice as far. Parries freeze everyone near", mods = {r_hook = 2, r_abyss = 1}},
+	thunder_kite = {name = "Thunder Kite", rarity = 4, fused = ["kite", "bell"], text = "Every cut in the air calls lightning, and lightning shocks", mods = {r_kite = 3, r_bell = 2}},
 	twilight = {name = "Twilight Ember", rarity = 4, fused = ["foxfire", "icicle"], text = "Every cut burns or chills in turn", mods = {r_twilight = 1}},
 	festival = {name = "Festival Bomb", rarity = 4, fused = ["gourd", "bell"], text = "Enemies you strike down launch 3 homing fireworks", mods = {r_firework = 1, r_gourd = 1}},
 	nine_tails = {name = "Nine Tails", rarity = 4, fused = ["kunai", "feather"], text = "Dashing throws 9 homing foxfires. +1 dash", mods = {r_tails = 1, more_dash = 1}},
@@ -458,6 +493,19 @@ const NEWS := {
 	6: "Epic finds begin here", 8: "Forges can now fuse relics", 9: "Legendary finds begin here"}
 # Enemies grow every floor, but not evenly: easier after a boss, hardest right before the next.
 const RHYTHM := [0.88, 0.96, 1.06, 1.15, 1.0]
+# Stacking slows down. Up to the first number everything counts in full, beyond it every bit more adds less.
+# This, and not weaker relics, is what keeps a long climb dangerous. See tests/curve.sh.
+const SOFT := {damage = [0.8, 0.7], spell = [0.8, 0.7], summon = [0.8, 0.7], speed = [0.4, 0.25], crit = [0.4, 0.2], crit_damage = [0.8, 0.5], area = [0.4, 0.25], leech = [0.05, 0.03],
+	luck = [0.9, 0.5], gold = [1.0, 0.8], health_pct = [0.5, 0.4], armor = [70.0, 60.0], slayer = [0.6, 0.4], opener = [0.8, 0.5], thorns = [2.4, 2.0], stagger = [0.7, 0.5], regen = [5.0, 4.0]}
+const SOFT_COUNT := [3.0, 3.0]   # relic effects that strike on their own
+const STRIKERS := ["r_talisman", "r_chain", "r_twin", "r_orbit", "r_gourd", "r_kunai", "r_mirror", "r_wolf", "r_firework", "r_tails", "r_dragon", "r_void", "r_comet", "r_sun", "r_bees", "r_snake", "r_thunderhead", "r_geta",
+	"r_lantern", "r_star", "r_belt", "r_metro", "r_fish", "r_mask", "r_anchor", "r_yarn", "r_kite", "r_pepper", "r_spring", "r_knight", "r_ribbon", "r_frog", "r_book", "r_nerve", "r_trophy", "r_trail", "r_needle", "r_shadow", "r_fate", "r_dice", "r_match", "r_mitt", "r_prism", "r_tooth"]
+
+static func soft(key: String, v: float) -> float:
+	var at = SOFT.get(key, SOFT_COUNT if key in STRIKERS else null)
+	if at == null or v <= at[0]: return v
+	return at[0] + at[1] * log(1.0 + (v - at[0]) / at[1])
+
 static var depth := 99   # the floor you are on. 99 opens everything (tests and pictures)
 static var bonus := 0    # 1 while a boss pays out
 static var wonder := 0.03   # how often something is better than its floor allows. The great climbs start here

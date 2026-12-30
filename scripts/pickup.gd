@@ -159,11 +159,11 @@ func _physics_process(dt: float) -> void:
 			spin.position.y += sin(clampf(rise / 0.5, 0, 1) * PI) * 1.6
 	if kind == "orb" or (kind == "relic" and group == 0 and cost == 0 and age > 0.7):
 		var gap: Vector3 = game.player.position - position
-		if gap.length() < (5.0 if kind == "orb" else 3.0):
-			position += gap.normalized() * minf(gap.length(), 9.0 * dt)
+		if gap.length() < (5.0 + 12.0 * game.player.s("r_magnet") if kind == "orb" else 3.0):
+			position += gap.normalized() * minf(gap.length(), (9.0 if gap.length() < 5.0 else 16.0) * dt)
 		if gap.length() < 1.0:
 			if kind == "orb":
-				game.player.heal(game.player.max_hp * 0.06, true)
+				game.player.heal(game.player.max_hp * 0.06 * (1.0 + 0.5 * game.player.s("r_spoon")), true)
 				game.fx.sound("pickup")
 				queue_free()
 			else: game.use(self, 0)

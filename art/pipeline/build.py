@@ -3,7 +3,7 @@ Without names everything is built. The result lands in assets/models, one .glb e
 import sys, os, importlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 want = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-for module in ("enemies", "enemies2", "hero", "gear", "relics"):
+for module in ("enemies", "enemies2", "hero", "gear", "relics", "relics2"):
     if not os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), module + ".py")): continue
     m = importlib.import_module(module)
     for make in m.ALL:

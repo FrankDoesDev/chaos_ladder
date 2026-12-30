@@ -586,11 +586,11 @@ func relics_page() -> Control:
 		var known: bool = id in game.save.relics_seen
 		var tint: Color = D.RARITIES[D.RELICS[id].rarity].color
 		var lit := have > 0 or page_mode == "hub"
-		var b := slab("slot", Rect2(60 + (i % 14) * 60.6, top + 62 + int(i / 14.0) * 62, 54, 54), {art = "@relic/" + id, tint = tint if lit and known else tint.darkened(0.6), dark = not known, info = id,
+		var b := slab("slot", Rect2(60 + (i % 16) * 52.8, top + 62 + int(i / 16.0) * 54, 48, 48), {art = "@relic/" + id, tint = tint if lit and known else tint.darkened(0.6), dark = not known, info = id,
 			rarity = D.RELICS[id].rarity, level_text = "x%d" % have if have > 0 else ""})
 		if first == null: first = b
 		if best == null and have > 0: best = b
-	details(Rect2(936, top, 304, 508), "Select a relic. Copies of the same relic add up without a limit.")
+	details(Rect2(936, top, 304, 508), "Select a relic. Copies add up without a limit, but a tall stack adds less and less.")
 	if page_mode == "sheet": hints([[game.hud.names.sheet, "Back to the climb"], ["Dark shapes", "Relics you have never found"]])
 	return best if best != null else first
 
