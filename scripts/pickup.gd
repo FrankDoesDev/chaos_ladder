@@ -103,7 +103,7 @@ func setup(new_game, new_kind: String, content) -> void:
 			for i in 70: add_child(Fx.mesh(Fx.box(Vector3(0.9, 0.08, 0.08)), wood, Vector3(0, 0.4 + i * 0.6, 0)))
 			if way.hidden: label("?", 2.9, 150)
 			else:
-				for i in way.danger: skull(Vector3((i - (way.danger - 1) / 2.0) * 0.62, 3.2, 0))
+				for i in way.danger: skull(Vector3((i - (way.danger - 1) / 2.0) * 0.62, 3.2, 0.45))
 				label(kind_of.name.trim_prefix("The ").capitalize(), 2.55, 52)
 		"event":
 			id = content
@@ -135,7 +135,7 @@ func label(words: String, tall: float, px: int) -> void:
 	l.font_size = px
 	l.outline_size = 16
 	l.modulate = color.lightened(0.4)
-	l.position = Vector3(0, tall, 0)
+	l.position = Vector3(0, tall, 0.45 if kind == "ladder" else 0.0)
 	add_child(l)
 
 func skull(at: Vector3) -> void:

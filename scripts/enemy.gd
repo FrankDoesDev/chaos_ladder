@@ -2,6 +2,7 @@ extends CharacterBody3D
 ## Every enemy, bosses included. Orange warnings can be parried, red cannot.
 
 const D := preload("res://scripts/data.gd")
+const Models := preload("res://scripts/models.gd")
 const Fx := preload("res://scripts/fx.gd")
 const Look := preload("res://scripts/look.gd")
 const ORANGE := Color(1, 0.55, 0.1)
@@ -53,6 +54,11 @@ var path_wait := 0.0
 var body: Node3D
 var skin: StandardMaterial3D
 var weapon_arm: Node3D
+var left_arm: Node3D
+var head: Node3D
+var legs := []
+var full := 1.0           # the model's scale
+var step := randf() * 6.0  # where it is in its stride
 var weapon_skin: StandardMaterial3D
 var disc: MeshInstance3D
 var flash := 0.0
@@ -96,56 +102,37 @@ func setup(new_game, new_kind: String, is_elite: bool) -> void:
 	build(size)
 
 func build(size: float) -> void:
-	body = Node3D.new()
-	add_child(body)
-	skin = Fx.stone(info.color if element == "" else info.color.lerp(D.ELEMENTS[element].color, 0.4))
+	var color: Color = info.color if element == "" else info.color.lerp(D.ELEMENTS[element].color, 0.4)
+	skin = Models.paint(color)
+	var second := Models.paint(color.darkened(0.35))
+	if kind == "wisp":
+		skin = Fx.glow(color, 1.6)
+		second = Fx.glow(color.lightened(0.25), 1.6)
 	skin.emission_enabled = true
-	skin.emission = Color.BLACK
-	weapon_skin = Fx.stone(Color(0.5, 0.5, 0.55))
+	skin.emission = Color.BLACK if kind != "wisp" else color
+	weapon_skin = Models.paint(Color(0.72, 0.75, 0.84))
 	weapon_skin.emission_enabled = true
 	weapon_skin.emission = Color.BLACK
-	var eye_skin := Fx.glow(Color(1, 0.75, 0.2) if elite else Color(1, 0.3, 0.2), 4.0)
-	var r := radius
-	var h := height
-	if kind == "wisp":
-		body.add_child(Fx.mesh(Fx.ball(r), Fx.glow(info.color, 2.5), Vector3(0, h * 0.75, 0)))
-	elif kind == "mimic": pass
-	elif kind == "skitter":
-		body.add_child(Fx.mesh(Fx.box(Vector3(r * 1.7, h * 0.4, r * 2.6)), skin, Vector3(0, h * 0.5, 0)))
-		for x in [-1, 1]:
-			for z in [-1, 0, 1]:
-				var leg := Fx.mesh(Fx.box(Vector3(0.07, h * 0.65, 0.07)), skin, Vector3(x * r * 1.15, h * 0.3, z * r))
-				leg.rotation.z = x * 0.5
-				body.add_child(leg)
-	else:
-		body.add_child(Fx.mesh(Fx.tube(r * 0.65, h * 0.55, r), skin, Vector3(0, h * 0.52, 0)))
-		body.add_child(Fx.mesh(Fx.ball(r * 0.55), skin, Vector3(0, h * 0.9, 0)))
-		for x in [-1, 1]:
-			body.add_child(Fx.mesh(Fx.box(Vector3(r * 0.4, h * 0.3, r * 0.45)), skin, Vector3(x * r * 0.4, h * 0.15, 0)))
-			body.add_child(Fx.mesh(Fx.ball(r * 0.35), skin, Vector3(x * r * 1.05, h * 0.74, 0)))
-	var eye_y := h * (0.55 if kind == "skitter" else 0.92)
-	var eye_z := -r * (1.3 if kind == "skitter" else 0.5)
-	for x in [-1, 1]:
-		body.add_child(Fx.mesh(Fx.ball(0.045 * size + 0.02), eye_skin, Vector3(x * r * 0.22, eye_y, eye_z)))
-	weapon_arm = Node3D.new()
-	weapon_arm.position = Vector3(r * 1.1, h * 0.7, 0)
-	body.add_child(weapon_arm)
-	if kind == "hexer":
-		weapon_arm.add_child(Fx.mesh(Fx.tube(0.04, h * 0.9), weapon_skin, Vector3(0, -h * 0.1, -0.2)))
-		weapon_arm.add_child(Fx.mesh(Fx.ball(0.14), weapon_skin, Vector3(0, h * 0.38, -0.2)))
-	elif kind not in ["wisp", "skitter"]:
-		weapon_arm.add_child(Fx.mesh(Fx.box(Vector3(0.1, 0.18, h * 0.62)), weapon_skin, Vector3(0, -h * 0.1, -h * 0.34)))
-	if element != "" and kind != "wisp":
-		var band := TorusMesh.new()
-		band.inner_radius = r * 0.95
-		band.outer_radius = r * 1.12
-		body.add_child(Fx.mesh(band, Fx.glow(D.ELEMENTS[element].color, 1.1), Vector3(0, h * (0.5 if kind != "skitter" else 0.62), 0)))
+	var eye := Color(1, 0.8, 0.2) if elite else Color(1, 0.3, 0.12)
+	body = Models.build(kind, {main = skin, main2 = second, weapon = weapon_skin, eye = Fx.glow(eye, 3.0)})
+	body.scale = Vector3.ONE * size
+	add_child(body)
+	full = size
+	for c in body.get_children():
+		if c.name.begins_with("leg_"): legs.append(c)
+	head = body.get_node_or_null("head")
+	left_arm = body.get_node_or_null("arm_l")
+	weapon_arm = body.get_node_or_null("arm_r")
+	if weapon_arm == null:
+		weapon_arm = Node3D.new()
+		body.add_child(weapon_arm)
+	shield_mesh = body.get_node_or_null("shield")
 	shield = info.get("shield", false)
-	if shield:
-		shield_mesh = Fx.mesh(Fx.box(Vector3(r * 2.3, h * 0.68, 0.12)), Fx.stone(Color(0.55, 0.58, 0.65)), Vector3(-r * 0.15, h * 0.47, -r * 1.25))
-		shield_mesh.add_child(Fx.mesh(Fx.ball(0.16), Fx.glow(Color(0.9, 0.75, 0.4), 0.5), Vector3(0, 0.1, -0.06)))
-		body.add_child(shield_mesh)
-	adorn(r, h)
+	if element != "" and kind != "wisp":  # its element glows around its feet
+		var band := TorusMesh.new()
+		band.inner_radius = radius * 1.12
+		band.outer_radius = radius * 1.25
+		add_child(Fx.mesh(band, Fx.glow(D.ELEMENTS[element].color, 1.4), Vector3(0, 0.06, 0)))
 	disc = Fx.mesh(Fx.tube(1.0, 0.03), Fx.glow(RED, 1.5, 0.35), Vector3(0, 0.05, 0))
 	disc.visible = false
 	add_child(disc)
@@ -153,60 +140,6 @@ func build(size: float) -> void:
 		ray_mark = Fx.mesh(Fx.box(Vector3(0.5, 0.04, 24.0)), Fx.glow(RED, 1.8, 0.4), Vector3(0, 0.1, -12.0))
 		ray_mark.visible = false
 		add_child(ray_mark)
-	if boss:
-		var crown := TorusMesh.new()
-		crown.inner_radius = r * 0.55
-		crown.outer_radius = r * 0.72
-		body.add_child(Fx.mesh(crown, Fx.glow(Color(1, 0.8, 0.3), 3.0), Vector3(0, h * 1.03, 0)))
-
-func adorn(r: float, h: float) -> void:
-	## One bold shape for each kind, so that you know it from across a room.
-	var top := Node3D.new()
-	top.position.y = h * 0.9
-	body.add_child(top)
-	var main: Color = info.color
-	match kind:
-		"husk":  # straw hat
-			Look.part(top, "tube", Vector3(r * 1.5, r * 0.75, 0.0), Vector3(0, r * 0.6, 0), Color(0.95, 0.8, 0.45))
-			Look.part(top, "ring", Vector3(r * 0.55, 0, r * 0.75), Vector3(0, r * 0.35, 0), Look.RED)
-		"skitter":  # crab claws and a spiked shell
-			for i in 3: Look.part(body, "tube", Vector3(r * 0.3, r * 0.8, 0.0), Vector3(0, h * 0.85, (i - 1) * r * 0.8), Look.WHITE)
-			for x in [-1, 1]: body.add_child(Look.board(Look.crescent(r * 0.7, r * 0.4, -0.6, 2.2), 0.12, main.lightened(0.2), Vector3(x * r * 0.9, h * 0.5, -r * 1.6), Vector3(PI / 2, 0, 0)))
-		"hexer":  # witch hat
-			Look.part(top, "tube", Vector3(r * 1.5, 0.06, r * 1.4), Vector3(0, r * 0.35, 0), main.darkened(0.4))
-			Look.part(top, "tube", Vector3(r * 0.75, r * 1.9, 0.0), Vector3(0, r * 1.2, 0), main.darkened(0.4), Vector3(0.2, 0, 0.15))
-			Look.part(body, "tube", Vector3(r * 1.35, h * 0.35, r * 0.7), Vector3(0, h * 0.2, 0), main.darkened(0.2))
-		"brute":  # horns and a club
-			for x in [-1, 1]: Look.part(top, "tube", Vector3(r * 0.25, r * 1.1, 0.0), Vector3(x * r * 0.5, r * 0.6, 0), Look.WHITE, Vector3(0, 0, -x * 0.45))
-			Look.part(weapon_arm, "tube", Vector3(r * 0.45, h * 0.4, r * 0.28), Vector3(0, -h * 0.1, -h * 0.55), Look.WOOD, Vector3(PI / 2, 0, 0))
-			Look.part(body, "ring", Vector3(r * 0.7, 0, r * 1.05), Vector3(0, h * 0.35, 0), Look.GOLD)
-		"bulwark":
-			Look.part(top, "tube", Vector3(r * 0.65, r * 0.9, r * 0.55), Vector3(0, r * 0.1, 0), Look.STEEL)
-			Look.part(top, "box", Vector3(r * 0.12, r * 0.9, r * 1.3), Vector3(0, r * 0.65, 0), Look.RED)
-		"oracle":  # a great eye with rays
-			for i in 7: Look.part(top, "tube", Vector3(r * 0.13, r * 0.9, 0.0), Vector3(sin((i - 3) * 0.5), cos((i - 3) * 0.5), 0) * r * 1.0, Look.GOLD, Vector3(0, 0, -(i - 3) * 0.5))
-			Look.part(top, "ball", Vector3(r * 0.5, r * 0.32, r * 0.2), Vector3(0, 0, -r * 0.45), Look.WHITE)
-			Look.part(top, "ball", Vector3.ONE * r * 0.2, Vector3(0, 0, -r * 0.6), Look.RED, Vector3.ZERO, 1.0)
-			Look.part(body, "tube", Vector3(r * 1.4, h * 0.4, r * 0.7), Vector3(0, h * 0.22, 0), main)
-		"wisp":  # a small ghost flame
-			Look.part(body, "tube", Vector3(r * 0.9, r * 2.0, 0.0), Vector3(0, h * 0.75 + r * 1.1, 0), main.lightened(0.2), Vector3(0.3, 0, 0), 1.2)
-		"keeper":  # ladder rungs on its back
-			for i in 5: Look.part(body, "box", Vector3(r * 2.6, 0.16, 0.16), Vector3(0, h * 0.45 + i * r * 0.55, r * 0.95), Look.GOLD)
-			for x in [-1, 1]: Look.part(body, "box", Vector3(0.18, h * 0.85, 0.18), Vector3(x * r * 1.1, h * 0.72, r * 0.95), Look.GOLD)
-		"bellringer":
-			Look.part(body, "tube", Vector3(r * 1.7, h * 0.5, r * 0.8), Vector3(0, h * 0.3, 0), Look.GOLD)
-			for x in [-1, 1]: Look.part(body, "tube", Vector3(r * 0.5, r * 0.7, r * 0.25), Vector3(x * r * 1.3, h * 0.55, 0), Look.GOLD.darkened(0.2))
-		"mother":
-			for i in 8:
-				var a := (i - 3.5) * 0.38
-				body.add_child(Look.board(Look.pts([0, r * 2.2, r * 0.22, r * 0.5, 0, 0, -r * 0.22, r * 0.5]), 0.08, Look.STEEL, Vector3(sin(a) * r * 0.8, h * 0.6 + cos(a) * r * 0.5, r * 0.7), Vector3(0, 0, -a)))
-		"mimic":
-			var box := Look.box_chest(0, 0.7)
-			box.scale = Vector3.ONE * 1.2
-			box.rotation.y = 0.0
-			body.add_child(box)
-			for i in 6: Look.part(body, "tube", Vector3(0.09, 0.28, 0.0), Vector3(-0.5 + i * 0.2, 0.85, -0.45), Look.WHITE)
-			Look.part(body, "box", Vector3(0.4, 0.06, 0.9), Vector3(0, 0.72, -0.8), Look.RED, Vector3(-0.3, 0, 0))
 
 func middle() -> Vector3:
 	return position + Vector3(0, height * 0.6, 0)
@@ -522,7 +455,7 @@ func break_shield() -> void:
 
 func look(dt: float) -> void:
 	flash -= dt
-	skin.emission = Color.WHITE if flash > 0.0 else status_glow()
+	skin.emission = Color.WHITE if flash > 0.0 else status_glow() if kind != "wisp" else info.color
 	var raise := 0.0
 	var warn := Color.BLACK
 	if state == "windup":
@@ -531,13 +464,34 @@ func look(dt: float) -> void:
 		warn = (RED if attack in UNPARRYABLE else ORANGE) * (1.0 + t * 3.0)
 		if kind in ["wisp", "skitter"]:
 			skin.emission = warn * 0.5
-			body.scale = Vector3.ONE * (1.0 + t * (0.7 if kind == "wisp" else 0.1))
-	elif kind == "skitter":
-		body.scale = Vector3.ONE
+			body.scale = Vector3.ONE * full * (1.0 + t * (0.7 if kind == "wisp" else 0.1))
+	elif kind in ["skitter", "wisp"]:
+		body.scale = Vector3.ONE * full
 	if state == "rest":
 		raise = -0.6
-	if kind == "hexer":
-		raise *= 0.25
+	if kind in ["hexer", "oracle", "stargazer", "thief"]:
+		raise *= 0.35
 	weapon_skin.emission = warn
 	weapon_arm.rotation.x = lerpf(weapon_arm.rotation.x, raise, minf(1.0, (26.0 if state == "rest" else 12.0) * dt))
 	body.rotation.x = lerpf(body.rotation.x, 0.35 if state == "stagger" else 0.8 if state == "air" else (-0.15 if state == "lunge" else 0.0), minf(1.0, 10.0 * dt))
+	stride(dt)
+
+func stride(dt: float) -> void:
+	## Legs that walk, an arm that swings and a head that looks at you.
+	var fast := Vector2(velocity.x, velocity.z).length()
+	var pace := clampf(fast / 4.0, 0.0, 1.0) if state not in ["frozen", "air"] else 0.0
+	step += dt * (3.0 + fast * 2.2 / maxf(0.6, height * 0.45)) * (1.0 if pace > 0.05 else 0.0)
+	var many := legs.size() > 2
+	for i in legs.size():
+		var side := 1.0 if (i % 2 == 0) != (many and i >= legs.size() / 2.0) else -1.0
+		var goal := sin(step + (0.0 if side > 0 else PI)) * pace * (0.65 if not many else 0.35)
+		if state == "lunge" and not many: goal = 0.7 * side
+		if many: legs[i].rotation.y = lerpf(legs[i].rotation.y, goal, minf(1.0, 16.0 * dt))
+		else: legs[i].rotation.x = lerpf(legs[i].rotation.x, goal, minf(1.0, 16.0 * dt))
+	if left_arm != null:
+		var up := weapon_arm.rotation.x * 0.8 if kind in ["mother", "weaver", "skitter", "brood", "pyre", "oracle"] else sin(step) * pace * 0.45
+		left_arm.rotation.x = lerpf(left_arm.rotation.x, up, minf(1.0, 14.0 * dt))
+	if kind in ["wisp", "hexer", "oracle", "stargazer"]: body.position.y = maxf(body.position.y, 0.0) if state == "rise" else 0.06 + sin(step * 0.3 + Time.get_ticks_msec() * 0.003) * 0.06
+	elif pace > 0.0 and state != "rise": body.position.y = absf(sin(step)) * 0.05 * full
+	if kind == "mimic" and head != null: head.rotation.x = lerpf(head.rotation.x, 0.5 if state == "windup" else -0.25 + absf(sin(step * 1.5)) * 0.4 * pace, minf(1.0, 14.0 * dt))
+	elif head != null: head.rotation.x = lerpf(head.rotation.x, -0.25 if state == "windup" else 0.35 if state == "stagger" else 0.0, minf(1.0, 8.0 * dt))

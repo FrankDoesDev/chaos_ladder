@@ -1,2 +1,4 @@
 .godot/
 old-save/
+__pycache__/
+art/reference/

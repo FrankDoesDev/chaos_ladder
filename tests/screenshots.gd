@@ -1,6 +1,6 @@
 extends SceneTree
 ## Opens a window briefly and saves pictures of each part of the game.
-## godot --path . --script res://tests/screenshots.gd -- <output folder> <world|menus|items|wilds|foes>
+## godot --path . --script res://tests/screenshots.gd -- <output folder> <world|menus|items|wilds|foes|hands|hero>
 
 const Save := preload("res://scripts/save.gd")
 const D := preload("res://scripts/data.gd")
@@ -165,7 +165,7 @@ func foes() -> void:
 		var e = game.spawn_enemy(k, Vector3(0, 0.05, -4)); e.state = "rest"; e.timer = 999.0
 		var far: float = maxf(2.6, e.height * 1.35)
 		await wait(0.05); e.position = Vector3(0, 0.05, 0); e.rotation.y = PI + 0.45
-		look_from(Vector3(0, 0.05, far), Vector3(0, e.height * 0.5, 0)); p.hand.visible = false
+		look_from(Vector3(0, 0.05, far), Vector3(0, e.height * 0.5, 0)); p.arm.visible = false; p.off_arm.visible = false
 		await wait(0.35); await snap("e_" + k)
 
 func items() -> void:
@@ -192,7 +192,7 @@ func items() -> void:
 		back.color = Color(0.2, 0.18, 0.28)
 		back.size = Vector2(1920, 1080)
 		layer.add_child(back)
-		var part: Array = keys.slice(0, 82) if page == 0 else keys.slice(82)
+		var part: Array = keys.slice(0, 98) if page == 0 else keys.slice(98)
 		for i in part.size():
 			var t := TextureRect.new()
 			t.texture = Thumbs.ready_made[part[i]]
@@ -202,3 +202,45 @@ func items() -> void:
 			layer.add_child(t)
 		await wait(0.2)
 		await snap("i%d_items" % page)
+
+func hands() -> void:
+	## Every weapon and off hand as you hold it.
+	begin(); p.hurt_safe = 9999.0; game.hud.visible = false; game.region = 1
+	game.new_world(false, true); game.arena.blocks = []; game.enemies = []; game.pickups = []
+	look_from(Vector3(0, 0.05, 6), Vector3(0, 1.2, 0))
+	var n := 0
+	for t in D.WEAPONS:
+		p.equip(D.make_item(5, 1.0, "weapon", 0, t, n % 4))
+		if n % 2: p.equip(D.make_item(5, 1.0, "gloves", 1))
+		p.equip(D.make_item(5, 1.0, "offhand", 0, D.OFFHANDS.keys()[n % 10], n % 4))
+		p.redress()
+		await wait(0.45); await snap("h_%02d_%s" % [n, t])
+		n += 1
+	for t in D.OFFHANDS:
+		p.equip(D.make_item(5, 1.0, "weapon", 0, "longsword", 2)); p.equip(D.make_item(5, 1.0, "offhand", 0, t, 2)); p.redress()
+		await wait(0.45); await snap("ho_" + t)
+
+func hero() -> void:
+	## All haircuts and all armor, from the front, the side and behind.
+	begin(); p.hurt_safe = 9999.0; game.hud.visible = false; game.region = 1
+	game.new_world(false, true); game.arena.blocks = []; game.enemies = []; game.pickups = []
+	look_from(Vector3(0, 0.05, 3.4), Vector3(0, 0.95, 0)); p.arm.visible = false; p.off_arm.visible = false
+	var shown := []
+	for page in 6:
+		for d in shown: d.queue_free()
+		shown = []
+		for i in 5:
+			var d = game.menus.Ui.Doll.new() if "Doll" in game.menus.Ui else load("res://scripts/doll.gd").new()
+			game.add_child(d)
+			var gear := {weapon = D.make_item(5, 1.0, "weapon", 0, D.WEAPONS.keys()[(page * 5 + i) % 14], 2)}
+			var look: Dictionary = game.save.look.duplicate()
+			look.hair = i; look.hair_color = (i * 2 + page) % 9; look.eyes = i; look.skin = i % 5
+			if page >= 2:
+				var style: String = D.SETS.keys()[(page - 2) * 2 + (0 if i < 2 else 1)] if i != 4 else D.SETS.keys()[(page - 2) * 2]
+				for slot in D.STYLED:
+					gear[slot] = D.make_item(5, 1.0, slot, 0); gear[slot].style = style
+			d.dress(gear, look)
+			d.position = Vector3((i - 2) * 1.15, 0.05, 0)
+			d.rotation.y = PI + [0.0, 0.5, 0.0, -0.5, PI][i] if page % 2 == 0 or page >= 2 else [0.4, 0.2, 0.0, -0.2, -0.4][i]
+			shown.append(d)
+		await wait(0.35); await snap("d_%d" % page)

@@ -3,6 +3,7 @@ extends CharacterBody3D
 
 const D := preload("res://scripts/data.gd")
 const Fx := preload("res://scripts/fx.gd")
+const Models := preload("res://scripts/models.gd")
 const Look := preload("res://scripts/look.gd")
 const Doll := preload("res://scripts/doll.gd")
 
@@ -320,14 +321,14 @@ func redress() -> void:
 	arm.add_child(held)
 	var look: Dictionary = game.save.look
 	var g: Array = Doll.worn(gear, look, "gloves")
-	for i in 2:
-		var hand: Node3D = Look.glove(g[0], g[1], g[2]) if g else Node3D.new()
-		if not g:
-			Look.part(hand, "ball", Vector3(0.05, 0.06, 0.05), Vector3.ZERO, Doll.SKIN[look.skin])
-			Look.part(hand, "tube", Vector3(0.05, 0.3, 0.07), Vector3(0, 0.2, 0), Color(0.93, 0.93, 0.97))
-		hand.scale = Vector3.ONE * 0.62
-		hand.rotation = Vector3(1.9, 0, 0)
-		hand.position = Vector3(0, -0.01, 0.06)
+	for i in 0 if third else 2:  # seen from behind, the body has its own hands
+		var colors := {skin = Models.paint(Doll.SKIN[look.skin])}
+		if g: colors = {main = Models.paint(g[1]), main2 = Models.paint(g[1].darkened(0.3)), accent = Models.paint(g[2]), gem = Fx.glow(g[2].lightened(0.3), 1.2)}
+		var hand := Models.build("fist_armored" if g else "fist_bare", colors)
+		if i == 1:
+			hand.scale.x = -1.0
+			hand.visible = Doll.twin(gear) or gear.has("offhand")
+			if gear.has("offhand") and gear.offhand.type in Doll.HANGING and not Doll.twin(gear): hand.rotation.x = -0.75  # the arm is held out straight
 		(arm if i == 0 else off_arm).add_child(hand)
 	if Doll.twin(gear) or gear.has("offhand"):
 		var left := Doll.left_hold(gear, blade_material)
@@ -341,7 +342,7 @@ func set_view(behind: bool) -> void:
 	third = behind
 	doll.visible = third
 	for a in [arm, off_arm]: a.reparent(grip if third else camera, false)
-	if third: redress()
+	redress()
 
 func arrange_orbit() -> void:
 	var count := mini(12, int(s("r_orbit") + 2 * s("orbit_two")))
@@ -1233,7 +1234,7 @@ func pose_left(dt: float, sway: Vector3) -> void:
 	var twin := Doll.twin(gear)
 	var goal := [Vector3(-0.44, -0.44, -0.72), Vector3(8, 18, 6)]
 	var quick := 12.0
-	if not twin and gear.has("offhand") and gear.offhand.type == "lantern": goal = [Vector3(-0.42, -0.2, -0.74), Vector3(8, 18, 6)]
+	if not twin and gear.has("offhand") and gear.offhand.type in Doll.HANGING: goal = [Vector3(-0.42, -0.2, -0.74), Vector3(8, 18, 6)]
 	if twin or off_dagger():
 		goal = mirror(REST)
 		var t := act_time / cut_length

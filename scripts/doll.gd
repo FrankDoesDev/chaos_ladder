@@ -3,12 +3,15 @@ extends Node3D
 
 const D := preload("res://scripts/data.gd")
 const Look := preload("res://scripts/look.gd")
+const Models := preload("res://scripts/models.gd")
+const Fx := preload("res://scripts/fx.gd")
 const Dangle := preload("res://scripts/dangle.gd")
 
 const HAIR := [Color(0.12, 0.1, 0.16), Color(0.95, 0.9, 0.95), Color(1, 0.82, 0.4), Color(0.9, 0.3, 0.3), Color(0.4, 0.6, 1), Color(1, 0.6, 0.8), Color(0.45, 0.85, 0.6), Color(0.6, 0.4, 0.9), Color(0.5, 0.3, 0.2)]
 const EYES := [Color(0.3, 0.6, 1), Color(0.9, 0.25, 0.3), Color(0.35, 0.85, 0.45), Color(1, 0.75, 0.2), Color(0.75, 0.4, 1), Color(0.4, 0.3, 0.25)]
 const SKIN := [Color(1, 0.87, 0.77), Color(0.93, 0.74, 0.58), Color(0.72, 0.5, 0.36), Color(0.45, 0.3, 0.22), Color(0.8, 0.85, 1)]
 const DYES := [null, Color(0.92, 0.2, 0.2), Color(1, 0.55, 0.15), Color(1, 0.85, 0.3), Color(0.35, 0.8, 0.4), Color(0.25, 0.75, 0.85), Color(0.25, 0.4, 0.95), Color(0.6, 0.3, 0.9), Color(1, 0.5, 0.75), Color(0.96, 0.95, 0.92), Color(0.14, 0.13, 0.18)]
+const HANGING := ["lantern", "censer", "bell"]  # held from above
 const HAIR_STYLES := ["Spiky", "Long", "Twin tails", "Short", "Ponytail"]
 
 var head: Node3D
@@ -29,16 +32,18 @@ func dress(gear: Dictionary, look: Dictionary, owned := {}, armed := false) -> v
 	torso = Node3D.new()
 	torso.position.y = 0.72
 	add_child(torso)
-	Look.part(torso, "tube", Vector3(0.14, 0.46, 0.18), Vector3(0, 0.22, 0), Color(0.93, 0.93, 0.97))
-	Look.part(torso, "tube", Vector3(0.2, 0.2, 0.15), Vector3(0, -0.02, 0), Color(0.2, 0.22, 0.4))
-	Look.part(torso, "tube", Vector3(0.06, 0.14, 0.06), Vector3(0, 0.5, 0), skin)
+	var flesh := {skin = Models.paint(skin)}
+	torso.add_child(Models.build("h_torso", flesh))
 	for x in [-1, 1]:
 		var leg := Node3D.new()
 		leg.position = Vector3(x * 0.1, 0.7, 0)
 		add_child(leg)
-		Look.part(leg, "tube", Vector3(0.07, 0.6, 0.09), Vector3(0, -0.32, 0), Color(0.2, 0.22, 0.4))
+		leg.add_child(Models.build("h_leg"))
 		var b := worn(gear, look, "boots")
-		if b.is_empty(): Look.part(leg, "box", Vector3(0.13, 0.1, 0.24), Vector3(0, -0.65, -0.04), Color(0.3, 0.2, 0.18))
+		if b.is_empty():
+			var shoe := Models.build("h_shoe")
+			shoe.position.y = -0.7
+			leg.add_child(shoe)
 		else:
 			var boot := Look.boot(b[0], b[1], b[2])
 			boot.position.y = -0.7
@@ -47,9 +52,12 @@ func dress(gear: Dictionary, look: Dictionary, owned := {}, armed := false) -> v
 		var arm := Node3D.new()
 		arm.position = Vector3(x * 0.24, 0.42, 0)
 		torso.add_child(arm)
-		Look.part(arm, "tube", Vector3(0.05, 0.5, 0.065), Vector3(0, -0.24, 0), Color(0.93, 0.93, 0.97))
+		arm.add_child(Models.build("h_arm"))
 		var g := worn(gear, look, "gloves")
-		if g.is_empty(): Look.part(arm, "ball", Vector3.ONE * 0.065, Vector3(0, -0.5, 0), skin)
+		if g.is_empty():
+			var hand := Models.build("h_hand", flesh)
+			hand.position.y = -0.44
+			arm.add_child(hand)
 		else:
 			var glove := Look.glove(g[0], g[1], g[2])
 			glove.position.y = -0.46
@@ -101,17 +109,27 @@ static func left_hold(gear: Dictionary, blade: Material) -> Node3D:
 		"dagger":
 			off.rotation.x = -PI / 2
 			off.position = Vector3(0, 0, -0.08)
-			off.scale = Vector3.ONE * 0.95
+			off.scale = Vector3.ONE * 0.72
 		"lantern":
 			root.free()
 			root = Dangle.new()
-			root.position = Vector3(0, -0.05, -0.05)
+			root.position = Vector3(0, -0.04, -0.07)
 			off.position.y = -0.24
 			off.scale = Vector3.ONE * 0.75
 		"shield": off.position = Vector3(0, 0.04, -0.12)
 		"orb": off.position = Vector3(0, 0.24, -0.05)
 		"fan": off.position = Vector3(0, 0.14, -0.04)
 		"grimoire": off.position = Vector3(0, 0.16, -0.05)
+		"bell": off.position = Vector3(0, -0.12, 0)
+		"skull":
+			off.position = Vector3(0, 0.2, -0.05)
+			off.rotation.y = PI - 0.5  # it likes to look at you
+		"banner": off.position = Vector3(0, 0.12, 0)
+		"censer":
+			root.free()
+			root = Dangle.new()
+			root.position = Vector3(0, -0.04, -0.07)
+			off.position.y = -0.3
 	root.add_child(off)
 	return root
 
@@ -129,26 +147,9 @@ func build_head(skin: Color, hair: Color, eyes: Color, style: int, hat: Array) -
 	head = Node3D.new()
 	head.position = Vector3(0, 0.76, 0)
 	torso.add_child(head)
-	Look.part(head, "ball", Vector3(0.25, 0.26, 0.24), Vector3.ZERO, skin)
-	for x in [-1, 1]:  # big anime eyes
-		Look.part(head, "ball", Vector3(0.06, 0.085, 0.03), Vector3(x * 0.1, -0.02, -0.215), Color(0.1, 0.07, 0.12), Vector3(0, -x * 0.35, 0))
-		Look.part(head, "ball", Vector3(0.046, 0.062, 0.03), Vector3(x * 0.099, -0.035, -0.225), eyes, Vector3(0, -x * 0.35, 0), 0.4)
-		Look.part(head, "ball", Vector3.ONE * 0.02, Vector3(x * 0.085, 0.01, -0.25), Color.WHITE, Vector3.ZERO, 0.8)
-		Look.part(head, "box", Vector3(0.1, 0.018, 0.02), Vector3(x * 0.1, 0.1, -0.225), hair.darkened(0.3), Vector3(0, -x * 0.35, x * 0.15))
-	Look.part(head, "box", Vector3(0.05, 0.012, 0.01), Vector3(0, -0.14, -0.21), Color(0.7, 0.3, 0.3))
-	Look.part(head, "ball", Vector3(0.275, 0.26, 0.265), Vector3(0, 0.06, 0.05), hair)
-	for i in 5:  # bangs
-		Look.part(head, "tube", Vector3(0.0, 0.2, 0.07), Vector3((i - 2) * 0.095, 0.13 - absf(i - 2) * 0.02, -0.22 + absf(i - 2) * 0.03), hair, Vector3(-0.2, 0, (i - 2) * 0.12))
-	match style:
-		0: for i in 9: Look.part(head, "tube", Vector3(0.11, 0.3, 0.0), Vector3(sin(i * 0.7) * 0.18, 0.16 + (i % 3) * 0.05, 0.1 + cos(i * 0.7) * 0.12), hair, Vector3(0.9 + cos(i * 0.7) * 0.5, 0, -sin(i * 0.7) * 1.0)) if hat.is_empty() or i % 3 == 0 else null
-		1: Look.part(head, "tube", Vector3(0.2, 0.75, 0.25), Vector3(0, -0.28, 0.13), hair)
-		2: for x in [-1, 1]:
-			Look.part(head, "ball", Vector3.ONE * 0.09, Vector3(x * 0.27, 0.1, 0.05), hair)
-			Look.part(head, "tube", Vector3(0.02, 0.65, 0.1), Vector3(x * 0.36, -0.22, 0.07), hair, Vector3(0, 0, x * 0.2))
-		3: for x in [-1, 1]: Look.part(head, "ball", Vector3(0.08, 0.17, 0.15), Vector3(x * 0.22, -0.06, 0.03), hair)
-		4:
-			Look.part(head, "ball", Vector3.ONE * 0.1, Vector3(0, 0.2, 0.26), hair)
-			Look.part(head, "tube", Vector3(0.02, 0.75, 0.12), Vector3(0, -0.12, 0.4), hair, Vector3(-0.25, 0, 0))
+	var dark := Models.paint(hair.darkened(0.35))
+	head.add_child(Models.build("h_head", {skin = Models.paint(skin), iris = Fx.glow(eyes, 0.5), hair2 = dark}))
+	head.add_child(Models.build("hair_%d%s" % [style, "" if hat.is_empty() else "_hat"], {hair = Models.paint(hair), hair2 = dark, accent = Models.paint(hat[2] if not hat.is_empty() else Color(0.9, 0.25, 0.3))}))
 	if not hat.is_empty(): head.add_child(Look.helm(hat[0], hat[1], hat[2]))
 
 func pose(dt: float, p) -> void:
