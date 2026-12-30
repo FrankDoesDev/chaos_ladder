@@ -1,6 +1,6 @@
 extends SceneTree
 ## Checks the rules, then a bot climbs until it dies.
-## godot --headless --fixed-fps 60 --path . --script res://tests/bot.gd -- <seed> <first weapon> <art level> <rules|moves|loot|wild|kin|unlocks|saves|music|floors|still|pound|climb>
+## godot --headless --fixed-fps 60 --path . --script res://tests/bot.gd -- <seed> <first weapon> <art level> <rules|moves|loot|wild|kin|unlocks|saves|music|floors|still|pound|secrets|threats|holds|climb>
 
 const Save := preload("res://scripts/save.gd")
 const D := preload("res://scripts/data.gd")
@@ -264,12 +264,21 @@ func loot() -> void:
 	check(tally[0] > tally[1] and tally[1] > tally[2] and tally[2] > tally[3] and tally[3] > tally[4] and tally[4] > 0, "rarities fall off: %s" % [tally])
 
 func kin() -> void:
-	## All the pages, then every enemy alone against you: it attacks and can be slain.
+	## All the pages, then the tricks of single enemies.
 	await begin(); D.depth = 99
 	await pages()
 	for x in game.summons.duplicate(): game.lose_summon(x)
 	bare(); game.changes = []; game.delayed = []; await ticks(300)  # whatever those relics threw has to land first
-	for k in D.ENEMIES:
+	await tricks()
+
+func foes1() -> void: await foes(0)
+func foes2() -> void: await foes(1)
+func foes3() -> void: await foes(2)
+func foes(part: int) -> void:
+	## Every enemy alone against you: it attacks and can be slain. In three parts, side by side.
+	await begin(); D.depth = 99
+	bare(); game.changes = []
+	for k in D.ENEMIES.keys().filter(func(x): return D.ENEMIES.keys().find(x) % 3 == part):
 		await fresh(); p.hp = p.max_hp
 		game.floor_number = 10
 		var e = game.spawn_enemy(k, Vector3(0, 0.1, -6))
@@ -283,7 +292,6 @@ func kin() -> void:
 		elif k not in ["wisp", "mimic"]: check(was.has("windup") or was.has("lunge"), "%s attacks: %s, dead %s, mode %s, speed %.2f" % [k, was.keys(), not is_instance_valid(e) or e.dead, game.mode, Engine.time_scale])
 		if is_instance_valid(e) and not e.dead: game.kill_enemy(e, "blade")
 		await ticks(3)
-	await tricks()
 
 func tricks() -> void:
 	## What each of the newer enemies does that the others do not.
@@ -717,9 +725,10 @@ func saves() -> void:
 	usual(7)
 	for i in 5: p.bag.append(D.make_item(7, 1.0))
 	p.runes = ["twin"]; p.powers[1] = {id = "gale", level = 2, wait = 0.0, runes = ["fire"]}
+	game.floor_number = 7; game.changes = ["giants"]; p.refresh()  # as climbing does
 	p.gold = 321; p.flasks = 1; p.hp = p.max_hp * 0.4; p.wounds = p.max_hp * 0.25
-	game.kills = 40; game.run_time = 500.0; game.changes = ["giants"]
-	game.floor_number = 7; game.load_floor()
+	game.kills = 40; game.run_time = 500.0; 
+	game.load_floor()
 	var note := floor_note()
 	var kit := var_to_str([p.gear, p.bag, p.relics, p.runes, p.powers, p.gold, p.flasks])
 	var hp: float = p.hp; var wounds: float = p.wounds; var most: float = p.max_hp
@@ -1249,3 +1258,402 @@ func pages() -> void:
 	check(game.pickups.size() == at and p.bag.size() == p.BAG_SIZE, "a full bag refuses loot")
 	game.scrap_common(); check(p.bag.all(func(x): return x.rarity > 1 or D.item_worth(x) > D.item_worth(p.rival(x))), "scrapping the weak keeps the rest")
 	bare(); game.changes = []; p.refresh()
+
+# --- The great secrets and what the tower sends (v0.11.0) ---
+
+func opened(floor_number: int) -> void:
+	## A quiet room on this floor, with everything open that opens below it.
+	await begin()
+	game.floor_number = floor_number
+	game.changes = []
+	game.load_floor()
+	quiet_floor()
+	game.dread.tide = {}
+	game.dread.face = -1
+	p.relics = {}
+	p.bag = []
+	p.refresh()
+
+func deeds(list: Array) -> void:
+	for d in list: game.deep.deed(d)
+
+func secrets() -> void:
+	const S := preload("res://scripts/secrets.gd")
+	await begin()
+	var deep = game.deep
+	check(deep.state.open.is_empty() and not game.menus.tabs().any(func(t): return t[0] == "secrets"), "nothing gives the secrets away at first")
+	for i in 5:  # one after every fifth floor
+		game.floor_number = 5 * (i + 1)
+		deep.arrive()
+		check(deep.state.open.size() == i, "secret %d waits for its boss" % (i + 1))
+		check(deep.boss_down() == S.ORDER[i], "%s opens after floor %d" % [S.ORDER[i], game.floor_number])
+	check(game.save.secrets.size() == 5 and game.menus.tabs().any(func(t): return t[0] == "secrets"), "the secrets page is there")
+	# Forms
+	await opened(6)
+	deep = game.deep
+	check(deep.has("forms") and not deep.has("stray") and deep.state.forms.size() == 2, "floor 6 has forms, and only forms")
+	for id in S.ENDS:
+		quiet_floor()
+		p.hurt_safe = 0.0; p.dashes = 0.5; p.mana = 10.0; p.stamina = 10.0; p.wounds = 20.0; p.hp = p.max_hp - 40.0
+		p.powers[1] = {id = "meteor", level = 1, wait = 9.0, runes = []}
+		var foes := [tough(Vector3(0, 0, -2.5)), tough(Vector3(1.5, 0, -4))]
+		await ticks(3)
+		var before: float = foes[0].hp + foes[1].hp
+		var far: float = foes[1].flat_gap(p)
+		deep.state.forms = [{steps = ["dash", "cut", "jump"], end = id, uses = 0}]
+		deep.form_wait = {}
+		deeds(["dash", "cut", "jump"])
+		match id:
+			"veil": check(p.hurt_safe > 0.8, "veil hides you")
+			"second_wind": check(p.dashes >= 1.4 and p.mana > 20.0 and p.stamina == 100.0, "second wind gives back")
+			"recall": check(p.powers[1].wait < 5.0, "recall shortens a wait")
+			"closure": check(p.wounds < 20.0 and p.hp > p.max_hp - 40.0, "closure closes wounds")
+			"beckon": check(game.summons.any(func(s): return s.kind == "blade"), "beckon calls a blade")
+			"winter": check(foes[0].state == "frozen", "winter freezes")
+			"echo": check(deep.echo_cuts == 3, "afterimage waits for the next cuts")
+			"undertow":
+				check(foes[0].exposed_left > 3.0, "undertow exposes")
+				await ticks(20)
+				check(foes[1].flat_gap(p) < far - 0.5, "undertow pulls")
+			_:
+				await ticks(60)
+				check(foes[0].hp + foes[1].hp < before, "%s hurts" % id)
+		check(deep.state.forms[0].uses == 1 and deep.form_wait[0] > 3.0, "%s counts and rests" % id)
+		for s in game.summons.duplicate(): game.lose_summon(s)
+	deep.form_wait = {}
+	deep.state.forms = [{steps = ["dash", "cut", "jump"], end = "veil", uses = 0}, {steps = ["jump", "power", "cut"], end = "veil", uses = 0}]
+	deep.done = []
+	deeds(["dash", "cut", "jump", "power", "cut"])
+	check(deep.state.forms[1].uses == 1, "the end of one form begins the next")
+	deep.form_wait = {}; deep.done = []
+	deeds(["dash", "cut"]); deep.last_deed -= 3.0; deeds(["jump"])
+	check(deep.state.forms[0].uses == 1, "too slow is no form")
+	check(S.steps_worth(["cut", "cut", "cut"]) < S.steps_worth(["cut", "cut", "dash"]) and S.steps_worth(["cut", "jump", "dash"]) < S.steps_worth(["parry", "jump", "dash"]), "harder forms are stronger")
+	check(S.strength({steps = ["cut", "dash", "jump"], uses = 200}) > S.strength({steps = ["cut", "dash", "jump"], uses = 0}) * 1.4, "practice pays")
+	# By hand: a real cut, dash and jump
+	quiet_floor()
+	tough(Vector3(0, 0, -2))
+	deep.state.forms = [{steps = ["cut", "dash", "jump"], end = "veil", uses = 0}]; deep.form_wait = {}; deep.done = []
+	await ticks(3)
+	p.dashes = 2.0
+	p.press_attack(); p.holding = false
+	await ticks(22)
+	p.dash(); await ticks(14)
+	p.jump(); await ticks(4)
+	check(deep.state.forms[0].uses == 1, "a form done with real moves (%s)" % [deep.done])
+	# The stray
+	await opened(11)
+	deep = game.deep
+	await ticks(60)
+	check(is_instance_valid(deep.beast) and deep.beast in game.summons, "the stray comes")
+	for want in [["weapon", "fang"], ["helm", "hide"], ["ring", "spark"]]:
+		p.bag = [D.make_item(5, 0.0, want[0], 0, "", 2)]
+		var was: int = deep.state.stray[want[1]]
+		deep.feed(0)
+		check(deep.state.stray[want[1]] == was + 3 and p.bag.is_empty(), "%s feeds its %s" % [want[0], want[1]])
+	check(deep.state.stray.traits.size() == 1, "it grows")
+	for i in 40: p.bag = [D.make_item(5, 0.0, "weapon", 0, "", 2)]; deep.feed(0)
+	check(deep.state.stray.traits.size() == 4 and deep.state.stray.traits.slice(0, 3).filter(func(t): return S.TRAITS[t][2] == "fang").size() >= 2, "fed with blades it learns to bite (%s)" % [deep.state.stray.traits])
+	deep.state.stray.traits = S.TRAITS.keys().slice(0, 9)
+	deep.beast.dress()
+	var foe = tough(Vector3(0, 0, -7))
+	p.imbue("frost")
+	var hp: float = foe.hp
+	await ticks(200)
+	check(foe.hp < hp, "it fights")
+	check(foe.target() == deep.beast or foe.position.distance_to(deep.beast.position) > foe.position.distance_to(p.position) + 5.0, "a loyal stray is hit instead of you")
+	p.relics = {whetstone = 1}; p.refresh()
+	for x in game.enemies.duplicate(): game.kill_enemy(x, "none")
+	deep.beast.hp = deep.beast.full
+	var damage: float = p.s("damage")
+	deep.swallow("whetstone")
+	check(not p.relics.has("whetstone") and p.s("damage") > damage + 0.09, "a relic in its belly counts twice")
+	deep.beast.hp = -1.0
+	await ticks(3)
+	check(p.s("damage") < damage - 0.09 and deep.beast_wait > 30.0, "and not at all while it is down")
+	deep.beast_wait = 0.0
+	await ticks(3)
+	check(is_instance_valid(deep.beast) and p.s("damage") > damage + 0.09, "until it is back")
+	deep.give_back(0)
+	check(p.relics.has("whetstone"), "it gives a relic back")
+	# The loom
+	await opened(16)
+	deep = game.deep
+	check(deep.state.threads.size() == 2 and not deep.has("domain"), "two threads on floor 16")
+	p.powers[0] = {id = "firebolt", level = 1, wait = 0.0, runes = []}
+	for t in deep.state.threads: t.slot = -1
+	p.refresh()
+	var mana: float = p.max_mana
+	for id in S.DEEDS:
+		quiet_floor()
+		tough(Vector3(0, 0, -5))
+		deep.state.threads[0] = {deed = id, slot = 0}
+		deep.thread_wait = {}
+		p.refresh()
+		p.mana = p.max_mana
+		var casts: int = game.books
+		match id:
+			"parry": p.parry(null)
+			"dodge": p.dashes = 2.0; p.dash(); p.take_hit(5.0, Vector3(0, 0, -2), true)
+			"hurt": p.hurt_safe = 0.0; p.dash_left = 0.0; p.take_hit(1.0, Vector3(0, 0, -2), false)
+			"brink": p.hurt_safe = 0.0; p.dash_left = 0.0; p.hp = p.max_hp * 0.34; p.take_hit(p.max_hp * 0.06, Vector3(0, 0, -2), false)
+			"pound": p.land_plunge()
+			"kills": for i in 5: game.kill_enemy(dummy("husk", Vector3(i, 0, 5)), "blade")
+			"form":
+				deep.state.forms[0] = {steps = ["dash", "jump", "cut"], end = "veil", uses = 0}; deep.form_wait = {}; deep.done = []
+				deeds(["dash", "jump", "cut"])
+			_: deep.event(id)
+		check(game.books == casts + 1 and p.powers[0].wait <= 0.0, "a thread casts when: %s" % id)
+		deep.event(id)
+		check(game.books == casts + 1, "and then rests (%s)" % id)
+	check(is_equal_approx(p.max_mana, mana - S.THREAD_COST), "a thread costs mana")
+	# The domain
+	await opened(21)
+	deep = game.deep
+	for r in S.RULES: for c in S.PRICES:
+		if r == "mirrors" and c == "mute": continue
+		quiet_floor()
+		for i in 2: tough(Vector3(i * 2 - 1, 0, -2.2))
+		await ticks(2)
+		p.gold = 100; p.act = "ready"; p.hurt_safe = 0.0; p.dash_left = 0.0; p.dashes = 2.0
+		p.powers[0] = {id = "firebolt", level = 1, wait = 0.0, runes = []}
+		deep.state.rule = r; deep.state.price = c; deep.state.charge = 100.0
+		check(deep.open_domain() and deep.place.rule == r and deep.state.charge == 0.0, "the domain opens (%s, %s)" % [r, c])
+		if c == "mute": check(not p.cast(0), "silence")
+		if c == "rooted": p.dash(); check(p.dash_left <= 0.0, "no dashes")
+		if c == "open_guard": p.press_guard(); check(p.parry_left <= 0.0, "no parries")
+		if r == "still": check(deep.pace(game.enemies[0]) == 0.5, "still water slows")
+		if r == "mirrors":
+			var bolts: int = game.shots.size()
+			p.cast(0); await ticks(25)
+			check(game.delayed.size() + game.shots.size() >= bolts, "mirrors cast")
+		var gold: int = p.gold
+		p.hp = p.max_hp * 0.6; p.wounds = p.max_hp * 0.3
+		p.press_attack(); p.holding = false
+		await ticks(30)
+		if c == "coin": check(p.gold < gold, "cuts cost gold")
+		if r == "open_vein" and c != "toll": check(p.wounds < p.max_hp * 0.3, "cuts close wounds")
+		if r == "verdict":
+			var e = game.enemies[0]
+			e.hp = e.max_hp * 0.21
+			game.hurt_enemy(e, e.max_hp * 0.03, "blade", 0.0)
+			check(e.dead, "a verdict")
+		p.position = Vector3(40, 0, 0)
+		deep.tick(0.01)
+		check(deep.place.is_empty(), "it closes when you step out")
+	check(not deep.open_domain(), "and must fill again")
+	# Broken laws
+	await opened(26)
+	deep = game.deep
+	check(deep.has("laws") and (deep.state.broken.size() == 1 or deep.state.choices.size() == 3), "a law to break")
+	for id in S.LAWS:
+		quiet_floor()
+		deep.state.broken = []
+		deep.state.choices = [id]
+		p.gear = {weapon = D.make_item(5, 0.0, "weapon", 0, "longsword", 1)}
+		p.relics = {whetstone = 3, feather = 1}
+		p.powers[0] = {id = "firebolt", level = 1, wait = 0.0, runes = []}
+		p.refresh()
+		p.hp = p.max_hp; p.mana = p.max_mana; p.wounds = 0.0
+		var had: float = p.s("damage")
+		var move: float = p.s("move")
+		deep.break_law(id)
+		check(deep.broke(id) and deep.state.choices.is_empty(), "%s is broken" % id)
+		match id:
+			"one_many": check(p.s("damage") > had + 0.2 and p.s("move") < move, "one counts as many, singles do not count")
+			"no_end":
+				var a = tough(Vector3(0, 0, -2)); var b = tough(Vector3(6, 0, 6))
+				await ticks(2)
+				p.press_attack(); p.holding = false
+				await ticks(35)
+				check(a.hp < a.max_hp and b.hp < b.max_hp, "a cut hits everyone")
+			"unfinished":
+				var cost: float = p.power_cost(p.powers[0]); p.mana = 99.0
+				p.cast(0); await ticks(20)
+				check(p.powers[0].wait <= 0.0 and p.power_cost(p.powers[0]) > cost * 1.5, "no wait, but dearer (%s, %.1f to %.1f)" % [p.powers[0], cost, p.power_cost(p.powers[0])])
+			"every_color":
+				p.equip(D.make_item(5, 0.0, "helm", 0, "", 3))
+				check(p.set_count.is_empty() or p.set_count.values()[0] >= 3, "a set counts two more")
+			"the_dead":
+				for s in game.summons.duplicate(): if s.kind != "stray": game.lose_summon(s)
+				for i in 14: game.kill_enemy(dummy("husk", Vector3(i % 4, 0, 4)), "blade")
+				check(game.summons.any(func(s): return s.kind == "wolf"), "the dead rise")
+			"wages":
+				var might: float = p.might()
+				p.wounds = p.max_hp * 0.5
+				check(p.might() > might + 0.4, "wounds are strength")
+			"quick":
+				var e = game.spawn_enemy("husk", Vector3(0, 0, -5))
+				await ticks(60)
+				p.dashes = 2.0; p.dash()
+				await ticks(2)
+				var at: Vector3 = e.position
+				await ticks(12)
+				check(e.position.distance_to(at) < 0.05, "time stands still while you dash")
+			"late":
+				p.hurt_safe = 0.0
+				p.take_hit(p.max_hp * 0.3, Vector3(0, 0, -2), false)
+				check(p.hp > p.max_hp * 0.95 and deep.owed > 0.0, "pain comes later")
+				await ticks(240)
+				check(p.hp < p.max_hp * 0.9, "but it comes")
+	# Saved with the climb
+	game.keep_run(77)
+	game.save.write()
+	var kept: Dictionary = game.save.run.duplicate(true)
+	var again = Save.new(game.save.slot)
+	check(again.secrets.size() == 5 and again.run.secret_state.broken == kept.secret_state.broken, "secrets are saved")
+	game.secret_state = S.fresh()
+	game.resume_run()
+	p = game.player
+	p.bot = true
+	check(game.deep.has("laws") and game.deep.state.threads.size() == 4 and game.deep.state.forms.size() == 4, "and come back")
+	for id in S.ORDER:  # every page opens
+		game.menus.secret = id
+		game.menus.tab.sheet = "secrets"
+		game.set_mode("sheet")
+		check(game.menus.page_items().size() > 5, "the page of %s" % id)
+	game.set_mode("play")
+
+func threats() -> void:
+	const T := preload("res://scripts/threats.gd")
+	for id in T.LIST:
+		await begin()
+		check(not game.dread.meets(id), "%s is not there yet" % id)
+	# The Magpie
+	await opened(6)
+	var dread = game.dread
+	check("magpie" in dread.state.told, "the Magpie comes on floor 6")
+	p.relics = {whetstone = 4, feather = 1}; p.refresh()
+	var e = game.spawn_enemy("magpie", Vector3(0, 0, -5))
+	p.hurt_safe = 0.0
+	p.take_hit(1.0, e.position, true, e)
+	check(p.relics.whetstone == 1 and dread.state.nest == {whetstone = 3} and e.flees, "it steals what you have most of, and runs")
+	e.state = "chase"; e.leaving = 0.01
+	await ticks(3)
+	check(game.enemies.is_empty() and dread.state.nest == {whetstone = 3}, "it gets away with it")
+	game.floor_number = 7
+	game.load_floor()
+	check(dread.bird or game.is_boss_floor(), "and is back on the next floor")
+	game.arena.rooms.filter(func(r): return r.kind == "exit").map(func(r): game.enter_room(r))
+	check(game.room.waves[0].has("magpie"), "in the fight for the way up at the latest")
+	quiet_floor()
+	e = game.spawn_enemy("magpie", Vector3(0, 0, -5))
+	game.kill_enemy(e, "blade")
+	check(p.relics.whetstone == 4 and dread.state.nest.is_empty(), "its death gives everything back")
+	# Rust
+	await opened(11)
+	dread = game.dread
+	p.gear = {weapon = D.make_item(5, 0.0, "weapon", 0, "longsword", 1), helm = D.make_item(5, 0.0, "helm", 0, "", 2)}
+	p.refresh()
+	var mite = game.spawn_enemy("mite", Vector3(0, 0, -3))
+	var sharp: float = p.weapon_damage()
+	for i in 12: p.hurt_safe = 0.0; p.hp = p.max_hp; p.take_hit(0.5, mite.position, true, mite)
+	check(not p.gear.has("helm") and p.gear.has("weapon") and p.gear.weapon.rust == 3, "rust eats armor, never the weapon in your hand")
+	check(p.weapon_damage() < sharp * 0.6, "a rusty blade cuts badly")
+	p.gold = 9999
+	game.anvil = null
+	dread.clean(p.gear.weapon); p.refresh()
+	check(is_equal_approx(p.weapon_damage(), sharp), "clean, it is as good as new")
+	p.gear.weapon.rust = 2; dread.boss_down()
+	check(not p.gear.weapon.has("rust"), "a fallen boss takes the rust along")
+	# The dark
+	await begin()
+	game.floor_number = 16
+	game.load_floor()
+	dread = game.dread
+	check(not dread.tide.is_empty(), "the dark climbs floor 16")
+	p.hurt_safe = 9999.0
+	var exit: Dictionary = game.arena.rooms.filter(func(r): return r.kind == "exit")[0]
+	check(exit.id not in dread.tide.order, "the way up stays")
+	var health: float = p.max_hp
+	var here = game.arena.room_at(p.position)
+	dread.tide.order.erase(here.id); dread.tide.order.push_front(here.id)
+	game.add_pickup("relic", "whetstone", p.position + Vector3(1, 0, 0))
+	dread.tide.time = 0.01
+	await ticks(150)
+	check(dread.eaten(here) and p.max_hp < health * 0.99, "standing in the dark hollows you out")
+	check(not game.pickups.any(func(x): return x.kind == "relic" and game.arena.room_at(x.position) == here), "it takes what lies there")
+	var hollow: float = dread.state.hollow
+	for i in 60: dread.swallow_next()
+	check(dread.tide.order.is_empty() and not dread.eaten(exit), "everything goes but the way up")
+	dread.boss_down()
+	check(dread.state.hollow < hollow, "a boss closes the hollow")
+	# Your double
+	await opened(21)
+	dread = game.dread
+	p.powers = [{id = "firebolt", level = 2, wait = 0.0, runes = ["giant"]}, {id = "mend", level = 1, wait = 0.0, runes = []}, null, null]
+	e = game.spawn_enemy("you", Vector3(0, 0, -4))
+	e.leaving = 40.0
+	await ticks(60)
+	for i in 2: p.hurt_safe = 0.0; p.dash_left = 0.0; p.hp = p.max_hp; p.take_hit(1.0, e.position, false, e)
+	check(p.powers == [null, null, null, null] and dread.state.taken.size() == 2 and e.info.attacks.size() == 5, "it takes your powers and uses them")
+	check(D.ENEMIES.you.attacks.size() == 3, "the next one starts anew")
+	game.kill_enemy(e, "blade")
+	check(p.powers[0].id == "firebolt" and p.powers[0].runes == ["giant"] and p.powers[1].id == "mend", "you get them back as they were")
+	e = game.spawn_enemy("you", Vector3(0, 0, -4))
+	p.hurt_safe = 0.0; p.take_hit(1.0, e.position, false, e)
+	e.leaving = 0.01
+	await ticks(3)
+	check(game.enemies.is_empty() and dread.state.taken.size() == 1, "it leaves with one")
+	game.floor_number = 22
+	game.load_floor()
+	check(dread.face >= 0, "and is back on the next floor")
+	# What the tower learns
+	await opened(26)
+	dread = game.dread
+	var weak := []
+	for i in 4:
+		dread.state.dealt = {blade = 900.0, power = 100.0}
+		dread.study()
+		weak.append(dread.resists("blade"))
+	check(weak == [0.7, 0.55, 0.45, 0.45] and dread.resists("power") == 1.0, "it learns your cuts, up to a point %s" % [weak])
+	dread.state.dealt = {blade = 100.0, power = 900.0}
+	dread.study()
+	check(dread.resists("blade") == 1.0 and dread.resists("tick") == 0.7, "it forgets when you change")
+	dread.state.dealt = {blade = 100.0, power = 100.0, summon = 100.0}
+	dread.study()
+	check(dread.state.learned.is_empty(), "it cannot learn somebody who does everything")
+	check(dread.notes() is Array, "notes")
+
+func holds() -> void:
+	## Capes stay behind you, and no hand or forearm goes through the body, whatever you do.
+	await begin()
+	p.third = true
+	var bad := {}
+	for w in D.WEAPONS:
+		p.gear = {weapon = D.make_item(3, 0.0, "weapon", 0, w, 1), cape = D.make_item(3, 0.0, "cape", 0, "", 1)}
+		p.refresh(); p.redress()
+		quiet_floor()
+		await ticks(3)
+		for move in ["rest", "guard", "cut", "walk"]:
+			p.guarding = move == "guard"
+			p.wish = Vector2(0, 1) if move == "walk" else Vector2.ZERO
+			if move == "guard": p.press_guard()
+			if move == "cut": p.press_attack(); p.holding = false
+			for i in 24:
+				await physics_frame
+				p.doll.pose(1.0 / 60.0, p)
+				if p.doll.cape != null and p.doll.cape.rotation.x > -0.05: bad["%s cape while %s" % [w, move]] = true
+				var into: Transform3D = p.doll.torso.global_transform.affine_inverse()
+				for hand in p.doll.fists:
+					if hand == null: continue
+					var at: Vector3 = into * hand.global_position
+					# the chest as an oval post
+					if at.y > 0.05 and at.y < 0.5 and pow(at.x / 0.13, 2) + pow(at.z / 0.085, 2) < 1.0: bad["%s hand while %s at %s" % [w, move, at.snapped(Vector3.ONE * 0.01)]] = true
+			p.guarding = false
+			p.wish = Vector2.ZERO
+			await ticks(10)
+	check(bad.is_empty(), "nothing goes through you: %s" % [bad.keys().slice(0, 12)])
+	# The ladder, rung by rung
+	quiet_floor()
+	game.watch_climb = true
+	var was: int = game.floor_number
+	game.next_ladder = {danger = 1, hidden = false, scar = "", changes = [], prize = "none"}
+	var l = game.add_pickup("ladder", game.next_ladder, Vector3(0, 0, -2))
+	game.ladder_used = l
+	game.go_up()
+	check(not p.ladder.is_empty() and game.floor_number == was, "you take hold of the ladder")
+	for i in 400:
+		await physics_frame
+		if game.floor_number > was: break
+	check(game.floor_number == was + 1 and p.ladder.is_empty(), "and climb to the next floor")

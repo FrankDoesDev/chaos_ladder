@@ -129,7 +129,7 @@ func menus() -> void:
 func wilds() -> void:
 	## Ladders, events, special rooms, records.
 	for i in 7: game.save.enter_score({score = 21400 - i * 2650, floor = 14 - i, kills = 340 - i * 31, time = 2400 - i * 200, weapon = "Moonlit Katana of Thorns", omen = game.Wild.OMENS.keys()[i * 2]})
-	begin(); p.hurt_safe = 9999.0
+	begin(); p.hurt_safe = 9999.0; p.bot = true
 	game.omen = "o_giants"; game.scars = ["limp", "marked"]; game.nerve = 2.75; game.score = 12840.0; p.refresh()
 	game.floor_number = 7; game.changes = ["ice", "thin"]; game.load_floor(); await wait(0.6)
 	p.position = game.arena.exit_room().center + Vector3(0, 0.1, 1.0); await wait(0.4)
@@ -378,3 +378,59 @@ func close() -> void:
 			d.rotation.y = PI + [0.35, -1.2, PI + 0.4][n]; await wait(0.12); await snap("k_%d_%d" % [i, n])
 		d.rotation.y = PI + 0.25; p.position = Vector3(0, 0.05, 1.0); look_from(Vector3(0, 0.05, 0.95), Vector3(0, 1.58, 0)); await wait(0.12); await snap("kf_%d" % i)
 		look_from(Vector3(0, 0.05, 2.15), Vector3(0, 1.05, 0)); d.queue_free()
+
+func deep() -> void:
+	## The pages of the great secrets, a domain, the stray, the dark and your double.
+	begin(); p.hurt_safe = 9999.0; p.bot = true
+	game.floor_number = 26; game.changes = []; game.load_floor(); game.dread.tide = {}
+	p.bot = true
+	for i in 4: p.powers[i] = {id = ["meteor", "gale", "firebolt", "mend"][i], level = 1, wait = 0.0, runes = []}
+	p.relics = {whetstone = 4, fang = 2, orbit = 1, phoenix = 1, comet = 2, clover = 3}
+	p.bag = []
+	for i in 14: p.bag.append(D.make_item(8, 0.5, "", 0))
+	var deep = game.deep
+	deep.settle()
+	deep.state.choices = ["quick", "wages", "one_many"]
+	for i in 3: deep.feed(0)
+	deep.swallow("fang")
+	for id in deep.ORDER:
+		game.menus.secret = id; game.menus.tab.sheet = "secrets"; game.set_mode("sheet")
+		await wait(1.6); await snap("p_" + id)
+	deep.break_law("wages"); deep.break_law("no_end"); game.menus.secret = "laws"; game.set_mode("sheet")
+	await wait(0.4); await snap("p_laws2")
+	game.set_mode("play")
+
+func deep2() -> void:
+	begin(); p.hurt_safe = 9999.0; p.bot = true
+	game.floor_number = 26; game.changes = []; game.load_floor(); game.dread.tide = {}
+	game.hud.title_life = 0.0; game.delayed = []
+	var deep = game.deep
+	game.region = 2; game.new_world(false, true); game.arena.blocks = []; game.enemies = []; game.pickups = []
+	look_from(Vector3(0, 0.05, 5), Vector3(0, 1.0, 0))
+	deep.beast_wait = 0.0
+	p.safe_spot = p.position
+	await wait(0.4)
+	while not is_instance_valid(deep.beast) or deep.beast == null: await physics_frame
+	deep.beast.set_physics_process(false)
+	for i in 4:
+		deep.state.stray.traits = [[], ["pounce", "frenzy"], ["loyal", "bristles", "shelter"], ["breath", "tempest", "pack", "devour"]][i]
+		deep.beast.dress()
+		p.set_view(false); look_from(Vector3(0, 0.05, 2.6), Vector3(0, 0.6, 0)); deep.beast.position = Vector3(0, 0.05, 0); deep.beast.rotation.y = PI + 0.7
+		await process_frame; await process_frame; deep.beast.position = Vector3(0, 0.05, 0); deep.beast.rotation.y = PI + 0.7; await process_frame; await snap("d_stray%d" % i)
+	look_from(Vector3(0, 0.05, 6), Vector3(0, 1.0, 0))
+	for i in 3: var e = game.spawn_enemy(["husk", "you", "magpie"][i], Vector3(i * 2.2 - 2.2, 0.05, 0)); e.state = "rest"; e.timer = 99.0; e.rotation.y = PI
+	deep.state.charge = 100.0; deep.state.rule = "weightless"
+	await wait(0.6); deep.open_domain(); await wait(0.5); await snap("d_domain0"); game.hud.title_life = 0.0; await wait(1.0); await snap("d_domain1")
+	p.set_view(true); await wait(0.5); await snap("d_domain2"); deep.close()
+
+func deep3() -> void:
+	begin(); p.hurt_safe = 9999.0; p.bot = true
+	game.floor_number = 16; game.changes = []; game.load_floor(); game.hud.title_life = 0.0
+	var here = game.arena.room_at(p.position)
+	game.add_pickup("secret", "loom", p.position + Vector3(0.8, 0, -4))
+	await wait(0.6); await snap("d_secret")
+	game.pickups[-1].position = p.position + Vector3(0, 0, -2.4)
+	await wait(0.4); await snap("d_secret2")
+	game.dread.tide.order.erase(here.id); game.dread.tide.order.push_front(here.id); game.dread.state.nest = {whetstone = 3}; game.dread.state.hollow = 0.12
+	game.dread.swallow_next()
+	await wait(3.2); game.hud.title_life = 0.0; await wait(0.1); await snap("d_dark")

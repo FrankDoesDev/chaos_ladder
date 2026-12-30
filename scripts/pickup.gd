@@ -111,6 +111,18 @@ func setup(new_game, new_kind: String, content) -> void:
 			else:
 				for i in way.danger: skull(Vector3((i - (way.danger - 1) / 2.0) * 0.62, 3.2, 0.45))
 				label(kind_of.name.trim_prefix("The ").capitalize(), 2.55, 52)
+		"secret":
+			id = content
+			var info: Dictionary = game.deep.info(id)
+			color = info.color
+			spin.position.y = 1.5
+			spin.add_child(Fx.mesh(Fx.gem(0.42, 1.0), Fx.glow(color, 1.5)))
+			for i in 3: Look.part(spin, "ring", Vector3(0.75 + i * 0.22, 0, 0.82 + i * 0.22), Vector3.ZERO, color, Vector3(0.5 * i, 0, 0.7 - 0.6 * i), 1.6)
+			var mark := Look.sign(info.art, 0.9, color.lightened(0.45))
+			mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			mark.position.y = 3.0
+			add_child(mark)
+			beam(9.0)
 		"event":
 			id = content
 			color = {campfire = Color(1, 0.55, 0.2), wheel = Color(1, 0.8, 0.3)}.get(id, Color(0.75, 0.6, 1))

@@ -12,6 +12,9 @@ Move a line to CHANGELOG.md when it is done.
 - Does a wound feel fair? The share that stays is `WOUND` in `player.gd`.
 - Is a lean floor tense or just empty?
 - Do stacks feel worth it now that they add less and less? The limits are `SOFT` in `data.gd`.
+- Which great secret is too strong, and which one do you never use? The numbers are at the top of `secrets.gd`.
+- Do the great threats set you back enough, or too much? Theirs are in `threats.gd`. Bots rarely meet all five.
+- Is the ladder climb too long when you see it for the twentieth time?
 - Is the Paper Double or the Straw Double too good at keeping you alive?
 
 ## Next, from feedback
@@ -19,6 +22,7 @@ Move a line to CHANGELOG.md when it is done.
 - Enemies that punish standing still and jumping in circles.
 
 ## Later
+- Great secrets and threats past floor 26.
 - A story.
 - A page about every enemy you have met (`save.met` already knows them).
 - Models for the props of events (well, clock, smith), which are still simple shapes.

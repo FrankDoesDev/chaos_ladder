@@ -16,6 +16,7 @@ const Save := preload("res://scripts/save.gd")
 const Wild := preload("res://scripts/wild.gd")
 const Events := preload("res://scripts/events.gd")
 const Stacks := preload("res://scripts/stacks.gd")
+const Pages := preload("res://scripts/pages.gd")
 
 const HUB_TABS := [["records", "Records", "score"], ["relics", "Relics", "relics"], ["wardrobe", "Wardrobe", "wardrobe"], ["arts", "Arts", "blade"], ["altar", "Altar", "echoes"]]
 const RUN_TABS := [["bag", "Gear", "backpack"], ["relics", "Relics", "relics"], ["grimoire", "Grimoire", "tome"], ["map", "Map", "map"], ["wardrobe", "Wardrobe", "wardrobe"], ["arts", "Arts", "blade"], ["options", "Options", "settings"]]
@@ -42,6 +43,7 @@ var forge_item = null    # forge: the piece being worked on
 var pop: Control = null  # the small menu over an item
 var pop_from := 0        # which control it was opened from
 var pop_shut := -9       # the physics frame it closed in: that press must not close the page too
+var secret := ""         # which of the great secrets you look at
 var moving := -1         # the bag slot you are moving something from
 
 func _ready() -> void:
@@ -125,7 +127,9 @@ func camp() -> void:
 	show_page("hub", true)
 
 func tabs() -> Array:
-	return HUB_TABS if page_mode == "hub" else RUN_TABS
+	if page_mode == "hub": return HUB_TABS
+	# The page of secrets is one itself until you have found the first.
+	return RUN_TABS.slice(0, 3) + ([["secrets", "Secrets", "hidden"]] if game.deep.state.get("open", []) else []) + RUN_TABS.slice(3)
 
 func page_items() -> Array:
 	return page.find_children("*", "Control", true, false).filter(func(c): return c is Button or c is Slider)
@@ -175,7 +179,7 @@ func show_page(mode: String, fresh := false) -> void:
 	match mode:
 		"hub", "sheet":
 			if not on_ladder(): tab_bar()
-			first = {climb = climb_page, records = records_page, arts = arts_page, altar = altar_page, relics = relics_page, map = map_page, wardrobe = wardrobe_page, bag = bag_page, grimoire = grimoire_page, options = options_page}[tab[mode]].call()
+			first = {climb = climb_page, records = records_page, arts = arts_page, altar = altar_page, relics = relics_page, map = map_page, wardrobe = wardrobe_page, bag = bag_page, grimoire = grimoire_page, secrets = func(): return Pages.secrets(self), options = options_page}[tab[mode]].call()
 		"title": first = title_page()
 		"files": first = files_page()
 		"setup": first = setup_page()
@@ -250,7 +254,7 @@ func hints(list: Array) -> void:
 
 func tab_bar() -> void:
 	var list := tabs()
-	var wide := 150.0 if list.size() > 5 else 176.0
+	var wide := 136.0 if list.size() > 7 else 150.0 if list.size() > 5 else 176.0
 	var x := 640 - (list.size() * (wide + 8) - 8) / 2
 	var y := 100.0 if page_mode == "hub" else 28.0
 	if page_mode == "hub":
@@ -815,6 +819,7 @@ func draw_map(c: CanvasItem, r: Rect2, zoom: float) -> void:
 			if not m.seen: continue
 			color = a.KIND[m.kind][0].lerp(Color(0.45, 0.42, 0.6), 0.55)
 			if m.kind in a.FIGHTS and m.state == "done": color = Color(0.45, 0.42, 0.6)
+			if game.dread.eaten(m): color = Color(0.2, 0.07, 0.34)
 		elif not (a.rooms[info.hall.a].seen or a.rooms[info.hall.b].seen): continue
 		else: color = Color(0.36, 0.33, 0.48)
 		if info.pit: color = Color(0.08, 0.06, 0.14)
@@ -868,7 +873,7 @@ func wardrobe_page() -> Control:
 	return first
 
 func slot_props(item: Dictionary, in_bag: bool) -> Dictionary:
-	return {art = D.item_icon(item), tint = D.RARITIES[item.rarity].color, rarity = item.rarity, info = item, level_text = "+%d" % item.plus if item.plus > 0 else "",
+	return {art = D.item_icon(item), tint = D.RARITIES[item.rarity].color, rarity = item.rarity, info = item, level_text = "Rust" if item.has("rust") else "+%d" % item.plus if item.plus > 0 else "",
 		better = in_bag and D.item_worth(item) > D.item_worth(game.player.rival(item)) * 1.02}
 
 func item_sheet(c: CanvasItem, item: Dictionary, y: float, wide: float) -> float:
@@ -878,6 +883,7 @@ func item_sheet(c: CanvasItem, item: Dictionary, y: float, wide: float) -> float
 	Ui.gems(c, Vector2(wide / 2, y + 134), item.rarity, tier.color)
 	Ui.text(c, Vector2(wide / 2, y + 156), "%s, %s, level %d" % [tier.name, D.WEAPONS[item.type].name.to_lower() if item.slot == "weapon" else D.SLOT_NAMES[item.slot].to_lower(), item.level], 15, Ui.DIM, null, 1)
 	y += 166
+	if item.has("rust"): y += Ui.wrap(c, Vector2(26, y), "Rusting, %d of 4: gives %d%% less" % [item.rust, item.rust * 15], wide - 52, 16, Color(1, 0.6, 0.35)) + 3
 	for l in game.hud.item_lines(item):
 		y += Ui.wrap(c, Vector2(26, y), l, wide - 52, 16, Ui.PARCHMENT if l != item.unique else Color(1, 0.75, 0.35)) + 3
 	return y
@@ -961,10 +967,10 @@ func options_page() -> Control:
 	paint(Rect2(140, 90, 560, 580), func(c):
 		var rows := [[n.attack, "Cut. Keep holding for a charged cut"], [n.guard, "Guard. Tap just in time to parry"], [n.jump, "Jump, again in the air, and once off a wall"],
 			[n.dash, "Dash. Cut during it to thrust"], [n.sprint, "Sprint. Cut out of it to throw enemies up"], [n.sprint, "In the air: ground pound, every 4 seconds"],
-			[n.power_1 + "  " + n.power_2 + "  " + n.power_3.replace("D-pad ", "") + "  " + n.power_4.replace("D-pad ", ""), "Powers"], [n.flask, "Healing flask"], [n.interact, "Take, open, climb"], [n.interact_2, "Wear at once"], [n.map, "Map"], [n.view, "See yourself from behind, or not"]]
+			[n.power_1 + "  " + n.power_2 + "  " + n.power_3.replace("D-pad ", "") + "  " + n.power_4.replace("D-pad ", ""), "Powers"], [n.flask, "Healing flask"], [n.interact, "Take, open, climb"], [n.interact_2, "Wear at once"], [n.map, "Map"], [n.view, "See yourself from behind, or not"]] + ([[n.domain, "Open your domain"]] if game.deep.has("domain") else [])
 		for i in rows.size():
-			Ui.keycap(c, Vector2(34, 80 + i * 41), rows[i][0], 15)
-			Ui.text(c, Vector2(190, 86 + i * 41), rows[i][1], 18, Ui.PARCHMENT, null, 0, 350))
+			Ui.keycap(c, Vector2(34, 80 + i * 37.5), rows[i][0], 15)
+			Ui.text(c, Vector2(190, 86 + i * 37.5), rows[i][1], 18, Ui.PARCHMENT, null, 0, 350))
 	panel(Rect2(740, 90, 400, 580), "Options")
 	var first := settings_rows(Vector2(780, 142), 57)
 	slab("primary", Rect2(790, 482, 300, 52), {title = "Keep climbing"}, func(): game.set_mode("play"))

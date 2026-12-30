@@ -271,7 +271,7 @@ func take(right: bool, at: Vector3, thumb: Vector3, wrist_way := Vector3.ZERO) -
 	var hand: Node3D = fists[0 if right else 1]
 	var side := 1.0 if right else -1.0
 	var into := torso.global_transform.affine_inverse()
-	var spot := into * at
+	var spot := outside(into * at)
 	var turn := into.basis.orthonormalized()
 	var elbow: Vector3 = Limb.bend(arm.position, spot, Vector3(side * 0.6, -1.0, 0.3), UPPER, LOWER).elbow
 	var frame := Limb.frame(turn * thumb, turn * wrist_way if wrist_way != Vector3.ZERO else elbow - spot)
@@ -282,8 +282,16 @@ func take(right: bool, at: Vector3, thumb: Vector3, wrist_way := Vector3.ZERO) -
 		var out := into_fore * frame.x  # the back of the hand, seen along the forearm
 		hand.transform = Transform3D(Basis(Vector3.UP, atan2(-out.z, out.x) * 0.5).scaled_local(Vector3(side, 1, 1)), Vector3(0, -WRIST, 0))
 		return
-	reach_for(arm, spot + frame.y * 0.08, WRIST)
-	hand.transform = (arm.transform * fore.transform).affine_inverse() * Transform3D(frame * Basis.from_scale(Vector3(side, 1, 1)), spot + frame.y * 0.08)
+	var wrist := outside(spot + frame.y * 0.08)
+	reach_for(arm, wrist, WRIST)
+	hand.transform = (arm.transform * fore.transform).affine_inverse() * Transform3D(frame * Basis.from_scale(Vector3(side, 1, 1)), wrist)
+
+static func outside(spot: Vector3) -> Vector3:
+	## Never into the chest: a hand slides around it, to the front.
+	if spot.y <= 0.0 or spot.y >= 0.52 or absf(spot.x) >= 0.17: return spot
+	var deep := 0.13 * sqrt(1.0 - pow(spot.x / 0.17, 2))
+	spot.z = minf(spot.z, -deep) if spot.z < 0.1 else maxf(spot.z, deep)
+	return spot
 
 func reach_for(arm: Node3D, at: Vector3, low := LOWER) -> void:
 	## Puts a hand at a place given in the torso's space. The elbow bends down and outward.

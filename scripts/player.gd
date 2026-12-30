@@ -94,6 +94,7 @@ var chain := 0
 var chain_time := 0.0
 var cut_hits := []
 var off_cut := false  # the left hand makes this cut
+var landed := false    # this cut has hit somebody
 var stabbed := false  # an off-hand dagger has followed up
 var step_left := 0.0  # until the next footstep
 var cuts_landed := 0
@@ -213,19 +214,20 @@ func refresh() -> void:
 		var it: Dictionary = gear[slot]
 		for k in it.mods:  # tempering also raises what armor and jewels give
 			var grown: bool = D.STATS.has(k)
-			stats[k] = stats.get(k, 0.0) + it.mods[k] * (1.0 + 0.08 * it.plus if grown else 1.0)
+			stats[k] = stats.get(k, 0.0) + it.mods[k] * (1.0 + 0.08 * it.plus if grown else 1.0) * (1.0 - 0.15 * it.get("rust", 0))
 		if it.style != "": set_count[it.style] = set_count.get(it.style, 0) + 1
+	if game.deep.broke("every_color"): for id in set_count: set_count[id] += 2
 	for id in set_count:
 		if set_count[id] >= 2: add_up(D.SETS[id].two, 1.0)
 		if set_count[id] >= 4: add_up(D.SETS[id].four, 1.0)
-	for id in relics: add_up(D.RELICS[id].mods, relics[id])
+	for id in relics: add_up(D.RELICS[id].mods, game.deep.count_of(id, relics[id], relics))
 	for mods in game.burdens(): add_up(mods, 1.0)
 	if s("ponderous") > 0: add_up({damage = 1.1, speed = -0.3}, 1.0)
 	if s("rush") > 0: add_up({speed = 0.06 * rush}, 1.0)
 	if cry_left > 0.0: add_up({damage = 0.4, speed = 0.4, move = 0.15}, 1.0)
 	var part := hp / max_hp
 	var hurt := wounds / max_hp
-	max_hp = maxf(20.0, (100.0 + s("health") + 4.0 * game.floor_number * s("r_tooth")) * (1.0 + s("health_pct")))
+	max_hp = maxf(20.0, (100.0 + s("health") + 4.0 * game.floor_number * s("r_tooth")) * (1.0 + s("health_pct")) * (1.0 - s("health_cut")))
 	hp = minf(max_hp, part * max_hp)
 	wounds = hurt * max_hp
 	max_mana = 60.0 + s("mana")
@@ -257,7 +259,7 @@ func weapon() -> Dictionary:
 	return D.WEAPONS[gear.weapon.type]
 
 func weapon_damage() -> float:
-	return gear.weapon.damage * (1.0 + 0.08 * gear.weapon.plus)
+	return gear.weapon.damage * (1.0 + 0.08 * gear.weapon.plus) * (1.0 - 0.15 * gear.weapon.get("rust", 0))
 
 func cut_power() -> float:
 	return weapon_damage() * (1.0 + s("damage") + might()) * (1.5 if s("air_king") > 0 and air_time > 0.1 else 1.0)
@@ -276,6 +278,7 @@ func might() -> float:
 	extra += 0.12 * int(game.nerve - 1.0) * s("r_nerve")
 	if s("gold_blade") > 0: extra += minf(1.0, gold * 0.0005)
 	extra += 0.04 * game.floor_number * s("r_tooth")
+	if game.deep.broke("wages"): extra += wounds / max_hp
 	return extra if extra <= 0.8 else 0.8 + 0.7 * log(1.0 + (extra - 0.8) / 0.7)
 
 func magic_power() -> float:
@@ -413,7 +416,9 @@ func read_buttons() -> void:
 	if Input.is_action_just_pressed("power_3"): cast(2)
 	if Input.is_action_just_pressed("power_4"): cast(3)
 	if Input.is_action_just_pressed("view"): set_view(not third)
-	if Input.is_action_just_pressed("flask"): drink()
+	if game.deep.price() == "open_guard": guarding = false
+	if Input.is_action_just_pressed("domain") or (guarding and Input.is_action_just_pressed("flask") and game.deep.ready_to_open()): game.deep.open_domain()
+	elif Input.is_action_just_pressed("flask"): drink()
 
 func aim() -> Vector3:
 	var ahead := -camera.global_basis.z
@@ -443,6 +448,9 @@ func press_attack() -> void:
 	else: queued = 0.3
 
 func press_guard() -> void:
+	if game.deep.price() == "open_guard":
+		game.fx.sound("deny")
+		return
 	guarding = true
 	if act == "charge":
 		act = "ready"
@@ -472,6 +480,7 @@ func heal(amount: float, deep := false) -> void:
 	## Relics, life steal and powers only heal up to your wounds. Flasks, orbs, bosses and
 	## climbing are deep: they close wounds too.
 	if s("w_thin") > 0: amount *= 0.5
+	amount = game.deep.healing(amount, deep)
 	if deep: wounds = maxf(0.0, wounds - amount)
 	hp = maxf(hp, minf(max_hp - wounds, hp + amount))
 
@@ -509,9 +518,13 @@ func try_jump() -> void:
 	else:
 		return
 	jump_early = 0.0
+	game.deep.deed("jump")
 
 func dash() -> void:
 	if dashes < 1.0 or dash_left > 0.0:
+		return
+	if game.deep.price() == "rooted":
+		game.fx.sound("deny")
 		return
 	dashes -= 1.0
 	dash_left = DASH_TIME
@@ -522,6 +535,7 @@ func dash() -> void:
 		act = "ready"
 	game.fx.sound("dash")
 	game.on_dash(dash_dir)
+	game.deep.deed("dash")
 
 func sprint() -> void:
 	## On the ground: start or stop sprinting. In the air: ground pound.
@@ -813,6 +827,7 @@ func start_cut(forced := "") -> void:
 	ribbon = false
 	if move_name == "charged" and s("r_hook") > 0: reel_in()
 	stabbed = false
+	landed = false
 	# Two blades take turns. Spins and charged cuts use both.
 	off_cut = Doll.twin(gear) and move_name not in ["spin", "charged"] and not off_cut
 	var hand := off_arm if off_cut else arm
@@ -911,6 +926,11 @@ func sweep() -> void:
 			velocity.y = 2.0  # cutting keeps you in the air
 		if m.has("launch"): e.launch(m.launch)
 		game.hurt_enemy(e, power, "blade", maxf(3.0, m.poise) if strong else m.poise, blade_element)
+		if not landed:
+			landed = true
+			game.deep.deed("cut")
+			if move_name == "charged": game.deep.event("charged")
+			game.deep.cut_landed(e, power)
 		if s("echo_cut") > 0 and not e.dead:
 			game.hurt_enemy(e, power * 0.4, "echo", 0.0, blade_element)
 		if s("storm_third") > 0 and cuts_landed % 3 == 0:
@@ -946,6 +966,8 @@ func land_plunge() -> void:
 		var close: bool = gap < reach * 0.45
 		game.hurt_enemy(e, power * (1.0 if close else 0.5), "echo", 2.0 if close else 1.0, blade_element)
 		if close and not e.dead: e.launch(4.0)
+	game.deep.deed("pound")
+	game.deep.event("pound")
 
 func blade_with(element: String) -> void:
 	## Without a word, for blades that change with every cut.
@@ -991,6 +1013,7 @@ func take_hit(amount: float, from: Vector3, can_parry: bool, attacker = null) ->
 			game.train("footwork", 8.0)
 			game.fx.number(eye() + aim() * 2, "DODGE", Color.LIGHT_SKY_BLUE)
 			if s("graceful") > 0: heal(max_hp * 0.06, true)
+			game.deep.event("dodge")
 			ribbon = s("r_ribbon") > 0
 			if s("r_eye") > 0 and attacker != null and is_instance_valid(attacker) and attacker.has_method("freeze"):
 				attacker.freeze(1.0 + 0.5 * s("r_eye"))
@@ -1019,6 +1042,7 @@ func take_hit(amount: float, from: Vector3, can_parry: bool, attacker = null) ->
 	amount *= 1.0 - armor / (armor + 60.0 + 12.0 * game.floor_number)
 	if first_hit: amount *= pow(0.5, minf(3.0, s("r_thimble")))
 	first_hit = false
+	if game.deep.price() == "eye": amount *= 1.6
 	if s("r_hermit") > 0 and Vector2(velocity.x, velocity.z).length() < 1.0: amount *= pow(0.7, minf(4.0, s("r_hermit")))
 	if s("r_doll") > 0: amount = minf(amount, max_hp * 0.45 / (1.0 + 0.15 * (s("r_doll") - 1.0)))
 	if can_parry and facing and guarding and stamina > 0.0:
@@ -1028,6 +1052,9 @@ func take_hit(amount: float, from: Vector3, can_parry: bool, attacker = null) ->
 		game.train("guard", 1.5)
 	else:
 		game.fx.sound("hurt")
+	if amount > max_hp * 0.2 and game.deep.shelters(): amount *= 0.3
+	amount = game.deep.pain(amount)
+	var was := hp
 	hp -= amount
 	wounds = minf(max_hp * 0.95, wounds + amount * WOUND)
 	hurt_safe = 0.35
@@ -1037,7 +1064,14 @@ func take_hit(amount: float, from: Vector3, can_parry: bool, attacker = null) ->
 	game.hud.hurt = 1.0
 	if act == "charge":
 		act = "ready"
+	if hp <= 0.0: fall()
+	elif was >= max_hp / 3.0 and hp < max_hp / 3.0: game.deep.event("brink")
+	return "hit"
+
+func fall() -> void:
+	## Your health is gone. Something may still catch you.
 	if hp <= 0.0:
+		game.deep.owed = 0.0
 		if phoenix_left > 0:
 			phoenix_left -= 1
 			hp = max_hp * 0.4
@@ -1058,10 +1092,11 @@ func take_hit(amount: float, from: Vector3, can_parry: bool, attacker = null) ->
 		else:
 			hp = 0.0
 			game.die()
-	return "hit"
 
 func stung(attacker) -> void:
 	## What being hit sets off.
+	game.dread.touched(attacker)
+	game.deep.event("hurt")
 	rush = 0.0
 	flow = 0.0
 	if s("rush") > 0: refresh()
@@ -1098,6 +1133,9 @@ func parry(attacker) -> void:
 	game.rumble(1.0, 0.4, 0.15)
 	add_shake(0.06)
 	game.train("guard", 10.0)
+	game.deep.state.charge = minf(100.0, game.deep.state.get("charge", 0.0) + 5.0)
+	game.deep.deed("parry")
+	game.deep.event("parry")
 	if attacker != null and is_instance_valid(attacker):
 		attacker.parried()
 	if s("r_squid") + s("r_abyss") > 0:
@@ -1114,7 +1152,7 @@ func parry(attacker) -> void:
 # --- Powers ---
 
 func power_cost(p: Dictionary) -> float:
-	return 0.0 if pays_blood(p) else D.POWERS[p.id].cost * (2.0 if s("w_silence") > 0 else 1.0) * pow(0.4, p.runes.count("frugal"))
+	return 0.0 if pays_blood(p) else D.POWERS[p.id].cost * (2.0 if s("w_silence") > 0 else 1.0) * pow(0.4, p.runes.count("frugal")) * (0.5 if game.deep.rule() == "mirrors" else 1.0) * game.deep.dearer()
 
 func power_wait(p: Dictionary) -> float:
 	var fast := maxf(-0.3, s("cooldown"))
@@ -1128,16 +1166,17 @@ func power_element(p: Dictionary) -> String:
 func pays_blood(p: Dictionary) -> bool:
 	return s("blood_mage") > 0 or "blood_rune" in p.runes
 
-func cast(slot: int) -> bool:
+func cast(slot: int, tied := false) -> bool:
+	## tied: a thread of the loom casts it. It has its own waiting time then.
 	var p = powers[slot]
 	var free: bool = first_cast and s("r_page") > 0 and game.room != null
-	if p == null or p.wait > 0.0 or (mana < power_cost(p) and not free):
-		game.fx.sound("deny")
+	if p == null or (p.wait > 0.0 and not tied) or (mana < power_cost(p) and not free) or game.deep.price() == "mute":
+		if not tied: game.fx.sound("deny")
 		return false
-	if s("free_cast") > 0 and randf() < 0.25: p.wait = 0.2
+	if s("free_cast") > 0 and randf() < 0.25 and not tied: p.wait = 0.2
 	else:
 		if not free: mana -= power_cost(p)
-		p.wait = power_wait(p)
+		if not tied: p.wait = power_wait(p) if not game.deep.broke("unfinished") else 0.25
 	if pays_blood(p):
 		hp = maxf(1.0, hp - max_hp * D.POWERS[p.id].cost * 0.0012)
 		game.hud.hurt = maxf(game.hud.hurt, 0.3)
@@ -1159,9 +1198,12 @@ func cast(slot: int) -> bool:
 	var times: int = 1 + p.runes.count("twin")
 	if times > 1: power *= 0.65
 	for i in times: later(i * 0.16, p, power, size, element)
+	if game.deep.rule() == "mirrors": later(0.3, p, power, size, element)
 	for i in p.runes.count("echo"): later(1.0 + i * 0.5, p, power * 0.5, size, element)
 	var again: float = 0.2 * s("r_shadow") * (1.0 + s("r_fate"))
 	for i in game.roll_times(again): later(0.35 + i * 0.2, p, power, size, element)
+	game.deep.was_cast()
+	game.deep.deed("power")
 	return true
 
 func later(seconds: float, p: Dictionary, power: float, size: float, element: String) -> void:

@@ -94,6 +94,7 @@ func reflect(perfect: bool) -> void:
 func _physics_process(dt: float) -> void:
 	if not game.playing():
 		return
+	if hostile and game.deep.still > 0.0: return
 	life -= dt
 	age += dt
 	look.rotation += Vector3(2.0, 3.0, 0) * dt if kind == "doom" else Vector3.ZERO

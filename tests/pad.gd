@@ -152,11 +152,14 @@ func run() -> void:
 	await bag()
 	await tap(JOY_BUTTON_START); check(game.mode == "play", "and closes it")
 	await forge()
+	await deep()
 	await win()
 	p.gold = 500
 	game.floor_number = 5
 	await tap(JOY_BUTTON_X); check(game.mode == "boon" and focused().begins_with(game.D.RELICS[game.boon_offer[0]].name), "X climbs, first relic is selected")
 	await tap(JOY_BUTTON_DPAD_RIGHT); var gift: String = game.boon_offer[1]; var had: int = p.relics.get(gift, 0); await tap(JOY_BUTTON_A)
+	check(not p.ladder.is_empty(), "then you climb")
+	await ticks(330)
 	check(game.floor_number == 6 and p.relics.get(gift, 0) == had + 1, "A takes a relic")
 	p.phoenix_left = 0; p.stats.erase("r_halo")
 	p.hurt_safe = 0; p.take_hit(99999, Vector3.ZERO, false)
@@ -171,7 +174,7 @@ func run() -> void:
 	check(game.hud.names.interact == "F" and focused() != "<null>", "a key press switches back to keyboard prompts")
 	for f in Save.files(): DirAccess.remove_absolute(f)
 	print("RESULT pad: %d passed, %d failed" % [passes, fails])
-	quit(1 if fails > 0 or passes < 54 else 0)
+	quit(1 if fails > 0 or passes < 66 else 0)
 
 func bag() -> void:
 	p.bag = [game.D.make_item(9, 0.0, "helm", 3), game.D.make_item(9, 0.0, "boots", 2)]
@@ -215,6 +218,36 @@ func forge() -> void:
 	check(p.gear.weapon.plus == plus + 1 and focused() == "Temper", "buying keeps your place")
 	await tap(JOY_BUTTON_START); check(game.mode == "play", "Menu leaves the forge")
 	game.drop_pickup(f)
+
+func deep() -> void:
+	## The secrets page and the domain, with nothing but the controller.
+	var floor_was: int = game.floor_number
+	game.floor_number = 26; game.deep.arrive(); game.deep.settle()
+	game.deep.state.choices = ["quick", "wages", "late"]; game.deep.state.broken = []
+	p.bag = [game.D.make_item(9, 0.0, "weapon", 0, "", 1)]
+	game.menus.tab.sheet = "secrets"; game.menus.secret = "forms"; game.set_mode("sheet"); await ticks(3)
+	check(focused() != "<null>", "the secrets page has a selection")
+	for id in game.deep.ORDER:
+		game.menus.secret = id; game.menus.show_page("sheet", true); await ticks(3)
+		await tap(JOY_BUTTON_DPAD_RIGHT)
+		check(root.gui_get_focus_owner() != null and root.gui_get_focus_owner().global_position.x > 350.0, "right goes into the page of %s" % id)
+		await snap("pad_" + id)
+	await tap(JOY_BUTTON_A); check(game.deep.state.broken.size() == 1, "A breaks a law")
+	game.menus.secret = "forms"; game.set_mode("sheet"); await ticks(3)
+	await tap(JOY_BUTTON_DPAD_RIGHT)
+	var before := JSON.stringify(game.deep.state.forms); await tap(JOY_BUTTON_A)
+	check(JSON.stringify(game.deep.state.forms) != before, "A changes a step")
+	await tap(JOY_BUTTON_X); check(JSON.stringify(game.deep.state.forms) == before, "X changes it back")
+	await tap(JOY_BUTTON_START); check(game.mode == "play", "and Menu closes it")
+	game.deep.state.charge = 100.0; game.deep.state.price = "eye"; p.act = "ready"
+	var foe = game.spawn_enemy("husk", p.position + Vector3(0, 0, -6)); foe.state = "rest"; foe.timer = 99.0
+	var flasks: int = p.flasks
+	await axis(JOY_AXIS_TRIGGER_LEFT, 1.0); await ticks(3); await tap(JOY_BUTTON_Y); await axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	check(not game.deep.place.is_empty() and p.flasks == flasks, "LT and Y open the domain, and drink nothing")
+	game.kill_enemy(foe, "none")
+	game.deep.close(); game.floor_number = floor_was
+	game.secret_state = preload("res://scripts/secrets.gd").fresh(); game.menus.tab.sheet = "bag"
+	p.refresh()
 
 func practice() -> void:
 	## An empty room, so that nothing interrupts.
