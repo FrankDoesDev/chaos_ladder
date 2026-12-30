@@ -17,6 +17,7 @@ var best_floor := 0
 var runs := 0
 var scores := []      # your best climbs, best first: {score, floor, kills, time, weapon, omen, day}
 var relics_seen := []
+var secrets := []     # the great secrets of the tower you have opened
 var met := []         # enemies you have been told about
 var styles := []     # armor looks found, for the wardrobe
 var look := {hair = 0, hair_color = 0, eyes = 0, skin = 0, main = 0, accent = 0, helm = "", chest = "", gloves = "", boots = "", cape = ""}
@@ -93,6 +94,7 @@ func _init(n := 1) -> void:
 	var kept = Marshalls.base64_to_variant(text) if text != "" else null
 	if kept is Dictionary and kept.get("version") == D.RUN_VERSION: run = kept
 	relics_seen = saved.get("relics_seen", []).filter(func(x): return D.RELICS.has(x))
+	secrets = saved.get("secrets", []).filter(func(x): return x is String)
 	met = saved.get("met", []).filter(func(x): return D.ENEMIES.has(x))
 	styles = saved.get("styles", []).filter(func(x): return D.SETS.has(x))
 	var old_look: Dictionary = saved.get("look", {})
@@ -107,7 +109,7 @@ func found_style(id: String) -> void:
 func write() -> void:
 	stamp = int(Time.get_unix_time_from_system())
 	put(file_of(slot), {stamp = stamp, played = played, run = Marshalls.variant_to_base64(run) if run else "", arts = arts, hub = hub, echoes = echoes,
-		best_floor = best_floor, runs = runs, scores = scores, relics_seen = relics_seen, met = met, styles = styles, look = look})
+		best_floor = best_floor, runs = runs, scores = scores, relics_seen = relics_seen, secrets = secrets, met = met, styles = styles, look = look})
 
 func best_score() -> int:
 	return int(scores[0].score) if scores else 0

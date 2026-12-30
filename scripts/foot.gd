@@ -87,7 +87,7 @@ static func wear(doll: Node3D, save) -> void:
 
 static func hold(doll: Node3D, item: Dictionary) -> void:
 	var w := Look.weapon(item, Look.blade_skin(item))
-	w.rotation = Vector3(-1.05, 0, 0)
+	w.rotation = Vector3(-PI / 2 if item.type == "claws" else -1.05, 0, 0)
 	doll.right_hand.add_child(w)
 
 func goal() -> float:

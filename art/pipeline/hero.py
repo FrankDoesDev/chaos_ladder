@@ -84,17 +84,17 @@ def pane(w, h, n=14, square=2.6):
 def h_head():
     M = Model("h_head"); M.smooth = True
     M.loft([(0, -0.262, -0.125), (0, -0.243, -0.11), (0, -0.19, -0.07), (0, -0.115, -0.03), (0, -0.03, -0.008), (0, 0.07, 0), (0, 0.17, 0.008), (0, 0.24, 0.018), (0, 0.262, 0.02)], [(0.02, 0.018), (0.056, 0.052), (0.122, 0.118), (0.185, 0.178), (0.214, 0.205), (0.226, 0.218), (0.198, 0.196), (0.11, 0.11), (0.03, 0.03)], "skin", 20, vary=0.0)
-    M.hull([(-0.011, -0.098, -0.2), (0.011, -0.098, -0.2), (0, -0.05, -0.208), (0, -0.092, -0.226)], "skin", tone=0.9, vary=0)
+    M.smooth = False; M.slab([(-0.007, -0.004), (0.009, -0.006), (0.004, 0.012)], 0.008, "blush", (0.002, -0.098, -0.211), (0.2, 0, 0), vary=0)
     for s in (-1, 1):
         M.smooth = True; M.hull([(s * 0.2, 0.02, 0.0), (s * 0.2, -0.075, -0.01), (s * 0.245, 0.03, 0.03), (s * 0.25, -0.02, 0.025), (s * 0.215, -0.08, 0.01), (s * 0.21, 0.0, 0.05)], "skin", tone=0.92, vary=0); M.smooth = False
         r = (-0.03, -s * 0.5, 0); c = V((s * 0.1, -0.03, -0.185)); out = V((s * 0.479, 0.02, -0.877)); side = V((s * 0.877, 0, 0.479))
         put = lambda dx, dy, k: c + side * dx + V((0, dy, 0)) + out * k
         flat = lambda pts, mat, at, thick=0.008, **kw: M.slab([(s * x, y) for x, y in pts], thick, mat, at, r, edge=0.2, rim=0.6, vary=0, **kw)
-        flat(pane(0.052, 0.06), WHITE, put(0.0, 0.0, 0.002)); flat(pane(0.036, 0.054), "hair2" if False else INK, put(-0.004, 0.002, 0.007)); flat(pane(0.031, 0.048), "iris", put(-0.004, -0.001, 0.011)); flat([(x, y) for x, y in pane(0.031, 0.03) ], "irisdark", put(-0.004, 0.016, 0.0145)); flat(pane(0.013, 0.021), INK, put(-0.004, 0.0, 0.018))
-        flat(pane(0.0115, 0.015, 8), "g_ffffff", put(-0.017, 0.022, 0.021)); flat(pane(0.006, 0.007, 6), "g_ffffff", put(0.011, -0.024, 0.019))
-        flat([(-0.056, 0.036), (-0.045, 0.058), (-0.01, 0.075), (0.03, 0.068), (0.062, 0.046), (0.083, 0.05), (0.066, 0.022), (0.054, 0.028), (0.026, 0.05), (-0.01, 0.056), (-0.042, 0.042)], INK, put(0.0, 0.0, 0.012), 0.014)
-        flat([(-0.03, -0.062), (0.03, -0.06), (0.05, -0.044), (0.03, -0.053), (-0.028, -0.055)], "c_8a4a48", put(0.0, 0.0, 0.006))
-        M.slab([(s * x, y) for x, y in ((-0.05, -0.004), (-0.046, 0.012), (0.0, 0.022), (0.05, 0.012), (0.066, -0.004), (0.045, -0.001), (0.0, 0.008))], 0.016, "hair2", put(-0.002, 0.108, 0.006), (-0.12, -s * 0.5, -s * 0.12), vary=0)
+        flat(pane(0.05, 0.05), WHITE, put(0.0, -0.004, 0.002)); flat(pane(0.038, 0.05), INK, put(-0.003, 0.0, 0.007)); flat(pane(0.034, 0.045), "iris", put(-0.003, -0.002, 0.011)); flat(pane(0.034, 0.026), "irisdark", put(-0.003, 0.017, 0.0145)); flat(pane(0.014, 0.019), INK, put(-0.003, -0.001, 0.018))
+        flat(pane(0.0115, 0.015, 8), "g_ffffff", put(-0.016, 0.017, 0.021)); flat(pane(0.006, 0.007, 6), "g_ffffff", put(0.012, -0.024, 0.019))
+        flat([(-0.056, 0.018), (-0.045, 0.043), (-0.01, 0.058), (0.03, 0.054), (0.058, 0.034), (0.074, 0.036), (0.064, 0.008), (0.052, 0.006), (0.03, 0.027), (-0.01, 0.034), (-0.042, 0.024)], INK, put(0.0, 0.0, 0.016), 0.014)
+        flat([(-0.018, -0.057), (0.026, -0.056), (0.042, -0.044), (0.026, -0.052), (-0.016, -0.053)], "blush", put(0.0, 0.0, 0.006))
+        M.slab([(s * x, y) for x, y in ((-0.05, -0.004), (-0.046, 0.012), (0.0, 0.022), (0.05, 0.012), (0.066, -0.004), (0.045, -0.001), (0.0, 0.008))], 0.016, "hair2", put(-0.002, 0.082, 0.008), (-0.12, -s * 0.5, -s * 0.1), vary=0)
     M.slab([(-0.03, 0.004), (-0.01, -0.001), (0.012, 0.0), (0.034, 0.009), (0.012, -0.007), (-0.01, -0.008)], 0.01, "c_9a3f3a", (0, -0.165, -0.187), (0.42, 0, 0), vary=0); M.save()
 
 def lock(M, path, w, d, tone=1.0, mat="hair"):
@@ -137,20 +137,48 @@ def hair(k, hat):
     make.__name__ = "hair_%d%s" % (k, "_hat" if hat else ""); return make
 
 def fist(armored):
-    """A right hand around a grip that runs along Z. The arm goes down and back."""
+    """A right hand closed around a grip that runs along Z. +X is its back, -Y the knuckles, -Z the thumb. The wrist leaves toward +Y, see WRIST in limb.gd."""
     def make():
         name = "fist_armored" if armored else "fist_bare"; M = Model(name); h = "main2" if armored else LEATHER; tip = h if armored else "skin"
-        M.hull([(0.044, y, z) for y in (-0.035, 0.035) for z in (-0.04, 0.055)] + [(0.0, -0.05, z) for z in (-0.03, 0.055)] + [(0.012, 0.047, z) for z in (-0.035, 0.05)] + [(0.02, -0.05, 0.075)], h)
-        for i in range(4): z = -0.036 + i * 0.027; M.loft([(0.036, -0.026, z), (0.012, -0.05, z), (-0.026, -0.043, z), (-0.04, -0.008, z), (-0.026, 0.022, z)], [0.0135, 0.015, 0.0145, 0.0135, 0.009], tip, 6, tone=0.96)
-        M.loft([(0.034, 0.026, 0.045), (0.02, 0.046, 0.012), (-0.008, 0.043, -0.03), (-0.024, 0.03, -0.045)], [0.018, 0.0175, 0.0155, 0.01], tip, 6)
-        a, b, c = V((0.016, -0.02, 0.06)), V((0.03, -0.085, 0.115)), V((0.09, -0.4, 0.34)); M.loft([a, b, b.lerp(c, 0.5), c], [0.034, 0.034, 0.046, 0.055], "main" if armored else "skin", 8)
+        M.hull([(0.044, y, z) for y in (-0.036, 0.03) for z in (-0.041, 0.047)] + [(0.026, -0.05, z) for z in (-0.036, 0.042)] + [(x, 0.066, z) for x in (0.006, 0.036) for z in (-0.026, 0.032)] + [(-0.008, 0.044, z) for z in (-0.03, 0.045)] + [(0.018, 0.022, z) for z in (-0.036, 0.047)], h)
+        for i in range(4): z = -0.034 + i * 0.0255; s = (1.0, 1.06, 1.0, 0.86)[i]; M.loft([(0.036, -0.034 * s, z), (0.012, -0.05 * s, z), (-0.026, -0.042 * s, z), (-0.039, -0.006, z), (-0.025, 0.02, z)], [0.0135 * s, 0.0145 * s, 0.014 * s, 0.013 * s, 0.009], tip, 6, tone=0.96 + 0.04 * (i % 2))
+        M.loft([(0.02, 0.05, 0.0), (0.004, 0.046, -0.034), (-0.022, 0.03, -0.05), (-0.04, 0.004, -0.05), (-0.044, -0.014, -0.044)], [0.021, 0.0195, 0.0165, 0.014, 0.009], tip, 7)
+        M.loft([(0.02, 0.05, 0.003), (0.02, 0.1, 0.004)], [(0.03, 0.033), (0.029, 0.032)], "main" if armored else "skin", 9)
         if armored:
-            M.loft([a.lerp(b, 0.75), b.lerp(c, 0.12)], [0.046, 0.052], "accent", 8); M.loft([b.lerp(c, 0.42), b.lerp(c, 0.5)], [0.058, 0.062], "accent", 8)
-            M.hull([(0.052, y, z) for y in (-0.03, 0.03) for z in (-0.03, 0.045)] + [(0.066, 0, 0.01), (0.05, 0.0, 0.065)], "main"); [M.ball((0.036, -0.03, -0.036 + i * 0.027), 0.0125, "accent", 0, 0) for i in range(4)]; M.gem((0.062, 0, 0.012), 0.012, 0.03, "gem", 5, rot=(0, 0, math.pi / 2))
-        else:
-            M.loft([a.lerp(b, 0.35), a.lerp(b, 0.7)], [0.041, 0.043], LEATHER, 8); M.loft([b.lerp(c, 0.62), b.lerp(c, 0.68), c], [0.062, 0.074, 0.078], "c_e9dcc0", 9); M.loft([b.lerp(c, 0.8), c + (c - b) * 1.6], [0.082, 0.1], COAT, 9)
-            for k in range(6): f = -0.12 + k * 0.1; p, q = a.lerp(b, 1 + f * 4) if f < 0 else b.lerp(c, f), b.lerp(c, f + 0.095); M.loft([p, q], [0.039 + 0.0025 * k, 0.04 + 0.0025 * k], WRAP, 8, tone=1.0 - 0.07 * (k % 2), spin=k * 0.3)
+            M.loft([(0.02, 0.068, 0.004), (0.02, 0.09, 0.004)], [(0.041, 0.044)] * 2, "accent", 9)
+            M.hull([(0.052, y, z) for y in (-0.028, 0.028) for z in (-0.034, 0.04)] + [(0.066, 0, 0.003), (0.05, 0.05, 0.003)], "main"); [M.ball((0.036, -0.04, -0.034 + i * 0.0255), 0.0125, "accent", 0, 0) for i in range(4)]; M.gem((0.063, 0, 0.003), 0.012, 0.03, "gem", 5, rot=(0, 0, math.pi / 2))
+        else: M.loft([(0.02, 0.066, 0.004), (0.02, 0.084, 0.004)], [(0.036, 0.039), (0.037, 0.04)], LEATHER, 9)
         M.save()
     make.__name__ = "fist_armored" if armored else "fist_bare"; return make
 
-ALL = [h_torso, h_coat, h_tail, h_arm, h_fore, h_hand, h_leg, h_shin, h_shoe, h_head] + [hair(k, hat) for k in range(5) for hat in (False, True)] + [fist(False), fist(True)]
+def palm(armored):
+    """An open right hand that carries something: the palm up (+Y), the fingers ahead (-Z), the thumb outward."""
+    def make():
+        name = "palm_armored" if armored else "palm_bare"; M = Model(name); h = "main2" if armored else LEATHER; tip = h if armored else "skin"
+        M.hull([(x, y, z) for x, z in ((-0.042, -0.04), (0.042, -0.044), (0.044, 0.02), (-0.038, 0.03)) for y in (-0.024, -0.004)] + [(x, y, 0.062) for x in (-0.026, 0.026) for y in (-0.024, 0.008)], h)
+        for i in range(4): x = -0.034 + i * 0.0235; s = (0.84, 1.0, 1.06, 0.96)[i]; M.loft([(x, -0.013, -0.036), (x * 1.12, -0.008, -0.036 - 0.04 * s), (x * 1.16, 0.01, -0.036 - 0.068 * s), (x * 1.1, 0.032, -0.036 - 0.082 * s)], [0.0135, 0.0125, 0.0115, 0.0085], tip, 6, tone=0.96 + 0.04 * (i % 2))
+        M.loft([(0.03, -0.01, 0.03), (0.058, -0.004, 0.004), (0.074, 0.01, -0.024), (0.076, 0.028, -0.042)], [0.021, 0.0175, 0.014, 0.009], tip, 7)
+        M.loft([(0, -0.006, 0.05), (0, -0.004, 0.095)], [(0.032, 0.028), (0.031, 0.028)], "main" if armored else "skin", 9); M.loft([(0, -0.006, 0.06), (0, -0.005, 0.082)], [(0.042, 0.038)] * 2, "accent" if armored else LEATHER, 9)
+        M.save()
+    make.__name__ = "palm_armored" if armored else "palm_bare"; return make
+
+def forearm(armored):
+    """From the wrist at the origin to the elbow at z = 0.33."""
+    def make():
+        name = "fore_armored" if armored else "fore_bare"; M = Model(name); skin = "main" if armored else "skin"; M.smooth = not armored
+        M.ball((0, 0, 0), 0.031, "main2" if armored else "skin", 1, 0); M.loft([(0, 0, 0), (0, 0, 0.07), (0, 0.004, 0.18), (0, 0.004, 0.27), (0, 0, 0.33)], [(0.03, 0.033), (0.035, 0.037), (0.05, 0.052), (0.054, 0.055), (0.05, 0.05)], skin, 10); M.smooth = False
+        if armored:
+            for z, r in ((0.035, 0.042), (0.15, 0.056), (0.27, 0.066)): M.loft([(0, 0.003, z), (0, 0.003, z + 0.026)], [r, r * 1.08], "accent", 9)
+            M.hull([(0.045 + a, y, z) for a, z in ((0.0, 0.06), (0.014, 0.25)) for y in (-0.026, 0.026)] + [(0.074, 0, 0.2), (0.058, 0, 0.09)], "main2")
+        else:
+            for k in range(5): z = 0.03 + k * 0.03; M.loft([(0, 0.002, z), (0, 0.002, z + 0.033)], [0.0365 + 0.0038 * k, 0.0378 + 0.0038 * k], WRAP, 9, tone=1.0 - 0.07 * (k % 2), spin=k * 0.3)
+            M.loft([(0, 0.004, 0.185), (0, 0.004, 0.215)], [0.0585, 0.0595], LEATHER, 9); M.box((0.058, 0.004, 0.2), (0.014, 0.03, 0.026), GOLD); M.loft([(0, 0.002, 0.262), (0, 0.002, 0.278), (0, 0, 0.315)], [0.06, 0.071, 0.07], "c_e9dcc0", 10)
+        M.ball((0, 0, 0.33), 0.06, "main2" if armored else COAT, 1, 0.02); M.save()
+    make.__name__ = "fore_armored" if armored else "fore_bare"; return make
+
+def sleeve(armored):
+    """From the elbow at the origin to the shoulder at z = 0.35."""
+    def make(): name = "sleeve_armored" if armored else "sleeve_bare"; M = Model(name); M.loft([(0, 0, -0.01), (0, 0, 0.12), (0, 0, 0.35)], [0.06, 0.068, 0.08], "main2" if armored else COAT, 9, wob=0.02); M.save()
+    make.__name__ = "sleeve_armored" if armored else "sleeve_bare"; return make
+
+ALL = [h_torso, h_coat, h_tail, h_arm, h_fore, h_hand, h_leg, h_shin, h_shoe, h_head] + [hair(k, hat) for k in range(5) for hat in (False, True)] + [f(a) for f in (fist, palm, forearm, sleeve) for a in (False, True)]

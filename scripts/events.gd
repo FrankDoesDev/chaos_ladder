@@ -200,8 +200,9 @@ static func choices(g, id: String) -> Array:
 				leave()]
 		"campfire":
 			var out := [
-				choice("Sleep", "Heals most of your health, wounds too. You may be woken", "rest", func():
+				choice("Sleep", "Heals most of your health, wounds too, and cleans off rust. You may be woken", "rest", func():
 					p.heal(p.max_hp * 0.7, true)
+					g.dread.clean_all()
 					if randf() < 0.22: ambush(g, g.pack(4)); return "You wake up because somebody is breathing in your ear."
 					return "You dream of the way down."),
 				choice("Sharpen your weapon", "+1, for free", "temper", func(): p.gear.weapon.plus += 1; p.refresh(); p.redress(); return "It cuts a hair in two."),

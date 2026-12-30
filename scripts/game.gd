@@ -20,9 +20,11 @@ const Thumbs := preload("res://scripts/thumbs.gd")
 const Foot := preload("res://scripts/foot.gd")
 const Wild := preload("res://scripts/wild.gd")
 const Events := preload("res://scripts/events.gd")
+const Secrets := preload("res://scripts/secrets.gd")
+const Threats := preload("res://scripts/threats.gd")
 
 const MENUS := ["title", "files", "setup", "hub"]  # outside a climb
-const RUN_FACTS := ["floor_number", "changes", "danger", "prize", "scars", "omen", "gifts_of_run", "score", "nerve", "climbed", "hatching", "trophies", "last_boss", "next_grim", "mood", "missed", "region", "kills", "parries", "reflects", "run_time", "art_start"]
+const RUN_FACTS := ["floor_number", "changes", "danger", "prize", "scars", "omen", "gifts_of_run", "score", "nerve", "climbed", "hatching", "trophies", "last_boss", "next_grim", "mood", "missed", "region", "kills", "parries", "reflects", "run_time", "art_start", "secret_state", "threat_state"]
 const RUN_KIT := ["gear", "bag", "relics", "runes", "powers", "hp", "wounds", "mana", "flasks", "gold"]
 
 var mode := "title"  # one of MENUS, or play, boon, forge, event, sheet, dead
@@ -62,6 +64,12 @@ var trophies := 0      # fierce foes slain
 var last_boss := ""
 var next_grim := false # the next ladders are worse than usual
 var next_ladder := {}
+var deep = Secrets.new()    # what opens to you every five floors
+var dread = Threats.new()   # and what the tower sends in return
+var secret_state := {}:     # both are saved with the climb
+	set(v): secret_state = v; deep.state = v
+var threat_state := {}:
+	set(v): threat_state = v; dread.state = v
 var stranger = null    # the event you stand before
 var spins := 0
 var owed := 0          # relics due once an ambush is over
@@ -96,6 +104,8 @@ var slow_until := 0
 
 func _ready() -> void:
 	randomize()
+	deep.game = self
+	dread.game = self
 	add_inputs()
 	Engine.time_scale = 1.0
 	Save.adopt()
@@ -143,7 +153,7 @@ func _ready() -> void:
 
 func add_inputs() -> void:
 	var keys := {left = KEY_A, right = KEY_D, forward = KEY_W, back = KEY_S, jump = KEY_SPACE, dash = KEY_SHIFT, sprint = KEY_CTRL,
-		power_1 = KEY_Q, power_2 = KEY_E, power_3 = KEY_X, power_4 = KEY_C, view = KEY_V, map = KEY_M, interact = KEY_F, interact_2 = KEY_G, flask = KEY_R, sheet = KEY_TAB, menu = KEY_ESCAPE}
+		power_1 = KEY_Q, power_2 = KEY_E, power_3 = KEY_X, power_4 = KEY_C, view = KEY_V, map = KEY_M, interact = KEY_F, interact_2 = KEY_G, flask = KEY_R, sheet = KEY_TAB, menu = KEY_ESCAPE, domain = KEY_T}
 	var mouse := {attack = MOUSE_BUTTON_LEFT, guard = MOUSE_BUTTON_RIGHT}
 	var pad := {sprint = JOY_BUTTON_LEFT_STICK, jump = JOY_BUTTON_A, dash = JOY_BUTTON_B, interact = JOY_BUTTON_X, flask = JOY_BUTTON_Y,
 		power_1 = JOY_BUTTON_LEFT_SHOULDER, power_2 = JOY_BUTTON_RIGHT_SHOULDER, interact_2 = JOY_BUTTON_DPAD_UP, power_3 = JOY_BUTTON_DPAD_LEFT, power_4 = JOY_BUTTON_DPAD_RIGHT, map = JOY_BUTTON_DPAD_DOWN, view = JOY_BUTTON_RIGHT_STICK,
@@ -306,6 +316,8 @@ func start_run() -> void:
 	prize = "none"
 	scars = []
 	gifts_of_run = {}
+	secret_state = Secrets.fresh()
+	threat_state = Threats.fresh()
 	score = 0.0
 	climbed = 0
 	hatching = 0
@@ -337,7 +349,7 @@ func resume_run() -> void:
 	var old: Dictionary = save.run.duplicate(true)
 	D.bonus = 0
 	earned = 0
-	danger = 0; prize = "none"; scars = []; omen = "o_clear"; gifts_of_run = {}; score = 0.0; nerve = 1.0  # a climb from before 0.9 has none of these
+	danger = 0; prize = "none"; scars = []; omen = "o_clear"; gifts_of_run = {}; score = 0.0; nerve = 1.0; secret_state = Secrets.fresh(); threat_state = Threats.fresh()  # a climb from before 0.9 has none of these
 	climbed = old.floor_number - 1; hatching = 0; trophies = 0; last_boss = ""; next_grim = false; beaten = false
 	for k in RUN_FACTS: if old.has(k): set(k, old[k])
 	arrive()
@@ -413,13 +425,17 @@ func load_floor(luck_seed := randi()) -> void:
 	books = 0
 	prowls = 0
 	prowl_wait = randf_range(25.0, 60.0)
-	player.ferry_paid = false
+	player.ferry_paid = 0
+	player.leave_ladder()
 	stock_rooms()
 	if player.s("r_map") > 0:
 		var dark: Array = arena.rooms.filter(func(x): return not x.seen)
 		dark.shuffle()
 		for x in dark.slice(0, int(3 * player.s("r_map"))): x.seen = true
 	pay_prize()
+	deep.arrive()
+	dread.arrive()
+	if player.bot: deep.settle()
 	var words: String = {lean = "There is little to find here", fair = D.WHISPERS.pick_random(), rich = "Riches lie on this floor"}[mood]
 	if floor_number == 1 and omen != "o_clear":
 		hud.banner(Wild.OMENS[omen].name.to_upper(), Wild.OMENS[omen].text, "This omen hangs over the whole climb")
@@ -552,6 +568,7 @@ func enter_room(r: Dictionary) -> void:
 	for e in enemies: e.position = arena.free_spot(6.0, player.position, r)  # a mimic you ran from follows you in
 	for d in r.doors: d.locked = true
 	plan_waves(r)
+	dread.plan(r)
 	player.first_hit = true
 	player.first_cast = true
 	wave_wait = 0.5
@@ -568,6 +585,7 @@ func enter_room(r: Dictionary) -> void:
 	if player.s("shepherd") > 0: summon("wolf", 1)
 	fx.sound("lock")
 	if r.kind == "boss": fx.sound("v_boss")
+	delayed.append({time = 1.5, run = func(): if room == r: deep.event("enter")})
 	if r.kind == "elite": hud.banner("A FIERCE FOE", "It guards something good", "")
 	elif r.kind == "boss": hud.banner(D.ENEMIES[r.waves[0][0]].name.to_upper(), "Guards the way up", "")
 	elif r.kind == "exit": hud.banner("THE WAY UP", "Win here and the ladders come down", "")
@@ -645,6 +663,15 @@ func finish_room() -> void:
 			purse(60)
 			player.flasks += 1
 			player.heal(player.max_hp * 0.5, true)
+			dread.boss_down()
+			var secret: String = deep.boss_down()
+			if secret != "":
+				add_pickup("secret", secret, r.center + Vector3(0, 0.05, 1.5))
+				delayed.append({time = 4.0, run = func():
+					hud.banner(deep.info(secret).big, deep.info(secret).name, "Go and see")
+					fx.sound("omen", 1.5)})
+			if player.bot: deep.settle()
+	if r.kind != "boss": dread.room_won()
 	if player.s("r_cup") > 0: purse(randf_range(0.0, 22.0) * player.s("r_cup"))
 	if player.s("r_tea") > 0: player.heal(player.max_hp * 0.05 * player.s("r_tea"), true)
 	add_score({fight = 25.0, elite = 60.0, miniboss = 120.0, trial = 0.0, vault = 60.0, exit = 40.0, boss = 400.0}[r.kind])
@@ -688,7 +715,7 @@ func purse(base: float) -> void:
 
 func burdens() -> Array:
 	## Everything outside your gear that changes the rules: the floor, the omen, scars and gifts.
-	return changes.map(func(c): return D.CHANGES[c].mods) + scars.map(func(x): return Wild.SCARS[x].mods) + [Wild.OMENS[omen].mods, gifts_of_run]
+	return changes.map(func(c): return D.CHANGES[c].mods) + scars.map(func(x): return Wild.SCARS[x].mods) + [Wild.OMENS[omen].mods, gifts_of_run] + deep.mods() + dread.mods()
 
 func change(key: String) -> float:
 	var sum := 0.0
@@ -892,7 +919,8 @@ func _process(dt: float) -> void:
 		Engine.time_scale = 1.0
 
 func _physics_process(dt: float) -> void:
-	if mode in MENUS:
+	if mode != "play" and menus.holds_back(): pass  # the small menu over an item closes first
+	elif mode in MENUS:
 		if Input.is_action_just_pressed("dash") if hud.pad else Input.is_action_just_pressed("menu"): menus.back()
 	elif Input.is_action_just_pressed("sheet") or Input.is_action_just_pressed("menu"):
 		if mode == "play": set_mode("sheet")
@@ -915,6 +943,10 @@ func _physics_process(dt: float) -> void:
 	watch_room(dt)
 	if not playing():
 		return
+	deep.tick(dt)
+	dread.tick(dt)
+	if not playing():
+		return
 	if player.s("r_snake") > 0 and enemies:
 		snake_wait -= dt * (1.0 + 0.4 * (player.s("r_snake") - 1))
 		if snake_wait <= 0.0:
@@ -929,7 +961,7 @@ func _physics_process(dt: float) -> void:
 			thunder_wait = 0.8
 			lightning(player.position + Vector3.UP * 4.0, player.magic_power() * 0.9, 2, "echo", null, "storm")
 	if player.s("r_trail") > 0 and player.sprinting:
-		for e in enemies: if e.position.distance_to(player.position) < 3.0 + e.radius: e.apply_element("fire")
+		for e in enemies: if e.position.distance_to(player.position) < 2.2 + 0.8 * player.s("r_trail") + e.radius: e.apply_element("fire")
 	if player.s("r_dragon") > 0 and enemies:
 		dragon_wait -= dt * (1.0 + 0.3 * (player.s("r_dragon") - 1))
 		if dragon_wait <= 0.0:
@@ -951,6 +983,7 @@ func add_pickup(kind: String, content, at: Vector3):
 
 func find_focus() -> void:
 	focus = null
+	if player.ladder: return
 	var best := 3.0
 	for p in pickups:
 		var gap: Vector3 = p.position - player.position
@@ -1007,6 +1040,13 @@ func use(p, slot: int) -> void:
 			anvil = p
 			set_mode("forge")
 			return
+		"secret":
+			menus.secret = p.id
+			menus.tab.sheet = "secrets"
+			fx.sound("level")
+			drop_pickup(p)
+			set_mode("sheet")
+			return
 		"event":
 			stranger = p
 			fx.sound("page", 0.8)
@@ -1023,10 +1063,11 @@ func use(p, slot: int) -> void:
 			return
 		"ladder":
 			next_ladder = p.way
+			ladder_used = p
 			fx.sound("level", 0.8)
 			save.write()
 			if floor_number % 5 != 0:
-				climb()
+				go_up()
 				return
 			boon_offer = D.roll_relics(luck() + 0.3)  # a gift for beating a boss
 			set_mode("boon")
@@ -1130,15 +1171,29 @@ func scrap(i: int) -> void:
 	player.bag.remove_at(i)
 	fx.sound("gold")
 
+func is_weak(it: Dictionary) -> bool:
+	return it.rarity <= 1 and D.item_worth(it) <= D.item_worth(player.rival(it))
+
 func scrap_common() -> void:
 	## Everything common or uncommon that is not better than what you wear.
 	for i in range(player.bag.size() - 1, -1, -1):
-		var it: Dictionary = player.bag[i]
-		if it.rarity <= 1 and D.item_worth(it) <= D.item_worth(player.rival(it)): scrap(i)
+		if is_weak(player.bag[i]): scrap(i)
+
+func drop_item(i: int) -> void:
+	## Out of the bag and onto the floor, where you can pick it up again.
+	var it: Dictionary = player.bag[i]
+	player.bag.remove_at(i)
+	var way: Vector3 = player.flat_aim().rotated(Vector3.UP, randf_range(-0.7, 0.7)) * 1.6
+	var at: Vector3 = player.position + way
+	if not arena.solid_ground(at, 0.4) or not arena.is_clear(at, 0.2): at = player.position
+	add_pickup("item", it, ground(at))
+	fx.sound("click", 0.7)
 
 # --- The forge ---
 
 const WORKS := 2   # how much one forge does before it is cold
+var ladder_used = null   # the ladder you chose
+var watch_climb := false # for tests: bots climb rung by rung too
 var anvil = null   # the forge you are at
 
 func hot() -> bool:
@@ -1157,10 +1212,10 @@ func reforge_price(it: Dictionary) -> int:
 	return int(price_at_floor(30) * [1, 1.3, 1.8, 2.6, 4.0][it.rarity])
 
 func temper(it: Dictionary) -> bool:
-	return pay(temper_price(it), func(): it.plus += 1)
+	return pay(temper_price(it), func(): it.plus += 1; dread.clean(it))
 
 func reforge(it: Dictionary) -> bool:
-	return pay(reforge_price(it), func(): D.roll_affixes(it))
+	return pay(reforge_price(it), func(): D.roll_affixes(it); dread.clean(it))
 
 func pay(cost: int, run: Callable) -> bool:
 	if player.gold < cost or not hot():
@@ -1204,7 +1259,13 @@ func fuse_relics(id: String) -> bool:
 
 func take_boon(i: int) -> void:
 	take_relic(boon_offer[i])
-	climb()
+	if mode != "play": set_mode("play")
+	go_up()
+
+func go_up() -> void:
+	## You climb hand over hand into the cloud, then the next floor begins. Bots don't watch.
+	if (player.bot and not watch_climb) or not is_instance_valid(ladder_used): climb()
+	else: player.take_ladder(ladder_used)
 
 func climb() -> void:
 	var way := next_ladder
@@ -1345,7 +1406,8 @@ func hurt_enemy(e, power: float, kind: String, poise: float, element := "") -> v
 		if e.state == "frozen": e.timer = 0.0
 		fx.sound("ice", 0.7)
 		fx.burst(e.middle(), Color(0.7, 1, 0.95), 24, 7.0)
-	power *= randf_range(0.92, 1.08)
+	power *= randf_range(0.92, 1.08) * dread.resists(kind)
+	dread.dealt(kind, minf(power, e.hp))
 	e.hp -= power
 	if kind != "tick": e.flash = 0.07
 	if e.state == "air" and kind == "blade":
@@ -1384,6 +1446,7 @@ func hurt_enemy(e, power: float, kind: String, poise: float, element := "") -> v
 		return
 	if poise > 0.0: e.lose_poise(poise)
 	if kind != "tick": e.apply_element(element)
+	deep.hurt(e, kind)
 
 # --- Relic effects ---
 # Chances add up without a limit: 130% means one for certain and a 30% chance of a second.
@@ -1534,6 +1597,8 @@ func kill_enemy(e, by: String) -> void:
 		"chanter": for x in enemies: x.warded = 0.0
 		"jar": if by != "fall": for i in 2: spawn_enemy.call_deferred("jarling", arena.free_spot(0.0, e.position) if arena.over_pit(e.position) else e.position + Vector3(0.5 if i else -0.5, 0.1, 0))
 	kills += 1
+	deep.slain(e)
+	dread.slain(e)
 	var big: bool = e.elite or e.boss or e.mini
 	if big: trophies += 1
 	add_score(e.info.gold * (2.0 if e.elite else 1.0))
@@ -1646,7 +1711,7 @@ func shockwave(at: Vector3, power: float) -> void:
 
 func summon(kind: String, level: int, at = null) -> void:
 	if summons.size() >= 10:
-		lose_summon(summons[0])
+		lose_summon(summons.filter(func(x): return x.kind != "stray")[0])
 	var s = Summon.new()
 	world.add_child(s)
 	s.setup(self, kind, level)

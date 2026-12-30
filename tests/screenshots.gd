@@ -129,7 +129,7 @@ func menus() -> void:
 func wilds() -> void:
 	## Ladders, events, special rooms, records.
 	for i in 7: game.save.enter_score({score = 21400 - i * 2650, floor = 14 - i, kills = 340 - i * 31, time = 2400 - i * 200, weapon = "Moonlit Katana of Thorns", omen = game.Wild.OMENS.keys()[i * 2]})
-	begin(); p.hurt_safe = 9999.0
+	begin(); p.hurt_safe = 9999.0; p.bot = true
 	game.omen = "o_giants"; game.scars = ["limp", "marked"]; game.nerve = 2.75; game.score = 12840.0; p.refresh()
 	game.floor_number = 7; game.changes = ["ice", "thin"]; game.load_floor(); await wait(0.6)
 	p.position = game.arena.exit_room().center + Vector3(0, 0.1, 1.0); await wait(0.4)
@@ -255,6 +255,92 @@ func hero() -> void:
 			shown.append(d)
 		await wait(0.35); await snap("d_%d" % page)
 
+func ladders() -> void:
+	## The four ladders and the black one, then a climb from both views.
+	for view in 2:
+		begin(); p.hurt_safe = 9999.0; game.hud.visible = false; game.watch_climb = true
+		game.floor_number = 7; game.load_floor(); game.region = 2; game.new_world(false, true); game.arena.blocks = []; game.enemies = []; game.pickups = []
+		var made := []
+		for i in 5: made.append(game.add_pickup("ladder", {danger = mini(i, 3), hidden = i == 4, scar = "", changes = [], prize = "none"}, Vector3((i - 2) * 5.0, 0, -6)))
+		p.set_view(false)
+		look_from(Vector3(0, 0.05, 11), Vector3(0, 6.4, -6)); await wait(0.5); await snap("l_%d_all" % view)
+		p.set_view(view == 1)
+		look_from(Vector3(5.3, 0.05, -3.6), Vector3(5, 1.5, -6)); await wait(0.2)
+		game.use(made[3], 0)
+		for k in 9:
+			await wait(0.27); await snap("l_%d_%d" % [view, k])
+		await wait(1.0)
+
+func faces() -> void:
+	## Every haircut up close, and one body from three sides.
+	begin(); p.hurt_safe = 9999.0; game.hud.visible = false; game.region = 1
+	game.new_world(false, true); game.arena.blocks = []; game.enemies = []; game.pickups = []
+	var cam := Camera3D.new(); cam.fov = 30.0; game.add_child(cam); cam.make_current(); p.position = Vector3(0, 0.05, 9)
+	for i in 6:
+		var d = load("res://scripts/doll.gd").new()
+		game.add_child(d)
+		var look: Dictionary = game.save.look.duplicate()
+		look.hair = i % 5; look.hair_color = [0, 3, 5, 2, 7, 1][i]; look.eyes = i % 5; look.skin = i % 5
+		d.dress({weapon = D.make_item(5, 1.0, "weapon", 0, "longsword", 2)}, look)
+		d.position = Vector3(0, 0.05, 0); d.rotation.y = PI + 0.35
+		await wait(0.25)
+		cam.look_at_from_position(Vector3(0, 1.62, 1.35), Vector3(0, 1.52, 0)); await snap("face_%d" % i)
+		if i == 0:
+			for k in 3:
+				d.rotation.y = PI + [0.0, 1.57, 2.7][k]
+				cam.look_at_from_position(Vector3(0, 1.3, 3.6), Vector3(0, 0.95, 0)); await snap("body_%d" % k)
+		d.queue_free()
+
+func capes() -> void:
+	## Every cape while you stand, run, sprint, jump and cut, from the side and behind.
+	begin(); p.hurt_safe = 9999.0; game.hud.visible = false; game.region = 1
+	game.new_world(false, true); game.arena.blocks = []; game.enemies = []; game.pickups = []
+	p.set_view(true)
+	var cam := Camera3D.new(); cam.fov = 40.0; game.add_child(cam)
+	for style in D.SETS:
+		for slot in D.STYLED:
+			p.gear[slot] = D.make_item(5, 1.0, slot, 0); p.gear[slot].style = style
+		p.redress()
+		look_from(Vector3(0, 0.05, 9), Vector3(0, 1.4, 0))
+		for k in 5:
+			p.wish = Vector2.ZERO if k in [0, 4] else Vector2(0, -1)
+			p.sprinting = k == 2
+			if k == 3: p.velocity.y = 9.0
+			if k == 4: p.start_cut("right")
+			await wait(0.3 if k < 4 else 0.12)
+			cam.look_at_from_position(p.position + Vector3(2.7, 1.5, 1.5), p.position + Vector3(0, 0.95, 0)); cam.make_current()
+			await snap("cape_%s_%d" % [style, k])
+
+func swing1() -> void: await swings(["longsword", "katana", "claws", "rapier"])
+func swing2() -> void: await swings(["greatsword", "spear", "axe", "daggers"])
+func swing3() -> void: await swings(["glaive", "scythe", "hammer", "cleaver"])
+func swings(list: Array) -> void:
+	## Film strips of whole combos, from both views: s_<weapon>_<view>_<cut>_<moment>.
+	begin(); p.hurt_safe = 9999.0; game.hud.visible = false; game.region = 1
+	game.new_world(false, true); game.arena.blocks = []; game.enemies = []; game.pickups = []
+	p.gear.erase("offhand")
+	var side := Camera3D.new()  # the second strip is seen from in front of you, a little to the side
+	side.fov = 42.0
+	game.add_child(side)
+	for behind in [false, true]:
+		p.set_view(behind)
+		if behind:
+			look_from(Vector3(0, 0.05, 6), Vector3(0, 1.4, 0))
+			side.look_at_from_position(p.position + Vector3(1.5, 1.5, -2.9), p.position + Vector3(0, 1.05, 0))
+			side.make_current()
+		for t in list:
+			look_from(Vector3(0, 0.05, 6), Vector3(0, 1.4, 0))
+			p.equip(D.make_item(5, 1.0, "weapon", 0, t, 2)); p.gear.weapon.hue = 0.5; p.redress(); p.act = "ready"; p.chain_time = 0.0; p.off_cut = false
+			await wait(0.35); await snap("s_%s_%d_0" % [t, int(behind)])
+			var i := 0
+			for m in D.WEAPONS[t].chain.slice(0, 3):
+				i += 1
+				p.start_cut(m)
+				for f in [0.18, 0.32, 0.5]:
+					while p.act == "cut" and p.act_time / p.cut_length < f: await process_frame
+					await snap("s_%s_%d_%d_%d" % [t, int(behind), i, f * 100])
+				while p.act == "cut": await process_frame
+
 func motion() -> void:
 	## Film strips of long weapons, from both views, and of the comet.
 	begin(); p.hurt_safe = 9999.0; game.hud.visible = false; game.region = 1
@@ -292,3 +378,59 @@ func close() -> void:
 			d.rotation.y = PI + [0.35, -1.2, PI + 0.4][n]; await wait(0.12); await snap("k_%d_%d" % [i, n])
 		d.rotation.y = PI + 0.25; p.position = Vector3(0, 0.05, 1.0); look_from(Vector3(0, 0.05, 0.95), Vector3(0, 1.58, 0)); await wait(0.12); await snap("kf_%d" % i)
 		look_from(Vector3(0, 0.05, 2.15), Vector3(0, 1.05, 0)); d.queue_free()
+
+func deep() -> void:
+	## The pages of the great secrets, a domain, the stray, the dark and your double.
+	begin(); p.hurt_safe = 9999.0; p.bot = true
+	game.floor_number = 26; game.changes = []; game.load_floor(); game.dread.tide = {}
+	p.bot = true
+	for i in 4: p.powers[i] = {id = ["meteor", "gale", "firebolt", "mend"][i], level = 1, wait = 0.0, runes = []}
+	p.relics = {whetstone = 4, fang = 2, orbit = 1, phoenix = 1, comet = 2, clover = 3}
+	p.bag = []
+	for i in 14: p.bag.append(D.make_item(8, 0.5, "", 0))
+	var deep = game.deep
+	deep.settle()
+	deep.state.choices = ["quick", "wages", "one_many"]
+	for i in 3: deep.feed(0)
+	deep.swallow("fang")
+	for id in deep.ORDER:
+		game.menus.secret = id; game.menus.tab.sheet = "secrets"; game.set_mode("sheet")
+		await wait(1.6); await snap("p_" + id)
+	deep.break_law("wages"); deep.break_law("no_end"); game.menus.secret = "laws"; game.set_mode("sheet")
+	await wait(0.4); await snap("p_laws2")
+	game.set_mode("play")
+
+func deep2() -> void:
+	begin(); p.hurt_safe = 9999.0; p.bot = true
+	game.floor_number = 26; game.changes = []; game.load_floor(); game.dread.tide = {}
+	game.hud.title_life = 0.0; game.delayed = []
+	var deep = game.deep
+	game.region = 2; game.new_world(false, true); game.arena.blocks = []; game.enemies = []; game.pickups = []
+	look_from(Vector3(0, 0.05, 5), Vector3(0, 1.0, 0))
+	deep.beast_wait = 0.0
+	p.safe_spot = p.position
+	await wait(0.4)
+	while not is_instance_valid(deep.beast) or deep.beast == null: await physics_frame
+	deep.beast.set_physics_process(false)
+	for i in 4:
+		deep.state.stray.traits = [[], ["pounce", "frenzy"], ["loyal", "bristles", "shelter"], ["breath", "tempest", "pack", "devour"]][i]
+		deep.beast.dress()
+		p.set_view(false); look_from(Vector3(0, 0.05, 2.6), Vector3(0, 0.6, 0)); deep.beast.position = Vector3(0, 0.05, 0); deep.beast.rotation.y = PI + 0.7
+		await process_frame; await process_frame; deep.beast.position = Vector3(0, 0.05, 0); deep.beast.rotation.y = PI + 0.7; await process_frame; await snap("d_stray%d" % i)
+	look_from(Vector3(0, 0.05, 6), Vector3(0, 1.0, 0))
+	for i in 3: var e = game.spawn_enemy(["husk", "you", "magpie"][i], Vector3(i * 2.2 - 2.2, 0.05, 0)); e.state = "rest"; e.timer = 99.0; e.rotation.y = PI
+	deep.state.charge = 100.0; deep.state.rule = "weightless"
+	await wait(0.6); deep.open_domain(); await wait(0.5); await snap("d_domain0"); game.hud.title_life = 0.0; await wait(1.0); await snap("d_domain1")
+	p.set_view(true); await wait(0.5); await snap("d_domain2"); deep.close()
+
+func deep3() -> void:
+	begin(); p.hurt_safe = 9999.0; p.bot = true
+	game.floor_number = 16; game.changes = []; game.load_floor(); game.hud.title_life = 0.0
+	var here = game.arena.room_at(p.position)
+	game.add_pickup("secret", "loom", p.position + Vector3(0.8, 0, -4))
+	await wait(0.6); await snap("d_secret")
+	game.pickups[-1].position = p.position + Vector3(0, 0, -2.4)
+	await wait(0.4); await snap("d_secret2")
+	game.dread.tide.order.erase(here.id); game.dread.tide.order.push_front(here.id); game.dread.state.nest = {whetstone = 3}; game.dread.state.hollow = 0.12
+	game.dread.swallow_next()
+	await wait(3.2); game.hud.title_life = 0.0; await wait(0.1); await snap("d_dark")

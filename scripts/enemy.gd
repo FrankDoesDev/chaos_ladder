@@ -5,6 +5,7 @@ const D := preload("res://scripts/data.gd")
 const Models := preload("res://scripts/models.gd")
 const Fx := preload("res://scripts/fx.gd")
 const Look := preload("res://scripts/look.gd")
+const Doll := preload("res://scripts/doll.gd")
 const ORANGE := Color(1, 0.55, 0.1)
 const RED := Color(1, 0.08, 0.05)
 const RANGES := {swipe = 1.9, lunge = 6.5, slam = 3.0, bolt = 17.0, burst = 1.8, ring = 30.0, volley = 30.0, call = 30.0, doom = 24.0, rain = 26.0, beam = 20.0, blink = 18.0, charge = 13.0,
@@ -96,7 +97,8 @@ func setup(new_game, new_kind: String, is_elite: bool) -> void:
 	poise = info.poise * (2.0 if elite else 1.0)
 	if kind in ["hexer", "oracle"] or elite or boss or mini or (f > 1 and randf() < 0.2) or game.change("w_elements") > 0:
 		element = info.get("element", D.ELEMENTS.keys().pick_random())
-	title = ("Fierce " if elite else "") + (D.ELEMENTS[element].name + " " if element != "" and not boss and not mini else "") + info.name
+	if kind in ["magpie", "mite", "you"]: title = info.name
+	else: title = ("Fierce " if elite else "") + (D.ELEMENTS[element].name + " " if element != "" and not boss and not mini else "") + info.name
 	collision_layer = 4
 	collision_mask = 1 | 2 | 4
 	platform_floor_layers = 1
@@ -125,15 +127,19 @@ func build(size: float) -> void:
 	weapon_skin.emission_enabled = true
 	weapon_skin.emission = Color.BLACK
 	var eye := Color(1, 0.8, 0.2) if elite else Color(1, 0.3, 0.12)
-	body = Models.build(kind, {main = skin, main2 = second, weapon = weapon_skin, eye = Fx.glow(eye, 3.0)})
+	if kind == "you": body = your_double()
+	else: body = Models.build(kind, {main = skin, main2 = second, weapon = weapon_skin, eye = Fx.glow(eye, 3.0)})
 	body.scale = Vector3.ONE * size
 	add_child(body)
 	full = size
 	for c in body.get_children():
 		if c.name.begins_with("leg_"): legs.append(c)
-	head = body.get_node_or_null("head")
-	left_arm = body.get_node_or_null("arm_l")
-	weapon_arm = body.get_node_or_null("arm_r")
+	if kind == "you":
+		var d = body.get_child(0)
+		legs = d.legs.duplicate()
+	head = body.get_node_or_null("head") if kind != "you" else body.get_child(0).head
+	left_arm = body.get_node_or_null("arm_l") if kind != "you" else body.get_child(0).left_arm
+	weapon_arm = body.get_node_or_null("arm_r") if kind != "you" else body.get_child(0).right_arm
 	if weapon_arm == null:
 		weapon_arm = Node3D.new()
 		body.add_child(weapon_arm)
@@ -158,6 +164,25 @@ func build(size: float) -> void:
 		ray_mark.visible = false
 		add_child(ray_mark)
 
+func your_double() -> Node3D:
+	## You, down to the boots, seen through dark glass.
+	var root := Node3D.new()
+	var d := Doll.new()
+	root.add_child(d)
+	d.dress(game.player.gear, game.save.look)
+	d.pose(0.0, null)
+	skin = Fx.glow(Color(0.12, 0.03, 0.22), 0.3, 0.62)
+	for m in d.find_children("*", "MeshInstance3D", true, false): m.material_overlay = skin
+	return root
+
+func learn(power: String) -> void:
+	## It has taken one of your powers, and uses something like it.
+	var new: Array = ["volley", "rain", "ring", "doom"].filter(func(a): return a not in info.attacks)
+	if new.is_empty(): return
+	info = info.duplicate()
+	info.attacks = info.attacks + [new[0]]
+	game.fx.burst(middle(), D.POWERS[power].color, 24, 6.0)
+
 func middle() -> Vector3:
 	return position + Vector3(0, height * 0.6, 0)
 
@@ -166,7 +191,7 @@ func target():
 	var best = game.player
 	var near: float = position.distance_to(best.position)
 	for t in game.summons:
-		if t.kind in ["golem", "double"] and position.distance_to(t.position) < near + 5.0:
+		if (t.kind in ["golem", "double"] or t.kind == "stray" and t.loyal()) and position.distance_to(t.position) < near + 5.0:
 			best = t
 			near = position.distance_to(t.position) - 5.0
 	return best
@@ -177,7 +202,14 @@ func _physics_process(dt: float) -> void:
 	tick_status(dt)
 	if dead:
 		return
-	var pace := dt * (0.45 if status.has("frost") else 1.0)
+	var time: float = game.deep.pace(self)   # a domain or a broken law can slow it
+	if time <= 0.0: return
+	if kind == "you":
+		leaving -= dt
+		if leaving <= 0.0:
+			slip_away()
+			return
+	var pace := dt * (0.45 if status.has("frost") else 1.0) * time
 	timer -= pace
 	var prey = target()
 	var gap: Vector3 = prey.position - position
@@ -196,9 +228,7 @@ func _physics_process(dt: float) -> void:
 				turn(go, 9.0 * pace)
 				leaving -= dt
 				if leaving <= 0.0:
-					game.say("The loot goblin is gone", Color.LIGHT_GRAY)
-					game.fx.sphere(middle(), 2.0, info.color)
-					game.kill_enemy(self, "none")
+					slip_away()
 					return
 				move_by(go, dt)
 				return
@@ -274,8 +304,14 @@ func _physics_process(dt: float) -> void:
 			if timer <= 0.0: state = "chase"
 	if status.has("frost"):
 		go *= 0.45
+	go *= time
 	if info.get("fixed", false) and state != "under": knock = Vector3.ZERO
 	move_by(go, dt)
+
+func slip_away() -> void:
+	game.say(game.dread.gone(self), Color.TOMATO if kind != "thief" else Color.LIGHT_GRAY)
+	game.fx.sphere(middle(), 2.0, info.color)
+	game.kill_enemy(self, "none")
 
 func away_from(at: Vector3) -> Vector3:
 	## The door or corner of this room farthest from a point.
@@ -381,7 +417,7 @@ func begin_windup() -> void:
 	disc.scale = Vector3(slam_size(), 1, slam_size()) if attack == "slam" else Vector3(3.2, 1, 3.2)
 	if flat_gap(game.player) < 14.0:
 		game.fx.sound("warn", 0.6 if attack in UNPARRYABLE else 1.0, position)
-		game.fx.sound("v_boss" if boss or mini else "v_" + kind, 1.15 if boss else (0.8 if elite else 1.0), position)
+		game.fx.sound("v_boss" if boss or mini else "v_" + info.get("voice", kind), 1.15 if boss else (0.8 if elite else 1.0), position)
 
 func strike(prey) -> void:
 	disc.visible = false
@@ -631,6 +667,7 @@ func look(dt: float) -> void:
 		var t := 1.0 - clampf(timer / windup, 0, 1)
 		raise = t * 2.2
 		warn = (RED if attack in UNPARRYABLE else ORANGE) * (1.0 + t * 3.0)
+		if kind == "you": skin.emission = warn * 0.4
 		if kind in ["wisp", "skitter"]:
 			skin.emission = warn * 0.5
 			body.scale = Vector3.ONE * full * (1.0 + t * (0.7 if kind == "wisp" else 0.1))

@@ -144,7 +144,7 @@ func paint_slot(r: Rect2) -> void:
 	var edge := Color(0.34, 0.31, 0.36) if empty else tint
 	Ui.fill(self, r, 7, Ui.WELL.lerp(edge, 0.0 if empty else 0.2), Ui.WELL)
 	Ui.outline(self, r, 7, Ui.INK, 5)
-	Ui.outline(self, r.grow(-1), 7, edge.lerp(Ui.BRIGHT, warm), 2)
+	Ui.outline(self, r.grow(-1), 7, edge.lerp(Ui.BRIGHT, warm) if not picked else Ui.BRIGHT, 4 if picked else 2)
 	if art != "":
 		Ui.picture(self, art, r.grow(-r.size.x * 0.17), Color(1, 1, 1, 0.1) if empty else (Color(0.13, 0.1, 0.18) if dark else tint.lightened(0.25)))
 	if empty:

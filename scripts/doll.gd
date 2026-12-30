@@ -5,6 +5,8 @@ const D := preload("res://scripts/data.gd")
 const Look := preload("res://scripts/look.gd")
 const Models := preload("res://scripts/models.gd")
 const Fx := preload("res://scripts/fx.gd")
+const Holds := preload("res://scripts/holds.gd")
+const Limb := preload("res://scripts/limb.gd")
 const Dangle := preload("res://scripts/dangle.gd")
 
 const HAIR := [Color(0.12, 0.1, 0.16), Color(0.95, 0.9, 0.95), Color(1, 0.82, 0.4), Color(0.9, 0.3, 0.3), Color(0.4, 0.6, 1), Color(1, 0.6, 0.8), Color(0.45, 0.85, 0.6), Color(0.6, 0.4, 0.9), Color(0.5, 0.3, 0.2)]
@@ -27,8 +29,11 @@ var left_arm: Node3D      # from the shoulder. Its forearm is "Fore", and "Hand"
 var right_arm: Node3D
 var left_hand: Node3D
 var right_hand: Node3D
+var fists := []           # the hands themselves, right and left
 var tail: Node3D          # the loose ends of the scarf
 var cape: Node3D
+var gloved := false       # a glove goes up the forearm, a bare hand can turn freely
+var gown := false         # a long skirt shortens your stride
 var relics: Node3D
 var time := 0.0
 
@@ -39,6 +44,7 @@ func dress(gear: Dictionary, look: Dictionary, owned := {}, armed := false) -> v
 	knees = []
 	cape = null
 	tail = null
+	fists = [null, null]
 	var skin: Color = SKIN[look.skin]
 	torso = Node3D.new()
 	torso.position.y = HIP + 0.02
@@ -58,10 +64,13 @@ func dress(gear: Dictionary, look: Dictionary, owned := {}, armed := false) -> v
 		var fore := joint(arm, Vector3(0, -UPPER, 0), "h_fore", flesh)
 		fore.name = "Fore"
 		var g := worn(gear, look, "gloves")
+		gloved = not g.is_empty()
 		var hand: Node3D = Models.build("h_hand", flesh) if g.is_empty() else Look.glove(g[0], g[1], g[2])
 		hand.position.y = -0.23
 		if x < 0: hand.scale.x = -1.0
 		fore.add_child(hand)
+		fists[0 if x > 0 else 1] = hand
+		if not armed and gear.has("weapon") and gear.weapon.type == "claws": hand.rotation.y = -PI / 2 * x
 		var hold := Node3D.new()
 		hold.position.y = -LOWER
 		fore.add_child(hold)
@@ -72,12 +81,13 @@ func dress(gear: Dictionary, look: Dictionary, owned := {}, armed := false) -> v
 			right_arm = arm
 			right_hand = hold
 	var c := worn(gear, look, "chest")
+	gown = not c.is_empty() and c[0] in ["frost", "venom", "star"]
 	if not c.is_empty(): torso.add_child(Look.chest(c[0], c[1], c[2]))
 	else:
 		var red := {scarf = Models.paint(DYES[look.main] if look.main > 0 else Color(0.86, 0.2, 0.2))}
 		torso.add_child(Models.build("h_coat", red))
 		tail = Models.build("h_tail", red)
-		tail.position = Vector3(-0.04, 0.5, 0.13)
+		tail.position = Vector3(-0.04, 0.5, 0.17)
 		torso.add_child(tail)
 	var k := worn(gear, look, "cape")
 	if not k.is_empty():
@@ -86,15 +96,16 @@ func dress(gear: Dictionary, look: Dictionary, owned := {}, armed := false) -> v
 		torso.add_child(cape)
 	if gear.has("amulet"): Look.part(torso, "gem", Vector3(0.045, 0.11, 0), Vector3(0, 0.36, -0.22), Color.from_hsv(gear.amulet.hue, 0.75, 1), Vector3.ZERO, 0.8)
 	build_head(skin, HAIR[look.hair_color], EYES[look.eyes], look.hair, worn(gear, look, "helm"))
-	if gear.has("offhand") and twin(gear):  # both hands are full: it hangs from the belt
+	if gear.has("offhand") and full(gear):  # both hands are full: it hangs from the belt
 		var off := Look.offhand(gear.offhand)
 		off.position = Vector3(-0.24, -0.1, 0.1)
 		off.rotation.y = PI / 2
 		off.scale = Vector3.ONE * 0.6
 		torso.add_child(off)
-	elif not armed and (gear.has("offhand") or twin(gear)):
+	if not armed and (gear.has("offhand") and not full(gear) or twin(gear)):
 		var hand := left_hold(gear, null if not twin(gear) else Look.blade_skin(gear.weapon))
 		hand.scale *= 1.15
+		if twin(gear): hand.rotation.x = -PI / 2 if gear.weapon.type == "claws" else -1.05
 		left_hand.add_child(hand)
 	relics = Node3D.new()  # your rarest relics float around you
 	relics.position.y = 1.15
@@ -117,6 +128,10 @@ func joint(root: Node3D, at: Vector3, model: String, roles := {}) -> Node3D:
 
 static func twin(gear: Dictionary) -> bool:
 	return gear.has("weapon") and D.WEAPONS[gear.weapon.type].get("twin", false)
+
+static func full(gear: Dictionary) -> bool:
+	## True when the weapon needs both hands. An off hand item then hangs from the belt.
+	return twin(gear) or gear.has("weapon") and Holds.full(gear.weapon.type)
 
 static func left_hold(gear: Dictionary, blade: Material) -> Node3D:
 	## What the left hand holds, with the hand at the origin. Blades point ahead, a lantern hangs from its ring.
@@ -168,7 +183,9 @@ func build_head(skin: Color, hair: Color, eyes: Color, style: int, hat: Array) -
 	head.scale = Vector3.ONE * 0.86
 	torso.add_child(head)
 	var dark := Models.paint(hair.darkened(0.35))
-	head.add_child(Models.build("h_head", {skin = Models.paint(skin), iris = Fx.glow(eyes, 0.45), irisdark = Fx.glow(eyes.darkened(0.55), 0.2), hair2 = dark}))
+	var face := Models.paint(skin)
+	face.disable_receive_shadows = true  # the hair would smear shadows all over it
+	head.add_child(Models.build("h_head", {skin = face, blush = Models.paint(skin.lerp(Color(0.85, 0.2, 0.25), 0.3)), iris = Fx.glow(eyes, 0.45), irisdark = Fx.glow(eyes.darkened(0.55), 0.2), hair2 = dark}))
 	head.add_child(Models.build("hair_%d%s" % [style, "" if hat.is_empty() else "_hat"], {hair = Models.paint(hair), hair2 = dark, accent = Models.paint(hat[2] if not hat.is_empty() else Color(0.9, 0.25, 0.3))}))
 	if not hat.is_empty(): head.add_child(Look.helm(hat[0], hat[1], hat[2]))
 
@@ -210,6 +227,18 @@ func pose(dt: float, p) -> void:
 			bends = [-0.4, -0.3]
 			wind = 1.4
 			lean = -0.75 if p.comet else 0.0
+	if p != null and p.ladder and p.ladder.time > 0.2:  # one foot after the other
+		lean = -0.1
+		twist = 0.0
+		wind = 0.3
+		air = false
+		for i in 2:
+			var step: float = sin(p.ladder.high / 1.2 * TAU + PI * i) * 0.5 + 0.5
+			goals[i] = 0.35 + 0.85 * step
+			bends[i] = -0.55 - 1.05 * step
+	if gown:
+		goals = [clampf(goals[0], -0.3, 0.42), clampf(goals[1], -0.3, 0.42)]
+		bends = [maxf(bends[0], -0.55), maxf(bends[1], -0.55)]
 	for i in 2:
 		legs[i].rotation.x = lerpf(legs[i].rotation.x, goals[i], w)
 		legs[i].rotation.z = (0.05 if i else -0.05)
@@ -222,21 +251,55 @@ func pose(dt: float, p) -> void:
 	if p == null:  # at ease, elbows a little bent
 		for a in [left_arm, right_arm]:
 			var s := -1.0 if a == left_arm else 1.0
-			a.rotation = Vector3(0.05 + sin(time * 1.6) * 0.02, 0, s * 0.2)
-			a.get_node("Fore").rotation = Vector3(0.38, 0, -s * 0.16)
+			a.rotation = Vector3(0.05 + sin(time * 1.6) * 0.02, 0, s * 0.27)
+			a.get_node("Fore").rotation = Vector3(0.38, 0, -s * 0.14)
 	var flutter := sin(time * 7.0) * 0.12 * wind + sin(time * 2.1) * 0.04
-	if cape != null: cape.rotation.x = lerpf(cape.rotation.x, 0.1 - lean * 1.6 + wind * 0.25 + flutter * 0.5 + (0.5 if air else 0.0), w * 0.6)
+	if cape != null:  # negative is away from your back, and it never comes closer than CAPE_REST
+		var fly := CAPE_REST + wind * 0.3 + lean * 0.35 + flutter * 0.35 + (0.3 if air else 0.0)
+		cape.rotation.x = lerpf(cape.rotation.x, -clampf(fly, CAPE_REST, 0.75), w * 0.5)
+		cape.rotation.z = lerpf(cape.rotation.z, twist * 0.35 + sin(time * 2.6) * 0.03 * (0.4 + wind), w * 0.4)
 	if tail != null:
-		tail.rotation.x = lerpf(tail.rotation.x, 0.12 + wind * 0.95 + flutter + (0.6 if air else 0.0), w * 0.6)
+		tail.rotation.x = lerpf(tail.rotation.x, -maxf(0.08, 0.1 + wind * 0.75 + flutter + (0.5 if air else 0.0)), w * 0.6)
 		tail.rotation.z = lerpf(tail.rotation.z, 0.12 + sin(time * 3.1) * 0.12 * (0.3 + wind), w)
 
-func reach_for(arm: Node3D, at: Vector3) -> void:
+const CAPE_REST := 0.17  # how far the cape stands off at least, so that it never cuts into you
+const WRIST := 0.23      # elbow to wrist
+
+func take(right: bool, at: Vector3, thumb: Vector3, wrist_way := Vector3.ZERO) -> void:
+	## Closes a hand around something, wherever it is in the world, and brings the arm along.
+	var arm := right_arm if right else left_arm
+	var hand: Node3D = fists[0 if right else 1]
+	var side := 1.0 if right else -1.0
+	var into := torso.global_transform.affine_inverse()
+	var spot := outside(into * at)
+	var turn := into.basis.orthonormalized()
+	var elbow: Vector3 = Limb.bend(arm.position, spot, Vector3(side * 0.6, -1.0, 0.3), UPPER, LOWER).elbow
+	var frame := Limb.frame(turn * thumb, turn * wrist_way if wrist_way != Vector3.ZERO else elbow - spot)
+	var fore: Node3D = arm.get_node("Fore")
+	if gloved:
+		reach_for(arm, spot, WRIST + 0.09)
+		var into_fore := (arm.basis * fore.basis).orthonormalized().inverse()
+		var out := into_fore * frame.x  # the back of the hand, seen along the forearm
+		hand.transform = Transform3D(Basis(Vector3.UP, atan2(-out.z, out.x) * 0.5).scaled_local(Vector3(side, 1, 1)), Vector3(0, -WRIST, 0))
+		return
+	var wrist := outside(spot + frame.y * 0.08)
+	reach_for(arm, wrist, WRIST)
+	hand.transform = (arm.transform * fore.transform).affine_inverse() * Transform3D(frame * Basis.from_scale(Vector3(side, 1, 1)), wrist)
+
+static func outside(spot: Vector3) -> Vector3:
+	## Never into the chest: a hand slides around it, to the front.
+	if spot.y <= 0.0 or spot.y >= 0.52 or absf(spot.x) >= 0.17: return spot
+	var deep := 0.13 * sqrt(1.0 - pow(spot.x / 0.17, 2))
+	spot.z = minf(spot.z, -deep) if spot.z < 0.1 else maxf(spot.z, deep)
+	return spot
+
+func reach_for(arm: Node3D, at: Vector3, low := LOWER) -> void:
 	## Puts a hand at a place given in the torso's space. The elbow bends down and outward.
 	var way := at - arm.position
 	var far := maxf(0.08, way.length())
-	var size := clampf(far / (UPPER + LOWER) * 1.01, 1.0, 1.45)
+	var size := clampf(far / (UPPER + low) * 1.01, 1.0, 1.6)
 	var a := UPPER * size
-	var b := LOWER * size
+	var b := low * size
 	far = clampf(far, absf(a - b) + 0.01, a + b - 0.002)
 	var ahead := way.normalized()
 	var side := 1.0 if arm == right_arm else -1.0

@@ -4,20 +4,22 @@ extends Control
 const D := preload("res://scripts/data.gd")
 const Events := preload("res://scripts/events.gd")
 const Ui := preload("res://scripts/ui.gd")
+const Stacks := preload("res://scripts/stacks.gd")
 
 class SmallMap extends Control:
 	var paint: Callable
 	func _draw() -> void: paint.call(self)
 
 const KEYS := {attack = "Left click", guard = "Right click", jump = "Space", dash = "Shift", sprint = "Ctrl", power_1 = "Q", power_2 = "E",
-	flask = "R", interact = "F", interact_2 = "G", power_3 = "X", power_4 = "C", view = "V", map = "M", sheet = "Tab", move = "WASD", confirm = "Click", scrap = "Right click", back = "Esc"}
+	flask = "R", interact = "F", interact_2 = "G", power_3 = "X", power_4 = "C", view = "V", map = "M", domain = "T", sheet = "Tab", move = "WASD", confirm = "Click", scrap = "Right click", back = "Esc"}
 const XBOX := {attack = "RT", guard = "LT", jump = "A", dash = "B", sprint = "L3", power_1 = "LB", power_2 = "RB",
-	flask = "Y", interact = "X", interact_2 = "D-pad up", power_3 = "D-pad left", power_4 = "D-pad right", view = "R3", map = "D-pad down", sheet = "Menu", move = "Left stick", confirm = "A", scrap = "X", back = "B"}
+	flask = "Y", interact = "X", interact_2 = "D-pad up", power_3 = "D-pad left", power_4 = "D-pad right", view = "R3", map = "D-pad down", domain = "LT + Y", sheet = "Menu", move = "Left stick", confirm = "A", scrap = "X", back = "B"}
 const PLAYSTATION := {attack = "R2", guard = "L2", jump = "Cross", dash = "Circle", sprint = "L3", power_1 = "L1", power_2 = "R1",
-	flask = "Triangle", interact = "Square", interact_2 = "D-pad up", power_3 = "D-pad left", power_4 = "D-pad right", view = "R3", map = "D-pad down", sheet = "Options", move = "Left stick", confirm = "Cross", scrap = "Square", back = "Circle"}
+	flask = "Triangle", interact = "Square", interact_2 = "D-pad up", power_3 = "D-pad left", power_4 = "D-pad right", view = "R3", map = "D-pad down", domain = "L2 + Triangle", sheet = "Options", move = "Left stick", confirm = "Cross", scrap = "Square", back = "Circle"}
 
 var game
 var hurt := 0.0
+var veil := Color(1, 1, 1, 0)   # the cloud at the top of a ladder
 var lines := []      # {words, color, life}
 var toasts := []     # {id, life}: relics just found
 var title := []      # big, middle, small
@@ -57,6 +59,7 @@ func _input(event: InputEvent) -> void:
 
 func _process(dt: float) -> void:
 	hurt = move_toward(hurt, 0.0, 2.2 * dt)
+	if game.player == null or not game.player.ladder: veil.a = move_toward(veil.a, 0.0, 1.5 * dt)
 	title_life -= dt
 	for l in lines: l.life -= dt
 	lines = lines.filter(func(l): return l.life > 0.0)
@@ -88,6 +91,7 @@ func _draw() -> void:
 	if p == null or game.mode != "play":
 		return
 	var c := size / 2
+	if veil.a > 0.0: draw_rect(Rect2(Vector2.ZERO, size), veil)
 	if hurt > 0.0:
 		for i in 6: draw_rect(Rect2(Vector2.ZERO, size).grow(-i * 14), Color(0.8, 0, 0, hurt * 0.28 * (1.0 - i / 6.0)), false, 28)
 	enemy_bars(p)
@@ -96,6 +100,7 @@ func _draw() -> void:
 	powers(p)
 	floor_corner(p)
 	relic_strip(p)
+	secrets(p)
 	if game.boss != null:
 		Ui.text(self, Vector2(c.x, 40), game.boss.title, 25, Ui.BRIGHT, Ui.cinzel, 1)
 		Ui.gauge(self, Rect2(c.x - 270, 54, 540, 15), game.boss.hp / game.boss.max_hp, Color(0.8, 0.13, 0.17))
@@ -167,7 +172,7 @@ func vitals(p) -> void:
 		var bad := Rect2(r.end.x - wide, r.position.y, wide, r.size.y)
 		Ui.fill(self, bad, 4, Color(0.3, 0.2, 0.34, 0.95), Color(0.16, 0.1, 0.2, 0.95))
 		for i in int(wide / 9.0): draw_line(bad.position + Vector2(4 + i * 9, r.size.y - 4), bad.position + Vector2(9 + i * 9, 4), Color(0.62, 0.4, 0.62, 0.75), 2)
-	Ui.text(self, r.position + Vector2(148, 16), "%d / %d" % [ceili(p.hp), int(p.max_hp)], 16, Ui.PARCHMENT, Ui.bold, 1)
+	Ui.text(self, r.position + Vector2(148, 16), "%d / %d" % [ceili(p.hp), ceili(p.max_hp)], 16, Ui.PARCHMENT, Ui.bold, 1)
 	Ui.gauge(self, Rect2(110, y + 7, 296, 9), p.mana / p.max_mana, Color(0.25, 0.5, 1))
 	Ui.gauge(self, Rect2(110, y + 26, 296, 5), p.stamina / 100.0, Color(0.9, 0.78, 0.3))
 	if p.blade_element != "":
@@ -220,14 +225,43 @@ func relic_strip(p) -> void:
 		var t: Dictionary = toasts[0]
 		var info: Dictionary = D.RELICS[t.id]
 		var color: Color = D.RARITIES[info.rarity].color
-		var wide := maxf(300.0, maxf(Ui.width_of(info.name, 22, Ui.cinzel), Ui.width_of(info.text, 17)) + 120)
+		var many: int = p.relics.get(t.id, 1)
+		var words: String = info.text if many < 2 else "Now: " + Stacks.lines(t.id, p)[0][1]
+		var wide := maxf(300.0, maxf(Ui.width_of(info.name, 22, Ui.cinzel) + 60, Ui.width_of(words, 17)) + 120)
 		var slide := ease(clampf((3.2 - t.life) / 0.25, 0, 1), 0.3) * clampf(t.life / 0.2, 0, 1)
 		var r := Rect2(size.x / 2 - wide / 2, size.y - 250 + (1.0 - slide) * 40, wide, 82)
 		if slide < 0.05: return
 		Ui.panel(self, r, color)
 		Ui.picture(self, "@relic/" + t.id, Rect2(r.position + Vector2(22, 14), Vector2(54, 54)))
-		Ui.text(self, r.position + Vector2(94, 36), info.name + ("  x%d" % p.relics.get(t.id, 1) if p.relics.get(t.id, 1) > 1 else ""), 22, color, Ui.cinzel)
-		Ui.text(self, r.position + Vector2(94, 62), info.text, 17)
+		Ui.text(self, r.position + Vector2(94, 36), info.name + ("  x%d" % many if many > 1 else ""), 22, color, Ui.cinzel)
+		Ui.text(self, r.position + Vector2(94, 62), words, 17)
+
+func secrets(p) -> void:
+	## Your last deeds, the thread that waits, the stray and the domain. Only what has opened to you.
+	var deep = game.deep
+	if deep.has("forms") and deep.done and game.run_time - deep.last_deed < 1.7:
+		var fade: float = 1.0 - (game.run_time - deep.last_deed) / 1.7
+		var list: Array = deep.done.slice(-3)
+		for i in list.size():
+			var at := Vector2(size.x / 2 + (i - (list.size() - 1) / 2.0) * 34, size.y / 2 + 92)
+			draw_circle(at, 14, Color(0.05, 0.04, 0.08, 0.6 * fade))
+			Ui.picture(self, deep.STEPS[list[i]][1], Rect2(at - Vector2(10, 10), Vector2(20, 20)), Color(deep.LIST.forms.color, fade))
+	var y := size.y - 118
+	if deep.has("stray"):
+		var alive: bool = deep.beast != null and is_instance_valid(deep.beast)
+		Ui.picture(self, "spirit_wolf", Rect2(30, y - 14, 26, 26), deep.LIST.stray.color if alive else Color(0.5, 0.48, 0.52))
+		if alive: Ui.gauge(self, Rect2(64, y - 5, 130, 9), clampf(deep.beast.hp / deep.beast.full, 0.0, 1.0), deep.LIST.stray.color)
+		else: Ui.text(self, Vector2(64, y + 5), "Back in %d" % ceili(maxf(0.0, deep.beast_wait)), 15, Ui.DIM.lightened(0.2))
+	if deep.has("domain"):
+		var at := Vector2(size.x - 446, size.y - 66)
+		var law: Array = deep.RULES[deep.state.rule]
+		var full: float = deep.place.left / deep.place.long if deep.place else deep.state.charge / 100.0
+		Ui.medallion(self, at, 27, law[1], law[3] if full >= 1.0 or deep.place else Color(0.45, 0.42, 0.48), Ui.INK)
+		draw_arc(at, 31, -PI / 2, -PI / 2 + TAU * full, 40, law[3], 5, true)
+		if deep.ready_to_open(): Ui.keycap(self, at + Vector2(-Ui.width_of(names.domain, 14, Ui.bold) / 2 - 7, 46), names.domain)
+	if deep.place:
+		var law: Array = deep.RULES[deep.place.rule]
+		for i in 3: draw_rect(Rect2(Vector2.ZERO, size).grow(-i * 9), Color(law[3], 0.13 - i * 0.035), false, 18)
 
 func floor_corner(p) -> void:
 	var name: String = game.region_info().name
@@ -238,7 +272,7 @@ func floor_corner(p) -> void:
 	Ui.picture(self, "climb", Rect2(36, 32, 36, 36), Ui.BRIGHT)
 	Ui.text(self, Vector2(82, 46), head, 21, Ui.BRIGHT, Ui.cinzel)
 	Ui.text(self, Vector2(82, 68), name, 17)
-	var said: Array = game.changes.map(func(x): return [x, D.CHANGES[x].name, D.CHANGES[x].text, Color(1, 0.55, 0.42) if D.CHANGES[x].has("grim") else Color(1, 0.85, 0.65)])
+	var said: Array = game.changes.map(func(x): return [x, D.CHANGES[x].name, D.CHANGES[x].text, Color(1, 0.55, 0.42) if D.CHANGES[x].has("grim") else Color(1, 0.85, 0.65)]) + game.dread.notes().map(func(n): return [n[0], n[1], "", n[2]])
 	for i in said.size():
 		Ui.picture(self, said[i][0], Rect2(34, 92 + i * 28, 23, 23), said[i][3])
 		Ui.text(self, Vector2(66, 109 + i * 28), said[i][1], 16, said[i][3], Ui.bold)
@@ -328,7 +362,7 @@ func tooltip(t) -> void:
 		"relic":
 			var info: Dictionary = D.RELICS[t.id]
 			var rows := [info.text]
-			if p.relics.has(t.id): rows.append("You carry %d. They add up." % p.relics[t.id])
+			for l in Stacks.lines(t.id, p): rows.append(["relics", "%s: %s" % l])
 			for f in D.RELICS:
 				if t.id in D.RELICS[f].get("fused", []) and p.relics.has(D.RELICS[f].fused[1 - D.RELICS[f].fused.find(t.id)]): rows.append("Can be fused with a relic you carry!")
 			card("@relic/" + t.id, info.name, D.RARITIES[info.rarity].name + " relic" + (", choose one" if t.group > 0 else ""), rows, t.color, [[names.interact, verb]])
@@ -361,6 +395,7 @@ func tooltip(t) -> void:
 			if way.scar != "": rows.append(["cursed", "Scar for the whole climb: " + Wild.SCARS[way.scar].text.to_lower()])
 			if way.danger > 0: rows.append(["nerve", "Your score multiplier grows by %s" % String.num(way.danger * 0.25, 2)])
 			card("climb", "Floor %d" % up, Wild.DANGER[way.danger].name, rows, t.color, [[names.interact, "Climb"]])
+		"secret": card(game.deep.info(t.id).art, game.deep.info(t.id).name, "One of the great secrets of the tower", ["It is yours already. See what it can do"], t.color, [[names.interact, "Look"]])
 		"event": card(Events.LIST[t.id].art, Events.LIST[t.id].name, "Who knows", [], t.color, [[names.interact, "Go closer"]])
 
 func card(art: String, head: String, sub: String, rows: Array, color: Color, keys: Array) -> void:

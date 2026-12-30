@@ -4,6 +4,30 @@ Newest first. Every version is a git tag: `git checkout v0.4.0` brings that vers
 `git switch -` goes back to where you were. Versions before 0.5.0 were rebuilt from snapshots without
 their pictures, fonts and sounds, so they are for reading, not for playing.
 
+## v0.11.0 - The deep floors (2026-12-30)
+Asked for: no more items scrapped by accident, hands that really hold weapons, nothing clipping through
+the hero, something new that changes the game every five floors, new threats that hurt, a climb you can
+see, clearer stacking, no more wall jump exploit.
+- **Five great secrets.** The bosses of floors 5, 10, 15, 20 and 25 each open one, on its own page.
+  - *Forms*: write combos of three deeds and choose what they set off. Practice makes them stronger.
+  - *The Stray*: a beast that becomes what you feed it, and carries relics in its belly that count twice.
+  - *The Loom*: tie a power to a deed (a parry, a dodge, a fifth kill) and it casts itself.
+  - *Your Domain*: fill it by fighting, then open a place with your own law, at a price you pick.
+  - *Broken Laws*: break a rule of the game for the rest of the climb. Each has a drawback.
+- **Five great threats**, starting on floors 6, 11, 16, 21 and 26. The Magpie steals relics and must be
+  hunted down. Rust mites eat your gear. The dark swallows rooms and hollows out your health. Your own
+  double takes your powers. The tower learns how you fight, and resists it.
+- **A small menu on every item** (X on a controller, right click): equip, move, drop, salvage.
+  Salvaging Rare or better asks first. Options has a switch for that.
+- **Weapons are held the way they really are**, after photos and manuals: claws on the back of the hand,
+  scythes by their two grips, long blades in both hands. The swings follow from that.
+- **Hands, arms and capes stay outside the body.** Capes sway a little. The face is softer.
+- **You climb the ladder** hand over hand, into a cloud that glows in the color of its danger.
+- **Stacking is explained**: every relic says what your copies do and what one more would add.
+- One wall kick for each jump, and rooms have a ceiling.
+- Fixed: the fuse list at the forge ran off the page. Now it has pages.
+- Tests: `secrets`, `threats` and `holds` in the bot, the secrets pages with a controller.
+
 ## v0.10.0 - A bigger cast (2026-12-29)
 Asked for: a better hero, even more enemies and relics, no ballooning power, icons of the right size,
 a Comet Rush you can see, a scythe that swings like one.

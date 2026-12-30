@@ -435,6 +435,12 @@ const ENEMIES := {
 		attacks = ["yank", "volley", "flurry", "blink"], windup = 0.65, rest = 0.9, color = Color(0.4, 0.26, 0.5), mini = true, hint = "Its thread pulls you in. Then come the shears"},
 	thief = {name = "Loot Goblin", hp = 95.0, damage = 1.0, speed = 8.3, poise = 5.0, radius = 0.4, height = 1.4, gold = 60,
 		attacks = ["swipe"], windup = 0.5, rest = 1.0, color = Color(0.95, 0.8, 0.25), from = 1, weight = 0, flees = true},
+	magpie = {name = "The Magpie", hp = 150.0, damage = 9.0, speed = 6.6, poise = 5.0, radius = 0.45, height = 1.9, gold = 40, voice = "crane",
+		attacks = ["lunge", "dive"], windup = 0.6, rest = 0.9, color = Color(0.3, 0.42, 0.75), from = 6, weight = 0, hint = "It wants your relics. Parry it, or dodge, and kill it before it runs"},
+	mite = {name = "Rust Mite", hp = 13.0, damage = 5.0, speed = 6.4, poise = 0.6, radius = 0.3, height = 0.5, gold = 2, voice = "skitter",
+		attacks = ["lunge"], windup = 0.6, rest = 1.4, color = Color(0.86, 0.42, 0.2), from = 11, weight = 0, hint = "Every bite rusts something you wear. Four bites and it is gone"},
+	you = {name = "You", hp = 300.0, damage = 15.0, speed = 6.4, poise = 9.0, radius = 0.45, height = 1.8, gold = 60,
+		attacks = ["lunge", "flurry", "blink"], windup = 0.6, rest = 0.8, color = Color(0.55, 0.3, 0.9), mini = true, hint = "It takes a power with every hit, and leaves with them if you let it live"},
 }
 const BOSSES := ["keeper", "bellringer", "mother", "weaver", "usurper", "stair"]
 const MINIS := ["butcher", "duelist", "stargazer", "gaoler", "pyre", "brood", "lancer", "tailor"]
