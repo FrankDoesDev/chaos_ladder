@@ -4,6 +4,7 @@ extends Control
 const D := preload("res://scripts/data.gd")
 const Events := preload("res://scripts/events.gd")
 const Ui := preload("res://scripts/ui.gd")
+const Stacks := preload("res://scripts/stacks.gd")
 
 class SmallMap extends Control:
 	var paint: Callable
@@ -220,14 +221,16 @@ func relic_strip(p) -> void:
 		var t: Dictionary = toasts[0]
 		var info: Dictionary = D.RELICS[t.id]
 		var color: Color = D.RARITIES[info.rarity].color
-		var wide := maxf(300.0, maxf(Ui.width_of(info.name, 22, Ui.cinzel), Ui.width_of(info.text, 17)) + 120)
+		var many: int = p.relics.get(t.id, 1)
+		var words: String = info.text if many < 2 else "Now: " + Stacks.lines(t.id, p)[0][1]
+		var wide := maxf(300.0, maxf(Ui.width_of(info.name, 22, Ui.cinzel) + 60, Ui.width_of(words, 17)) + 120)
 		var slide := ease(clampf((3.2 - t.life) / 0.25, 0, 1), 0.3) * clampf(t.life / 0.2, 0, 1)
 		var r := Rect2(size.x / 2 - wide / 2, size.y - 250 + (1.0 - slide) * 40, wide, 82)
 		if slide < 0.05: return
 		Ui.panel(self, r, color)
 		Ui.picture(self, "@relic/" + t.id, Rect2(r.position + Vector2(22, 14), Vector2(54, 54)))
-		Ui.text(self, r.position + Vector2(94, 36), info.name + ("  x%d" % p.relics.get(t.id, 1) if p.relics.get(t.id, 1) > 1 else ""), 22, color, Ui.cinzel)
-		Ui.text(self, r.position + Vector2(94, 62), info.text, 17)
+		Ui.text(self, r.position + Vector2(94, 36), info.name + ("  x%d" % many if many > 1 else ""), 22, color, Ui.cinzel)
+		Ui.text(self, r.position + Vector2(94, 62), words, 17)
 
 func floor_corner(p) -> void:
 	var name: String = game.region_info().name
@@ -328,7 +331,7 @@ func tooltip(t) -> void:
 		"relic":
 			var info: Dictionary = D.RELICS[t.id]
 			var rows := [info.text]
-			if p.relics.has(t.id): rows.append("You carry %d. They add up." % p.relics[t.id])
+			for l in Stacks.lines(t.id, p): rows.append(["relics", "%s: %s" % l])
 			for f in D.RELICS:
 				if t.id in D.RELICS[f].get("fused", []) and p.relics.has(D.RELICS[f].fused[1 - D.RELICS[f].fused.find(t.id)]): rows.append("Can be fused with a relic you carry!")
 			card("@relic/" + t.id, info.name, D.RARITIES[info.rarity].name + " relic" + (", choose one" if t.group > 0 else ""), rows, t.color, [[names.interact, verb]])

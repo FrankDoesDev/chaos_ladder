@@ -413,7 +413,7 @@ func load_floor(luck_seed := randi()) -> void:
 	books = 0
 	prowls = 0
 	prowl_wait = randf_range(25.0, 60.0)
-	player.ferry_paid = false
+	player.ferry_paid = 0
 	stock_rooms()
 	if player.s("r_map") > 0:
 		var dark: Array = arena.rooms.filter(func(x): return not x.seen)
@@ -930,7 +930,7 @@ func _physics_process(dt: float) -> void:
 			thunder_wait = 0.8
 			lightning(player.position + Vector3.UP * 4.0, player.magic_power() * 0.9, 2, "echo", null, "storm")
 	if player.s("r_trail") > 0 and player.sprinting:
-		for e in enemies: if e.position.distance_to(player.position) < 3.0 + e.radius: e.apply_element("fire")
+		for e in enemies: if e.position.distance_to(player.position) < 2.2 + 0.8 * player.s("r_trail") + e.radius: e.apply_element("fire")
 	if player.s("r_dragon") > 0 and enemies:
 		dragon_wait -= dt * (1.0 + 0.3 * (player.s("r_dragon") - 1))
 		if dragon_wait <= 0.0:

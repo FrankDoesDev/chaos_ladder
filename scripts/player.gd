@@ -73,7 +73,7 @@ var first_cast := true    # and for the Last Page
 var ribbon := false       # you dodged, and the next cut is stronger
 var ribbon_cut := false
 var decoy_wait := 0.0
-var ferry_paid := false   # the Third Coin works once a floor
+var ferry_paid := 0       # each Third Coin works once a floor
 var comet := {}           # while you fly: {from, to, time, long, hits, land}
 var rush_view := 0.0      # widens the view for a moment
 var head: Node3D
@@ -1009,8 +1009,8 @@ func take_hit(amount: float, from: Vector3, can_parry: bool, attacker = null) ->
 			game.say("The phoenix burns. You stand back up.", Color.ORANGE)
 			game.fx.sphere(position + Vector3.UP, 6.0, Color.ORANGE)
 			game.blast(position, 6.0, magic_power() * 3.0, "echo", 5.0)
-		elif s("r_ferry") > 0 and gold >= 150 and not ferry_paid:
-			ferry_paid = true
+		elif s("r_ferry") > 0 and gold >= 150 and ferry_paid < int(s("r_ferry")):
+			ferry_paid += 1
 			gold = int(gold / 2.0)
 			hp = max_hp * 0.35
 			wounds = minf(wounds, max_hp * 0.5)

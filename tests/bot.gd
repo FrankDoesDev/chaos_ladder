@@ -244,6 +244,7 @@ func loot() -> void:
 	D.depth = 99  # everything open
 	await gear_checks()
 	await relic_checks()
+	await stack_checks()
 	await rune_checks()
 	await forge_checks()
 	await shop_checks()
@@ -612,6 +613,18 @@ func with(owned: Dictionary) -> void:
 	p.refresh()
 	p.hp = p.max_hp
 	await ticks(1)
+
+func stack_checks() -> void:
+	## Every relic can say what copies of it do.
+	bare()
+	var Stacks = load("res://scripts/stacks.gd")
+	for id in D.RELICS:
+		var said: Array = Stacks.lines(id, p)
+		check(said.size() == 1 and said[0][1].length() > 3, "%s says what two of it do" % id)
+		if D.RELICS[id].mods.keys().all(func(k): return Stacks.total(id, 1) == ""): check(id in ["twilight"], "%s has words for its effect" % id)
+	await with({talisman = 2}); check(Stacks.lines("talisman", p)[0][1].begins_with("16%") and Stacks.lines("talisman", p)[1][1].begins_with("24%"), "two talismans, then a third: %s" % str(Stacks.lines("talisman", p)))
+	await with({whetstone = 12}); check(Stacks.fades("whetstone", p), "it admits when more adds less")
+	bare()
 
 func rune_checks() -> void:
 	await with({})

@@ -15,6 +15,7 @@ const Save := preload("res://scripts/save.gd")
 
 const Wild := preload("res://scripts/wild.gd")
 const Events := preload("res://scripts/events.gd")
+const Stacks := preload("res://scripts/stacks.gd")
 
 const HUB_TABS := [["records", "Records", "score"], ["relics", "Relics", "relics"], ["wardrobe", "Wardrobe", "wardrobe"], ["arts", "Arts", "blade"], ["altar", "Altar", "echoes"]]
 const RUN_TABS := [["bag", "Gear", "backpack"], ["relics", "Relics", "relics"], ["grimoire", "Grimoire", "tome"], ["map", "Map", "map"], ["wardrobe", "Wardrobe", "wardrobe"], ["arts", "Arts", "blade"], ["options", "Options", "settings"]]
@@ -722,10 +723,11 @@ func relic_details(c: CanvasItem, id: String, wide: float) -> void:
 	Ui.gems(c, Vector2(wide / 2, 250), info.rarity, tier.color)
 	var y := 268.0
 	if known: y += Ui.wrap(c, Vector2(24, y), info.text, wide - 48, 18, Ui.PARCHMENT, true) + 14
-	var have: int = game.player.relics.get(id, 0) if game.player != null else 0
-	if have > 0:
-		Ui.text(c, Vector2(wide / 2, y + 14), "You carry %d" % have + (". They add up." if have > 1 else ""), 17, Ui.BRIGHT, Ui.bold, 1)
-		y += 32
+	if known:
+		for row in Stacks.lines(id, game.player):
+			Ui.text(c, Vector2(wide / 2, y + 14), row[0], 15, Ui.BRIGHT, Ui.bold, 1)
+			y += 18 + Ui.wrap(c, Vector2(24, y + 18), row[1], wide - 48, 16, Ui.PARCHMENT, true) + 8
+		if Stacks.fades(id, game.player): y += Ui.wrap(c, Vector2(24, y), "You have a lot of this, so more adds less", wide - 48, 14, Ui.DIM, true) + 8
 	if info.has("fused"):
 		Ui.divider(c, Vector2(wide / 2, y + 6), 110)
 		Ui.text(c, Vector2(wide / 2, y + 32), "Made at a forge from", 15, Ui.DIM, null, 1)
@@ -758,7 +760,7 @@ func relics_page() -> Control:
 			rarity = D.RELICS[id].rarity, level_text = "x%d" % have if have > 0 else ""})
 		if first == null: first = b
 		if best == null and have > 0: best = b
-	details(Rect2(936, top, 304, 508), "Select a relic. Copies add up without a limit, but a tall stack adds less and less.")
+	details(Rect2(936, top, 304, 508), "Select a relic to see what your copies do together, and what one more would do.")
 	if page_mode == "sheet": hints([[game.hud.names.sheet, "Back to the climb"], ["Dark shapes", "Relics you have never found"]])
 	return best if best != null else first
 
@@ -1008,10 +1010,9 @@ func boon_page() -> Control:
 		var id: String = game.boon_offer[i]
 		var info: Dictionary = D.RELICS[id]
 		var tier: Dictionary = D.RARITIES[info.rarity]
-		var have: int = p.relics.get(id, 0)
 		var rows := [info.text]
-		if have > 0: rows.append("You carry %d already" % have)
-		var b := slab("card", Rect2(225 + i * 288, 150, 254, 320), {title = info.name, sub = tier.name, rarity = info.rarity, tint = tier.color, art = "@relic/" + id, lines = rows, info = id}, func(): game.take_boon(i))
+		for l in Stacks.lines(id, p): rows.append("%s: %s" % l)
+		var b := slab("card", Rect2(225 + i * 288, 140, 254, 352), {title = info.name, sub = tier.name, rarity = info.rarity, tint = tier.color, art = "@relic/" + id, lines = rows, info = id}, func(): game.take_boon(i))
 		if first == null: first = b
 	paint(Rect2(0, 500, 1280, 150), func(c):
 		var way: Dictionary = game.next_ladder
@@ -1086,6 +1087,9 @@ func locked_words(rarity: int) -> String:
 	while at < D.TOP_RARITY.size() and D.TOP_RARITY[at - 1] <= rarity: at += 1
 	return "From floor %d" % at
 
+const FUSE_ROWS := 8
+var fuse_page := 0
+
 func forge_page() -> Control:
 	var p = game.player
 	var hot: bool = game.hot()
@@ -1124,11 +1128,21 @@ func forge_page() -> Control:
 				again(), hot and have >= 3 and game.can_fuse(i))
 	panel(Rect2(948, 126, 292, 546), "Fuse relics, %d gold" % game.fusion_price() if D.open("fuse_relics") else "Fuse relics: floor %d" % D.FROM.fuse_relics)
 	var all := D.RELICS.keys().filter(func(id): return D.RELICS[id].has("fused"))
+	# What you can make comes first, then what you have half of
+	var parts_of := func(id: String) -> int: return D.RELICS[id].fused.filter(func(x): return p.relics.get(x, 0) > 0).size()
+	var order := all.duplicate()
+	order.sort_custom(func(a, b): return parts_of.call(a) * 100 - all.find(a) > parts_of.call(b) * 100 - all.find(b))
+	var last := int((order.size() - 1) / float(FUSE_ROWS))
+	fuse_page = clampi(fuse_page, 0, last)
+	paint(Rect2(948, 608, 292, 50), func(c): Ui.text(c, Vector2(146, 30), "%d of %d" % [fuse_page + 1, last + 1], 17, Ui.PARCHMENT, Ui.bold, 1))
+	for way in [-1, 1]:
+		slab("button", Rect2(966 if way < 0 else 1138, 612, 84, 40), {title = "Back" if way < 0 else "More"}, func(): fuse_page += way; game.fx.sound("page"); again(), fuse_page + way >= 0 and fuse_page + way <= last)
+	all = order.slice(fuse_page * FUSE_ROWS, fuse_page * FUSE_ROWS + FUSE_ROWS)
 	for i in all.size():
 		var id: String = all[i]
 		var can: bool = hot and D.open("fuse_relics") and p.gold >= game.fusion_price() and id in D.fusions_for(p.relics)
 		var parts: Array = D.RELICS[id].fused
-		var y := 180 + i * 48
+		var y := 184 + i * 52
 		var b := slab("button", Rect2(962, y, 264, 42), {}, func(): game.fuse_relics(id); again(), can)
 		b.info = id
 		paint(Rect2(962, y, 264, 42), func(c):
