@@ -18,7 +18,8 @@ const DASH_TIME := 0.17
 const DASH_RECHARGE := 1.5
 const SPRINT := 1.5           # times the running speed
 const PLUNGE_WAIT := 4.0      # seconds between ground pounds
-const WALL_KICK := 9.5
+const WALL_KICK := 9.5        # once in the air, then not again until you land
+const CEILING := 6.4          # feet never rise higher than this above the floor below, whatever lifts them
 
 # --- Combat feel ---
 const PARRY_TIME := 0.2
@@ -148,7 +149,7 @@ var plunge_from := 0.0
 var air_jumps := 1
 var air_time := 0.0
 var jump_early := 0.0
-var last_wall := Vector3.ZERO
+var wall_kicked := false
 var pull := Vector3.ZERO    # the small step toward an enemy while cutting
 var bob := 0.0
 var shake := 0.0
@@ -504,10 +505,10 @@ func try_jump() -> void:
 		velocity.y = JUMP
 		air_time = 1.0
 		game.fx.sound("jump")
-	elif is_on_wall_only() and get_wall_normal().distance_to(last_wall) > 0.5:
-		last_wall = get_wall_normal()
-		velocity = last_wall * WALL_KICK + wish_dir() * 4.0
-		velocity.y = JUMP * 1.05
+	elif is_on_wall_only() and not wall_kicked and position.y - game.arena.ground_y(position) < 3.6:
+		wall_kicked = true
+		velocity = get_wall_normal() * WALL_KICK + wish_dir() * 4.0
+		velocity.y = JUMP * 0.85
 		game.fx.sound("dash", 0.8)
 	elif air_jumps > 0:
 		air_jumps -= 1
@@ -643,6 +644,7 @@ func move(dt: float) -> void:
 	velocity.z = flat.z + pull.z
 	if act == "plunge": velocity.y = -24.0
 	else: velocity.y -= GRAVITY * maxf(0.15, 1.0 + s("w_gravity")) * (0.75 if velocity.y > 0.0 else 1.0) * dt
+	if position.y - game.arena.ground_y(position) > CEILING: velocity.y = minf(velocity.y, 0.0)
 	var falling := velocity.y
 	move_and_slide()
 	velocity.x -= pull.x
@@ -656,7 +658,7 @@ func move(dt: float) -> void:
 				game.fx.sphere(position, 3.0 * area(), Color(1, 0.7, 0.3))
 				game.blast(position, 3.0 * area(), cut_power() * 0.4 * s("r_geta"), "echo", 2.0)
 		air_time = 0.0
-		last_wall = Vector3.ZERO
+		wall_kicked = false
 		air_jumps = 1 + int(s("triple_jump") + s("air_jump"))
 		if act == "plunge": land_plunge()
 		bob += Vector2(velocity.x, velocity.z).length() * dt

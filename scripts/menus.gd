@@ -38,6 +38,10 @@ var hot = null           # the slab under the pointer or selection
 var dolls := []          # character previews
 var rune_slot := 0       # grimoire: which power runes go into
 var forge_item = null    # forge: the piece being worked on
+var pop: Control = null  # the small menu over an item
+var pop_from := 0        # which control it was opened from
+var pop_shut := -9       # the physics frame it closed in: that press must not close the page too
+var moving := -1         # the bag slot you are moving something from
 
 func _ready() -> void:
 	Ui.setup()
@@ -54,6 +58,16 @@ func _process(dt: float) -> void:
 func _input(event: InputEvent) -> void:
 	if page == null:
 		return
+	if holds_back():
+		var away: bool = event.is_action_pressed("dash") if event is InputEventJoypadButton else event.is_action_pressed("menu")
+		if away or event.is_action_pressed("sheet"):
+			game.fx.sound("tick")
+			shut(true)
+			get_viewport().set_input_as_handled()
+			return
+		if pop != null:
+			if get_viewport().gui_get_focus_owner() == null and game.hud.is_pad_event(event): pop.get_meta("first").grab_focus()
+			return
 	if page_mode in tab and not on_ladder():
 		var step := int(event.is_action_pressed("power_2")) - int(event.is_action_pressed("power_1"))
 		if step != 0:
@@ -71,7 +85,23 @@ func _input(event: InputEvent) -> void:
 	if is_instance_valid(hot) and hot != null and hot.alt.is_valid():
 		var right: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed and hot.is_hovered()
 		if right or (event is InputEventJoypadButton and event.is_action_pressed("interact")):
+			get_viewport().set_input_as_handled()  # or the same press would reach the menu it opens
 			hot.alt.call()
+
+func holds_back() -> bool:
+	## True while something small is open over the page, and in the moment it closes.
+	return pop != null or moving >= 0 or Engine.get_physics_frames() - pop_shut <= 1
+
+func shut(redraw := false) -> void:
+	var was := pop_from
+	if pop != null: pop.queue_free()
+	pop = null
+	moving = -1
+	pop_shut = Engine.get_physics_frames()
+	if redraw:
+		hot = null
+		again()
+		if game.hud.pad: focus_page(was)
 
 func on_ladder() -> bool:
 	## The title and the pages that look like it. Something is always selected there.
@@ -114,6 +144,9 @@ func show_page(mode: String, fresh := false) -> void:
 	if page != null and mode == page_mode and not fresh:
 		var now := get_viewport().gui_get_focus_owner()
 		if now != null: keep = page_items().find(now)
+	if pop != null: pop_shut = Engine.get_physics_frames()
+	pop = null
+	if fresh or mode != page_mode: moving = -1
 	page_mode = mode
 	page_ready = mode != "dead"
 	hot = null
@@ -334,6 +367,9 @@ func settings_rows(at: Vector2, gap: float) -> Control:
 	speed_slider(at + Vector2(0, gap * 3), "Sounds", "sound", 0.0, 1.0)
 	slab("button", Rect2(at + Vector2(0, gap * 4 + 4), Vector2(320, 46)), {title = "Full screen: on" if game.settings.full_screen else "Full screen: off"},
 		func(): game.settings.change("full_screen", not game.settings.full_screen); again())
+	var ask: int = game.settings.ask_from
+	slab("button", Rect2(at + Vector2(0, gap * 4 + 56), Vector2(320, 46)), {title = "Salvage asks: never" if ask > 4 else "Salvage asks from: " + D.RARITIES[ask].name},
+		func(): game.settings.change("ask_from", 1 if ask > 4 else ask + 1); again())
 	return first
 
 func climb_page() -> Control:
@@ -462,20 +498,149 @@ func preview(r: Rect2, gear: Dictionary, relics := {}, look = null) -> void:
 	if gear.has("weapon"): Foot.hold(doll, gear.weapon)
 	dolls.append(doll)
 
+const POP_WIDE := 216.0
+
+func open_pop(from: Control, what, words: String, small: String, rows: Array) -> void:
+	## A small menu beside something. rows: [title, art, what to do, works, dangerous].
+	if pop == null: pop_from = maxi(0, page_items().find(from))
+	else: pop.queue_free()
+	var home := stage
+	var beside: Rect2 = Rect2(from.position, from.size) if from != null else pop.get_meta("beside")
+	pop = Control.new()
+	pop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	home.add_child(pop)
+	pop.set_meta("beside", beside)
+	stage = pop
+	var veil := ColorRect.new()  # a click beside the menu closes it
+	veil.color = Color(0.02, 0.018, 0.035, 0.45)
+	veil.position = Vector2(-1200, -600)
+	veil.size = Vector2(3680, 1920)
+	veil.gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed: shut(true))
+	pop.add_child(veil)
+	var wide := maxf(POP_WIDE, maxf(Ui.width_of(words, 17, Ui.cinzel), Ui.width_of(small, 15)) + 36)
+	var top := 62.0 if small != "" else 44.0
+	var tall := top + rows.size() * 46 + 12
+	var at := Vector2(beside.end.x + 10, beside.position.y - 8)
+	if at.x + wide > 1240: at.x = beside.position.x - wide - 10
+	at.y = clampf(at.y, 20, 700 - tall)
+	var tint: Color = D.RARITIES[what.rarity].color if what is Dictionary else Ui.GOLD
+	paint(Rect2(at, Vector2(wide, tall)), func(c):
+		Ui.panel(c, Rect2(0, 0, wide, tall), tint)
+		Ui.text(c, Vector2(wide / 2, 30), words, 17, tint.lightened(0.15), Ui.cinzel, 1, wide - 20)
+		if small != "": Ui.text(c, Vector2(wide / 2, 51), small, 15, Ui.PARCHMENT, null, 1, wide - 20))
+	var list := []
+	for i in rows.size():
+		var row: Array = rows[i]
+		var b := slab("primary" if row.size() > 4 and row[4] else "button", Rect2(at + Vector2(14, top + i * 46), Vector2(wide - 28, 40)), {title = row[0], info = what}, row[2], row[3])
+		if row[3]: list.append(b)
+	for i in list.size():
+		var b: Button = list[i]
+		b.focus_neighbor_top = b.get_path_to(list[i - 1])
+		b.focus_neighbor_bottom = b.get_path_to(list[(i + 1) % list.size()])
+		b.focus_neighbor_left = b.get_path_to(b)
+		b.focus_neighbor_right = b.get_path_to(b)
+		b.focus_next = b.focus_neighbor_bottom
+		b.focus_previous = b.focus_neighbor_top
+	stage = home
+	pop.set_meta("first", list[0])
+	hot = list[0]
+	if game.hud.pad: list[0].grab_focus()
+	game.fx.sound("tick")
+
+func item_menu(from: Control, i: int) -> void:
+	## What you can do with something in your bag.
+	var p = game.player
+	var it: Dictionary = p.bag[i]
+	open_pop(from, it, game.hud.item_name(it), "", [
+		["Equip", "", func(): p.equip_from_bag(i); game.fx.sound("pickup"); shut(true), true],
+		["Move", "", func(): shut(); moving = i; again(); if game.hud.pad: focus_page(pop_from), true],
+		["Drop", "", func(): game.drop_item(i); shut(true), true],
+		["Salvage, %d gold" % D.scrap_value(it), "", func(): salvage(i), true]])
+
+func worn_menu(from: Control, slot: String) -> void:
+	var p = game.player
+	var it: Dictionary = p.gear[slot]
+	var free: bool = slot != "weapon" and p.bag.size() < p.BAG_SIZE
+	if not free:
+		game.fx.sound("deny")
+		open_pop(from, it, game.hud.item_name(it), "You need a weapon in your hands" if slot == "weapon" else "Your bag is full", [["Keep it on", "", func(): shut(true), true]])
+		return
+	var off := func(): p.take_off(slot); return p.bag.size() - 1
+	open_pop(from, it, game.hud.item_name(it), "", [
+		["Take off", "", func(): off.call(); game.fx.sound("click"); shut(true), true],
+		["Drop", "", func(): game.drop_item(off.call()); shut(true), true],
+		["Salvage, %d gold" % D.scrap_value(it), "", func(): salvage(off.call()), true]])
+
+func salvage(i: int) -> void:
+	## Asks first when it is something good. See "ask_from" in settings.gd.
+	var it: Dictionary = game.player.bag[i]
+	if it.rarity < game.settings.ask_from:
+		game.scrap(i)
+		shut(true)
+		return
+	open_pop(null, it, "Destroy it for good?", "%s, for %d gold" % [D.RARITIES[it.rarity].name, D.scrap_value(it)], [
+		["Keep it", "", func(): shut(true), true],
+		["Salvage it", "", func(): game.scrap(i); shut(true), true, true]])
+
+func salvage_weak(from: Control) -> void:
+	var weak: Array = game.player.bag.filter(game.is_weak)
+	if weak.is_empty():
+		game.fx.sound("deny")
+		return
+	var sum := 0
+	for it in weak: sum += D.scrap_value(it)
+	if game.settings.ask_from > 4:
+		game.scrap_common()
+		again()
+		return
+	open_pop(from, null, "Salvage %d weak piece%s?" % [weak.size(), "" if weak.size() == 1 else "s"], "Common and uncommon, for %d gold" % sum, [
+		["Keep them", "", func(): shut(true), true],
+		["Salvage them", "", func(): game.scrap_common(); shut(true), true, true]])
+
+func press_bag(i: int) -> void:
+	## Wears what is there, or puts down what you are moving.
+	var p = game.player
+	if moving < 0:
+		if i >= p.bag.size(): return
+		p.equip_from_bag(i)
+		game.fx.sound("pickup")
+	else:
+		var it: Dictionary = p.bag[moving]
+		p.bag.remove_at(moving)
+		p.bag.insert(mini(i, p.bag.size()), it)
+		moving = -1
+		game.fx.sound("click")
+	again()
+
+func press_worn(slot: String) -> void:
+	var p = game.player
+	if moving >= 0:  # put on what you are moving
+		var it: Dictionary = p.bag[moving]
+		if it.slot != slot.trim_suffix("2"):
+			game.fx.sound("deny")
+			return
+		var i := moving
+		moving = -1
+		p.equip_from_bag(i)
+		game.fx.sound("pickup")
+	elif p.take_off(slot): game.fx.sound("click")
+	else: game.fx.sound("deny")
+	again()
+
 func bag_page() -> Control:
 	var p = game.player
 	panel(Rect2(40, 84, 440, 588), "")
 	preview(Rect2(124, 102, 272, 400), p.gear)
 	var first: Button = null
+	if moving >= p.bag.size(): moving = -1
 	for i in D.SLOTS.size():
 		var name: String = D.SLOTS[i]
 		var item = p.gear.get(name)
 		var r := Rect2(58 if i < 5 else 402, 104 + (i % 5) * 80, 60, 60)
-		if item == null: slab("slot", r, {art = "@item/%s/%s/%s/0/0.6/1" % [name.trim_suffix("2"), "shield" if name == "offhand" else name, "holy" if name in D.STYLED else ""], empty = true})
-		else: slab("slot", r, slot_props(item, false), func():
-			if p.take_off(name): game.fx.sound("click")
-			else: game.fx.sound("deny")
-			again())
+		if item == null: slab("slot", r, {art = "@item/%s/%s/%s/0/0.6/1" % [name.trim_suffix("2"), "shield" if name == "offhand" else name, "holy" if name in D.STYLED else ""], empty = true}, func(): if moving >= 0: press_worn(name))
+		else:
+			var b := slab("slot", r, slot_props(item, false), func(): press_worn(name))
+			b.alt = func(): worn_menu(b, name)
 		paint(Rect2(r.position + Vector2(-10, 60), Vector2(80, 18)), func(c): Ui.text(c, Vector2(40, 13), D.SLOT_NAMES[name], 12, Ui.DIM, null, 1))
 	paint(Rect2(40, 508, 440, 160), func(c):
 		var rows := [["damage", "Cut", p.cut_power()], ["spell", "Power", p.magic_power()], ["health", "Health", p.max_hp], ["armor", "Armor", p.s("armor")]]
@@ -503,19 +668,22 @@ func bag_page() -> Control:
 		r.position.x += 3
 		var b: Button
 		if i < p.bag.size():
-			b = slab("slot", r, slot_props(p.bag[i], true), func(): p.equip_from_bag(i); game.fx.sound("pickup"); again())
-			b.alt = func(): game.scrap(i); again()
+			var props := slot_props(p.bag[i], true)
+			props.picked = i == moving
+			b = slab("slot", r, props, func(): press_bag(i))
+			b.alt = func(): item_menu(b, i)
 		else:
-			b = slab("slot", r, {empty = true})
+			b = slab("slot", r, {empty = true}, func(): press_bag(i))
 		if first == null: first = b
 	paint(Rect2(496, 578, 424, 90), func(c):
 		Ui.picture(c, "golden", Rect2(26, 14, 28, 28), Ui.BRIGHT)
 		Ui.text(c, Vector2(62, 37), "%d gold" % p.gold, 21, Ui.BRIGHT, Ui.bold)
 		Ui.text(c, Vector2(212, 78), "A green arrow marks something likely stronger" if p.bag else "Loot you find lands here", 14, Ui.DIM, null, 1))
-	slab("button", Rect2(710, 588, 192, 38), {title = "Scrap the weak"}, func(): game.scrap_common(); again(), not p.bag.is_empty())
+	var weak := slab("button", Rect2(690, 588, 212, 38), {title = "Salvage the weak"}, Callable(), not p.bag.is_empty())
+	weak.pressed.connect(func(): salvage_weak(weak))
 	details(Rect2(936, 84, 304, 588), "Select something to see what it does.")
 	var n: Dictionary = game.hud.names
-	hints([[n.confirm, "Wear or take off"], [n.scrap, "Scrap for gold"], [n.sheet, "Back to the climb"]])
+	hints([[n.confirm, "Put it here"], [n.back, "Leave it"]] if moving >= 0 else [[n.confirm, "Wear or take off"], [n.scrap, "Equip, move, drop, salvage"], [n.sheet, "Back to the climb"]])
 	return first
 
 func details(r: Rect2, idle: String) -> void:
@@ -789,17 +957,17 @@ func options_page() -> Control:
 	var n: Dictionary = game.hud.names
 	panel(Rect2(140, 90, 560, 580), "Controls")
 	paint(Rect2(140, 90, 560, 580), func(c):
-		var rows := [[n.attack, "Cut. Keep holding for a charged cut"], [n.guard, "Guard. Tap just in time to parry"], [n.jump, "Jump, jump again in the air, kick off walls"],
+		var rows := [[n.attack, "Cut. Keep holding for a charged cut"], [n.guard, "Guard. Tap just in time to parry"], [n.jump, "Jump, again in the air, and once off a wall"],
 			[n.dash, "Dash. Cut during it to thrust"], [n.sprint, "Sprint. Cut out of it to throw enemies up"], [n.sprint, "In the air: ground pound, every 4 seconds"],
 			[n.power_1 + "  " + n.power_2 + "  " + n.power_3.replace("D-pad ", "") + "  " + n.power_4.replace("D-pad ", ""), "Powers"], [n.flask, "Healing flask"], [n.interact, "Take, open, climb"], [n.interact_2, "Wear at once"], [n.map, "Map"], [n.view, "See yourself from behind, or not"]]
 		for i in rows.size():
 			Ui.keycap(c, Vector2(34, 80 + i * 41), rows[i][0], 15)
 			Ui.text(c, Vector2(190, 86 + i * 41), rows[i][1], 18, Ui.PARCHMENT, null, 0, 350))
 	panel(Rect2(740, 90, 400, 580), "Options")
-	var first := settings_rows(Vector2(780, 148), 62)
-	slab("primary", Rect2(790, 454, 300, 58), {title = "Keep climbing"}, func(): game.set_mode("play"))
-	slab("button", Rect2(790, 528, 300, 48), {title = "Save and leave"}, func(): came_from = ""; game.leave_file())
-	slab("button", Rect2(790, 590, 300, 48), {title = "Give up this climb"}, func(): game.die())
+	var first := settings_rows(Vector2(780, 142), 57)
+	slab("primary", Rect2(790, 482, 300, 52), {title = "Keep climbing"}, func(): game.set_mode("play"))
+	slab("button", Rect2(790, 544, 300, 44), {title = "Save and leave"}, func(): came_from = ""; game.leave_file())
+	slab("button", Rect2(790, 595, 300, 44), {title = "Give up this climb"}, func(): game.die())
 	paint(Rect2(740, 638, 400, 24), func(c): Ui.text(c, Vector2(200, 16), "Leaving saves the start of this floor", 14, Ui.DIM, null, 1))
 	hints([[n.sheet, "Back to the climb"]])
 	return first

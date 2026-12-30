@@ -892,7 +892,8 @@ func _process(dt: float) -> void:
 		Engine.time_scale = 1.0
 
 func _physics_process(dt: float) -> void:
-	if mode in MENUS:
+	if mode != "play" and menus.holds_back(): pass  # the small menu over an item closes first
+	elif mode in MENUS:
 		if Input.is_action_just_pressed("dash") if hud.pad else Input.is_action_just_pressed("menu"): menus.back()
 	elif Input.is_action_just_pressed("sheet") or Input.is_action_just_pressed("menu"):
 		if mode == "play": set_mode("sheet")
@@ -1130,11 +1131,23 @@ func scrap(i: int) -> void:
 	player.bag.remove_at(i)
 	fx.sound("gold")
 
+func is_weak(it: Dictionary) -> bool:
+	return it.rarity <= 1 and D.item_worth(it) <= D.item_worth(player.rival(it))
+
 func scrap_common() -> void:
 	## Everything common or uncommon that is not better than what you wear.
 	for i in range(player.bag.size() - 1, -1, -1):
-		var it: Dictionary = player.bag[i]
-		if it.rarity <= 1 and D.item_worth(it) <= D.item_worth(player.rival(it)): scrap(i)
+		if is_weak(player.bag[i]): scrap(i)
+
+func drop_item(i: int) -> void:
+	## Out of the bag and onto the floor, where you can pick it up again.
+	var it: Dictionary = player.bag[i]
+	player.bag.remove_at(i)
+	var way: Vector3 = player.flat_aim().rotated(Vector3.UP, randf_range(-0.7, 0.7)) * 1.6
+	var at: Vector3 = player.position + way
+	if not arena.solid_ground(at, 0.4) or not arena.is_clear(at, 0.2): at = player.position
+	add_pickup("item", it, ground(at))
+	fx.sound("click", 0.7)
 
 # --- The forge ---
 

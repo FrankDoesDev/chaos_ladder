@@ -1124,6 +1124,18 @@ func moves() -> void:
 		var out: Vector3 = p.get_wall_normal()  # the wall may be slanted, it depends on the room
 		p.jump(); check(p.velocity.y > 6 and p.velocity.dot(out) > 3, "jumping off a wall kicks away from it")
 	else: check(false, "bot reaches the wall")
+	# Mashing jump in a corner must not get you up the walls, with or without extra jumps
+	for extra in [0, 4]:
+		await fresh(); p.stats.air_jump = extra
+		p.position = Vector3(15.0, 0.05, -15.0)
+		var top := 0.0
+		for i in 600:
+			p.wish = Vector2(sin(i * 0.11), 1.0).normalized(); p.rotation.y = -0.785 + sin(i * 0.05)
+			if i % 4 == 0: p.jump()
+			await ticks(1); top = maxf(top, p.position.y)
+		check(top < (4.6 if extra == 0 else 6.9), "a corner is no staircase: %.1f m with %d extra jumps" % [top, extra])
+		check(game.arena.room_at(p.position) != null, "and you stay in the room")
+	p.stats.erase("air_jump")
 	# deflecting
 	await fresh()
 	e = dummy("hexer", Vector3(0, 0, -9)); e.element = "fire"; e.hp = 999; await ticks(2)

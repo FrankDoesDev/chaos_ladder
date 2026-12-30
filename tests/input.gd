@@ -163,7 +163,22 @@ func more() -> void:
 	check(p.gear.helm == first, "clicking an item in the bag wears it")
 	var gold: int = p.gold
 	await click(slots()[10], MOUSE_BUTTON_RIGHT)
-	check(p.bag.size() == 1 and p.gold > gold, "right click scraps it for gold")
+	check(p.bag.size() == 2 and p.gold == gold and game.menus.pop != null, "right click opens a small menu, and salvages nothing yet")
+	await tap(KEY_ESCAPE); check(game.menus.pop == null and game.mode == "sheet", "Esc closes only the small menu")
+	for it in p.bag: it.rarity = 3
+	await click(slots()[10], MOUSE_BUTTON_RIGHT); await press("Salvage,")
+	check(p.bag.size() == 2 and game.menus.pop != null, "something rare asks first")
+	await press("Keep it"); check(p.bag.size() == 2 and game.menus.pop == null, "and can be kept")
+	await click(slots()[10], MOUSE_BUTTON_RIGHT); await press("Salvage,"); await press("Salvage it")
+	check(p.bag.size() == 1 and p.gold > gold, "or salvaged for gold")
+	p.bag.append(game.D.make_item(9, 0.0, "boots", 0, "", 3)); game.settings.ask_from = 5; game.menus.again()
+	await click(slots()[11], MOUSE_BUTTON_RIGHT); await press("Salvage,")
+	check(p.bag.size() == 1 and game.menus.pop == null, "with the question turned off it goes at once"); game.settings.ask_from = 2
+	var kept = p.bag[0]; p.bag.append(game.D.make_item(9, 0.0, "boots", 0, "", 3)); game.menus.again()
+	await click(slots()[10], MOUSE_BUTTON_RIGHT); await press("Move"); await click(slots()[20], MOUSE_BUTTON_LEFT)
+	check(p.bag.size() == 2 and p.bag[1] == kept, "Move puts it into another place")
+	var lying: int = game.pickups.size(); await click(slots()[11], MOUSE_BUTTON_RIGHT); await press("Drop")
+	check(p.bag.size() == 1 and game.pickups.size() == lying + 1, "Drop puts it on the floor"); game.drop_pickup(game.pickups[-1])
 	for words in ["Relics", "Grimoire", "Map", "Wardrobe", "Arts", "Options"]:
 		await press(words)
 	check(game.menus.tab.sheet == "options", "tabs can be clicked")
