@@ -949,22 +949,22 @@ func wardrobe_page() -> Control:
 	var known := D.SETS.keys().filter(func(x): return x in game.save.styles)
 	var looks := [""] + known + ["hidden"]
 	var all := func(list): return range(list.size())
-	var rows := [["hair", "Hair", all.call(Doll.HAIR_STYLES), Doll.HAIR_STYLES], ["hair_color", "Hair color", all.call(Doll.HAIR), Doll.HAIR], ["tips", "Hair tips", range(Doll.HAIR.size() + 1), ["As the hair"] + Doll.HAIR],
-		["eyes", "Eyes", all.call(Doll.EYES), Doll.EYES], ["skin", "Skin", all.call(Doll.SKIN), Doll.SKIN], ["mark", "Face", all.call(Doll.MARKS), Doll.MARKS], ["mark_color", "Face paint", all.call(Doll.INKS), Doll.INKS], ["extra", "Extra", all.call(Doll.EXTRAS), Doll.EXTRAS],
+	var rows := [["build", "Build", all.call(Doll.BUILDS), Doll.BUILDS], ["face", "Face", all.call(Doll.FACES), Doll.FACES], ["hair", "Hair", Doll.HAIR_ORDER, Doll.HAIR_ORDER.map(func(i): return Doll.HAIR_STYLES[i])], ["hair_color", "Hair color", all.call(Doll.HAIR), Doll.HAIR], ["tips", "Hair tips", range(Doll.HAIR.size() + 1), ["As the hair"] + Doll.HAIR],
+		["beard", "Beard", all.call(Doll.BEARDS), Doll.BEARDS], ["eyes", "Eyes", all.call(Doll.EYES), Doll.EYES], ["skin", "Skin", all.call(Doll.SKIN), Doll.SKIN], ["mark", "Face mark", all.call(Doll.MARKS), Doll.MARKS], ["mark_color", "Face paint", all.call(Doll.INKS), Doll.INKS], ["extra", "Extra", all.call(Doll.EXTRAS), Doll.EXTRAS],
 		["main", "Main dye", all.call(Doll.DYES), Doll.DYES], ["accent", "Trim dye", all.call(Doll.DYES), Doll.DYES]]
 	for slot in D.STYLED: rows.append([slot, D.SLOT_NAMES[slot], looks, looks.map(func(x): return {"": "As worn", "hidden": "Hidden"}.get(x, D.SETS[x].name if D.SETS.has(x) else ""))])
 	var first: Button = null
 	for i in rows.size():
 		var row: Array = rows[i]
-		var at := Vector2(486 + (0 if i < 8 else 360), top + 98 + (i if i < 8 else i - 8) * 50)
+		var at := Vector2(486 + (0 if i < 9 else 360), top + 92 + (i % 9) * 45)
 		var now: int = maxi(0, row[2].find(look[row[0]]))
 		var step := func(by: int) -> void:
 			look[row[0]] = row[2][posmod(now + by, row[2].size())]
 			game.fx.sound("page")
 			if game.player != null: game.player.redress()
 			again()
-		var b := slab("button", Rect2(at + Vector2(116, 0), Vector2(216, 42)), {title = row[3][now] if row[3][now] is String else "", arrows = true})
-		b.pressed.connect(func(): step.call(-1 if not game.hud.pad and Rect2(0, 0, 50, 42).has_point(b.get_local_mouse_position()) and b.is_hovered() else 1))
+		var b := slab("button", Rect2(at + Vector2(116, 0), Vector2(216, 40)), {title = row[3][now] if row[3][now] is String else "", arrows = true})
+		b.pressed.connect(func(): step.call(-1 if not game.hud.pad and Rect2(0, 0, 50, 40).has_point(b.get_local_mouse_position()) and b.is_hovered() else 1))
 		b.alt = func(): step.call(-1)
 		if row[0] in D.STYLED:
 			for k in news("style:"): b.set(k, news("style:")[k])

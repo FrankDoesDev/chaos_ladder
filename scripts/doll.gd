@@ -19,7 +19,13 @@ const HIP := 0.84
 const THIGH := 0.4
 const UPPER := 0.25       # upper arm
 const LOWER := 0.31       # elbow to the middle of the hand
-const HAIR_STYLES := ["Spiky", "Long", "Twin tails", "Short", "Ponytail", "Bob", "Braid", "Two buns", "Swept", "Mane", "Topknot", "Curls", "Straight", "Cropped"]
+const HAIR_STYLES := ["Spiky", "Long", "Twin tails", "Short", "Ponytail", "Bob", "Braid", "Two buns", "Swept", "Mane", "Topknot", "Curls", "Straight", "Cropped", "Undercut", "Crew cut", "Side part", "Combed back", "Mohawk", "Tousled", "Warrior's tail", "Locs", "Flat top", "Shaved", "Layered"]
+const HAIR_ORDER := [0, 19, 3, 13, 14, 16, 17, 15, 22, 23, 18, 20, 21, 24, 10, 8, 9, 11, 4, 6, 5, 1, 12, 7, 2]   # as the wardrobe shows them, short to long
+const FACES := ["Even", "Sharp", "Square", "Soft"]
+const HEADS := ["h_head_even", "h_head_sharp", "h_head_square", "h_head"]
+const BEARDS := ["None", "Stubble", "Moustache", "Goatee", "Short beard", "Full beard", "Braided beard", "Sideburns"]
+const BUILDS := ["Medium", "Broad", "Slim"]
+const WIDTH := [1.08, 1.2, 1.0]   # of the shoulders and the chest
 const MARKS := ["None", "Scar", "Whiskers", "Star", "Painted band", "Freckles", "Tears", "Crest"]
 const INKS := [Color(0.85, 0.2, 0.22), Color(0.14, 0.12, 0.2), Color(0.96, 0.95, 0.92), Color(1, 0.78, 0.25), Color(0.25, 0.5, 1), Color(0.3, 0.8, 0.5), Color(0.65, 0.35, 0.95), Color(0.62, 0.32, 0.24)]
 const EXTRAS := ["None", "Round glasses", "Eye patch", "Horns", "Cat ears", "Long ears", "Flower", "Fox mask", "Earrings"]
@@ -37,6 +43,7 @@ var fists := []           # the hands themselves, right and left
 var tail: Node3D          # the loose ends of the scarf
 var cape: Node3D
 var gloved := false       # a glove goes up the forearm, a bare hand can turn freely
+var wide := 1.0           # your build: how broad the chest is
 var gown := false         # a long skirt shortens your stride
 var relics: Node3D
 var time := 0.0
@@ -49,12 +56,17 @@ func dress(gear: Dictionary, look: Dictionary, owned := {}, armed := false) -> v
 	cape = null
 	tail = null
 	fists = [null, null]
+	wide = WIDTH[look.get("build", 0)]
+	var bulk := Vector3(wide, 1.0, 1.0 + (wide - 1.0) * 0.5)
 	var skin: Color = SKIN[look.skin]
 	torso = Node3D.new()
 	torso.position.y = HIP + 0.02
 	add_child(torso)
 	var flesh := {skin = Models.paint(skin)}
-	torso.add_child(Models.build("h_torso", flesh))
+	var body := Node3D.new()   # clothes and armor grow with you
+	body.scale = bulk
+	torso.add_child(body)
+	body.add_child(Models.build("h_torso", flesh))
 	for x in [-1, 1]:
 		var leg := joint(self, Vector3(x * 0.088, HIP, 0), "h_leg")
 		var shin := joint(leg, Vector3(0, -THIGH, 0), "h_shin")
@@ -64,7 +76,8 @@ func dress(gear: Dictionary, look: Dictionary, owned := {}, armed := false) -> v
 		shin.add_child(boot)
 		legs.append(leg)
 		knees.append(shin)
-		var arm := joint(torso, Vector3(x * 0.215, 0.41, 0), "h_arm", flesh)
+		var arm := joint(torso, Vector3(x * 0.215 * wide, 0.41, 0), "h_arm", flesh)
+		arm.get_child(0).scale = Vector3(wide, 1.0, wide)
 		var fore := joint(arm, Vector3(0, -UPPER, 0), "h_fore", flesh)
 		fore.name = "Fore"
 		var g := worn(gear, look, "gloves")
@@ -86,10 +99,10 @@ func dress(gear: Dictionary, look: Dictionary, owned := {}, armed := false) -> v
 			right_hand = hold
 	var c := worn(gear, look, "chest")
 	gown = not c.is_empty() and c[0] in ["frost", "venom", "star"]
-	if not c.is_empty(): torso.add_child(Look.chest(c[0], c[1], c[2]))
+	if not c.is_empty(): body.add_child(Look.chest(c[0], c[1], c[2]))
 	else:
 		var red := {scarf = Models.paint(DYES[look.main] if look.main > 0 else Color(0.86, 0.2, 0.2))}
-		torso.add_child(Models.build("h_coat", red))
+		body.add_child(Models.build("h_coat", red))
 		tail = Models.build("h_tail", red)
 		tail.position = Vector3(-0.04, 0.5, 0.17)
 		torso.add_child(tail)
@@ -184,7 +197,7 @@ static func worn(gear: Dictionary, look: Dictionary, slot: String) -> Array:
 func build_head(skin: Color, look: Dictionary, hat: Array) -> void:
 	head = Node3D.new()
 	head.position = Vector3(0, 0.755, -0.005)
-	head.scale = Vector3.ONE * 0.86
+	head.scale = Vector3.ONE * (0.86 - (wide - 1.0) * 0.2)
 	torso.add_child(head)
 	var hair: Color = HAIR[look.hair_color]
 	var eyes: Color = EYES[look.eyes]
@@ -193,10 +206,13 @@ func build_head(skin: Color, look: Dictionary, hat: Array) -> void:
 	var face := Models.paint(skin)
 	face.disable_receive_shadows = true  # the hair would smear shadows all over it
 	var roles := {skin = face, hair = Models.paint(hair), hair2 = dark, tips = Models.paint(HAIR[tips - 1] if tips > 0 else hair), metal = Models.paint(Color(0.95, 0.78, 0.38)),
-		accent = Models.paint(hat[2] if not hat.is_empty() else Color(0.9, 0.25, 0.3)), mark = Models.paint(INKS[look.get("mark_color", 0)])}
+		accent = Models.paint(hat[2] if not hat.is_empty() else Color(0.9, 0.25, 0.3)), mark = Models.paint(INKS[look.get("mark_color", 0)]), stubble = Models.paint(skin.lerp(hair.darkened(0.35), 0.32))}
 	roles.mark.disable_receive_shadows = true
-	head.add_child(Models.build("h_head", roles.merged({blush = Models.paint(skin.lerp(Color(0.85, 0.2, 0.25), 0.3)), iris = Fx.glow(eyes, 0.45), irisdark = Fx.glow(eyes.darkened(0.55), 0.2)})))
+	roles.stubble.disable_receive_shadows = true
+	var shape: int = look.get("face", 0)
+	head.add_child(Models.build(HEADS[shape], roles.merged({blush = Models.paint(skin.lerp(Color(0.85, 0.2, 0.25), 0.3)), iris = Fx.glow(eyes, 0.45), irisdark = Fx.glow(eyes.darkened(0.55), 0.2)})))
 	head.add_child(Models.build("hair_%d%s" % [look.hair, "" if hat.is_empty() else "_hat"], roles))
+	if look.get("beard", 0) > 0: head.add_child(Models.build("beard_%d_%d" % [look.beard, shape], roles))
 	if look.get("mark", 0) > 0: head.add_child(Models.build("mark_%d" % look.mark, roles))
 	var extra: int = look.get("extra", 0)
 	if extra > 0 and (hat.is_empty() or extra not in OVER_HAIR): head.add_child(Models.build("extra_%d" % extra, roles))
@@ -299,10 +315,10 @@ func take(right: bool, at: Vector3, thumb: Vector3, wrist_way := Vector3.ZERO) -
 	reach_for(arm, wrist, WRIST)
 	hand.transform = (arm.transform * fore.transform).affine_inverse() * Transform3D(frame * Basis.from_scale(Vector3(side, 1, 1)), wrist)
 
-static func outside(spot: Vector3) -> Vector3:
+func outside(spot: Vector3) -> Vector3:
 	## Never into the chest: a hand slides around it, to the front.
-	if spot.y <= 0.0 or spot.y >= 0.52 or absf(spot.x) >= 0.17: return spot
-	var deep := 0.13 * sqrt(1.0 - pow(spot.x / 0.17, 2))
+	if spot.y <= 0.0 or spot.y >= 0.52 or absf(spot.x) >= 0.17 * wide: return spot
+	var deep := 0.13 * sqrt(1.0 - pow(spot.x / (0.17 * wide), 2))
 	spot.z = minf(spot.z, -deep) if spot.z < 0.1 else maxf(spot.z, deep)
 	return spot
 

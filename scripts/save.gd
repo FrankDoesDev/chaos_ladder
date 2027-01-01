@@ -26,7 +26,7 @@ var secrets := []     # the great secrets of the tower you have opened
 var met := []         # enemies you have been told about
 var styles := []     # armor looks found, for the wardrobe
 var fresh := []      # what you have not looked at yet: "relic:fang", "feat:rich" ... It carries a glowing mark in the menus
-var look := {hair = 0, hair_color = 0, tips = 0, eyes = 0, skin = 0, mark = 0, mark_color = 0, extra = 0, main = 0, accent = 0, helm = "", chest = "", gloves = "", boots = "", cape = ""}
+var look := {build = 0, face = 0, beard = 0, hair = 0, hair_color = 0, tips = 0, eyes = 0, skin = 0, mark = 0, mark_color = 0, extra = 0, main = 0, accent = 0, helm = "", chest = "", gloves = "", boots = "", cape = ""}
 
 # --- Files ---
 

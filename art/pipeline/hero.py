@@ -1,4 +1,4 @@
-"""You: a head with fourteen haircuts, face marks and extras, a body, and the hands you see in front of you.
+"""You: four faces, twenty-five haircuts, beards, face marks and extras, a body, and the hands you see in front of you.
 Roles: skin, hair, hair2 (darker), iris, irisdark, scarf, main, main2, accent."""
 import math
 from kit import Model, V, star, turn
@@ -82,6 +82,7 @@ def pane(w, h, n=14, square=2.6):
     return out
 
 def h_head():
+    """The soft face. The other three are in head() below."""
     M = Model("h_head"); M.smooth = True
     M.loft([(0, -0.262, -0.125), (0, -0.243, -0.11), (0, -0.19, -0.07), (0, -0.115, -0.03), (0, -0.03, -0.008), (0, 0.07, 0), (0, 0.17, 0.008), (0, 0.24, 0.018), (0, 0.262, 0.02)], [(0.02, 0.018), (0.056, 0.052), (0.122, 0.118), (0.185, 0.178), (0.214, 0.205), (0.226, 0.218), (0.198, 0.196), (0.11, 0.11), (0.03, 0.03)], "skin", 20, vary=0.0)
     M.smooth = False; M.slab([(-0.007, -0.004), (0.009, -0.006), (0.004, 0.012)], 0.008, "blush", (0.002, -0.098, -0.211), (0.2, 0, 0), vary=0)
@@ -96,6 +97,60 @@ def h_head():
         flat([(-0.018, -0.057), (0.026, -0.056), (0.042, -0.044), (0.026, -0.052), (-0.016, -0.053)], "blush", put(0.0, 0.0, 0.006))
         M.slab([(s * x, y) for x, y in ((-0.05, -0.004), (-0.046, 0.012), (0.0, 0.022), (0.05, 0.012), (0.066, -0.004), (0.045, -0.001), (0.0, 0.008))], 0.016, "hair2", put(-0.002, 0.082, 0.008), (-0.12, -s * 0.5, -s * 0.1), vary=0)
     M.slab([(-0.03, 0.004), (-0.01, -0.001), (0.012, 0.0), (0.034, 0.009), (0.012, -0.007), (-0.01, -0.008)], 0.01, "c_9a3f3a", (0, -0.165, -0.187), (0.42, 0, 0), vary=0); M.save()
+
+# (y, z, half the width, half the depth) from the chin up. All faces are the same from the cheeks up, so that hair, marks and extras fit them all.
+UP = [(-0.03, -0.008, 0.214, 0.205), (0.07, 0.0, 0.226, 0.218), (0.17, 0.008, 0.198, 0.196), (0.24, 0.018, 0.11, 0.11), (0.262, 0.02, 0.03, 0.03)]
+JAW = {
+    "soft": [(-0.262, -0.125, 0.02, 0.018), (-0.243, -0.11, 0.056, 0.052), (-0.19, -0.07, 0.122, 0.118), (-0.115, -0.03, 0.185, 0.178)] + UP,
+    "even": [(-0.264, -0.118, 0.032, 0.022), (-0.244, -0.108, 0.074, 0.057), (-0.19, -0.07, 0.134, 0.121), (-0.115, -0.03, 0.186, 0.178)] + UP,
+    "sharp": [(-0.276, -0.12, 0.042, 0.026), (-0.252, -0.107, 0.088, 0.062), (-0.19, -0.067, 0.15, 0.126), (-0.115, -0.029, 0.19, 0.179)] + UP,
+    "square": [(-0.28, -0.113, 0.066, 0.034), (-0.254, -0.098, 0.118, 0.072), (-0.19, -0.06, 0.172, 0.134), (-0.115, -0.028, 0.197, 0.18)] + UP}
+FACES = ["even", "sharp", "square", "soft"]   # the order of FACES in doll.gd
+
+def clip(pts, top, low): return [(x, max(low, min(top, y))) for x, y in pts]
+
+def head(face):
+    """Plainer faces: lower lids, straight thick brows, a nose and a real jaw. No lashes and no blush."""
+    wide, low, lid, slope, brow_y, brow, nose = {"even": (1.0, -0.046, 0.036, 0.04, 0.074, 0.0135, 0.008), "sharp": (1.0, -0.038, 0.024, 0.16, 0.06, 0.017, 0.016), "square": (0.94, -0.034, 0.019, 0.1, 0.056, 0.022, 0.024)}[face]
+    def make():
+        M = Model("h_head_" + face); M.smooth = True; M.loft([(0, y, z) for y, z, a, b in JAW[face]], [(a, b) for y, z, a, b in JAW[face]], "skin", 20, vary=0.0); M.smooth = False
+        if face == "even": M.slab([(-0.007, -0.004), (0.009, -0.006), (0.004, 0.012)], 0.008, "blush", (0.002, -0.098, -0.211), (0.2, 0, 0), vary=0)
+        else: w = 0.013 if face == "sharp" else 0.02; M.hull([(0, -0.02, -0.208), (-w * 0.5, -0.03, -0.2), (w * 0.5, -0.03, -0.2), (-w, -0.108, -0.19), (w, -0.108, -0.19), (0, -0.095, -0.212 - nose), (0, -0.112, -0.2)], "skin", tone=0.95, vary=0.02)
+        for s in (-1, 1):
+            M.smooth = True; M.hull([(s * 0.2, 0.02, 0.0), (s * 0.2, -0.075, -0.01), (s * 0.245, 0.03, 0.03), (s * 0.25, -0.02, 0.025), (s * 0.215, -0.08, 0.01), (s * 0.21, 0.0, 0.05)], "skin", tone=0.92, vary=0); M.smooth = False
+            r = (-0.03, -s * 0.5, 0); c = V((s * 0.1, -0.03, -0.185)); out = V((s * 0.479, 0.02, -0.877)); side = V((s * 0.877, 0, 0.479))
+            put = lambda dx, dy, k: c + side * dx + V((0, dy, 0)) + out * k
+            flat = lambda pts, mat, at, thick=0.008, **kw: M.slab([(s * x * wide, y + slope * x) for x, y in pts], thick, mat, at, r, edge=0.2, rim=0.6, vary=0, **kw)
+            flat(clip(pane(0.05, 0.05), lid, low), WHITE, put(0, 0, 0.002)); flat(clip(pane(0.034, 0.048), lid, low), INK, put(-0.003, 0, 0.007)); flat(clip(pane(0.030, 0.043), lid, low + 0.004), "iris", put(-0.003, 0, 0.011))
+            flat(clip(pane(0.030, 0.043), lid, 0.004), "irisdark", put(-0.003, 0, 0.0145)); flat(clip(pane(0.0125, 0.017), lid, -0.02), INK, put(-0.003, -0.002, 0.018)); flat(pane(0.009, 0.01, 8), "g_ffffff", put(-0.014, lid - 0.016, 0.021))
+            flat([(-0.058, lid - 0.014), (-0.032, lid + 0.007), (0.018, lid + 0.011), (0.062, lid + 0.001), (0.056, lid - 0.013), (0.018, lid - 0.003), (-0.032, lid - 0.005)], INK, put(0, 0, 0.016), 0.014)
+            flat([(-0.01, low - 0.001), (0.03, low + 0.001), (0.047, low + 0.011), (0.034, low - 0.005), (-0.008, low - 0.007)], INK if face != "even" else "blush", put(0, 0, 0.007))
+            flat([(-0.054, brow_y - brow * 0.9), (-0.05, brow_y + brow), (0.012, brow_y + brow * 1.0 + 0.008), (0.07, brow_y), (0.012, brow_y - brow * 0.8 + 0.006)], "hair2", put(-0.002, 0, 0.007), 0.018)
+        m = {"even": 0.9, "sharp": 1.05, "square": 1.25}[face]; M.slab([(-0.034 * m, 0.002), (0.0, 0.0035), (0.034 * m, 0.003 if face != "sharp" else 0.008), (0.012 * m, -0.006), (-0.012 * m, -0.006)], 0.01, "c_7c3c36", (0, -0.166, -0.192 if face != "square" else -0.195), (0.42, 0, 0), vary=0); M.save()
+    make.__name__ = "h_head_" + face; return make
+
+def round_head(y, rows):
+    """Half the width and depth of a head at a height, and where its middle is."""
+    for (y0, z0, a0, b0), (y1, z1, a1, b1) in zip(rows, rows[1:]):
+        if y <= y1 or y1 == rows[-1][0]: break
+    t = max(0.0, min(1.0, (y - y0) / (y1 - y0))); return a0 + (a1 - a0) * t, b0 + (b1 - b0) * t, z0 + (z1 - z0) * t
+
+def along(line, deg):
+    for (d0, y0), (d1, y1) in zip(line, line[1:]):
+        if deg <= d1: break
+    return y0 + (y1 - y0) * max(0.0, min(1.0, (deg - d0) / (d1 - d0)))
+
+HAIRLINE = [(0, 0.165), (32, 0.155), (50, 0.1), (68, 0.07), (76, -0.045), (86, -0.05), (92, 0.045), (110, 0.05), (124, -0.05), (150, -0.13), (180, -0.15)]   # degrees from the nose: brow, temple, sideburn, over the ear, nape
+def shell(M, out, mat, line=HAIRLINE, n=40, rows=12):
+    """Hair that lies close to the skull and leaves face and ears free."""
+    vs, fs = [], []
+    for j in range(rows + 1):
+        for i in range(n):
+            a = math.tau * i / n; d = abs(math.degrees(a)); d = min(d, 360 - d); y0 = along(line, d)
+            o = -0.02 if j == 0 else out; f = max(0, j - 1) / rows; y = y0 + (0.258 - y0) * math.sin(f * math.pi / 2); w, b, z = round_head(y, JAW["even"]); up = out * max(0.0, (y - 0.1) / 0.16) * (j > 0)
+            vs.append((math.sin(a) * (w + o), y + up, z - math.cos(a) * (b + o)))
+    vs.append((0, 0.264 + out, 0.02)); fs = [(j * n + i, j * n + (i + 1) % n, (j + 1) * n + (i + 1) % n, (j + 1) * n + i) for j in range(rows) for i in range(n)] + [(rows * n + i, rows * n + (i + 1) % n, len(vs) - 1) for i in range(n)]
+    M.add(vs, fs, mat, vary=0.03)
 
 def lock(M, path, w, d, tone=1.0, mat="hair"):
     """One strand. The last part of it is "tips", which can have a color of its own."""
@@ -114,14 +169,14 @@ def cap(M, big=1.0):
     vs.append((0, 0.31 * big, 0.03)); fs = [(j * n + i, j * n + (i + 1) % n, (j + 1) * n + (i + 1) % n, (j + 1) * n + i) for j in range(rows - 1) for i in range(n)] + [((rows - 1) * n + i, (rows - 1) * n + (i + 1) % n, len(vs) - 1) for i in range(n)] + [tuple(range(n))]
     M.add(vs, fs, "hair")
 
-def bangs(M, n=6, long=0.2):
+def bangs(M, n=6, long=0.2, sides=True):
     for i in range(n): u = (i - (n - 1) / 2) / ((n - 1) / 2); lock(M, [(u * 0.15, 0.27, -0.12), (u * 0.21, 0.2, -0.235 + abs(u) * 0.07), (u * 0.225 + 0.02, 0.1, -0.265 + abs(u) * 0.1), (u * 0.23 + 0.045 * (1 if i % 2 else -0.4), 0.2 - long - 0.06 * abs(u) + 0.03 * (i % 2), -0.25 + abs(u) * 0.12)], 0.062, 0.03, 0.94 + 0.05 * (i % 2))
-    for s in (-1, 1): lock(M, [(s * 0.22, 0.16, -0.08), (s * 0.27, 0.04, -0.1), (s * 0.27, -0.1, -0.11), (s * 0.23, -0.23, -0.13)], 0.04, 0.045)
+    for s in (-1, 1) if sides else (): lock(M, [(s * 0.22, 0.16, -0.08), (s * 0.27, 0.04, -0.1), (s * 0.27, -0.1, -0.11), (s * 0.23, -0.23, -0.13)], 0.04, 0.045)
 
 def hair(k, hat):
     """hat: only what shows from under a helmet."""
     def make():
-        M = Model("hair_%d%s" % (k, "_hat" if hat else "")); cap(M, 0.95 if hat else 1.0); bangs(M, 6, [0.2, 0.2, 0.18, 0.15, 0.2, 0.15, 0.19, 0.16, 0.1, 0.24, 0.07, 0.1, 0.17, 0.02][k])
+        M = Model("hair_%d%s" % (k, "_hat" if hat else "")); cap(M, 0.95 if hat else 1.0); bangs(M, 6, [0.2, 0.2, 0.18, 0.15, 0.2, 0.15, 0.19, 0.16, 0.1, 0.24, 0.07, 0.1, 0.17, 0.02][k], k not in (0, 3, 10, 13))
         if k == 0:
             if not hat:
                 for row, (n, y, z, r, up, back, long, w) in enumerate(((5, 0.24, -0.1, 0.15, 1.0, 0.1, 0.27, 0.085), (6, 0.25, 0.03, 0.2, 0.95, 0.5, 0.33, 0.1), (6, 0.14, 0.13, 0.23, 0.5, 0.95, 0.33, 0.1), (5, 0.0, 0.17, 0.2, 0.0, 1.0, 0.27, 0.09))):
@@ -182,6 +237,93 @@ def hair(k, hat):
             for j in range(4): u = j - 1.5; lock(M, [(0, y, 0.27), (u * 0.05, y + 0.06, 0.41), (u * 0.09, y - 0.2, 0.52), (u * 0.09, y - 0.5, 0.5), (u * 0.12, y - 0.74 - 0.05 * (j % 2), 0.56)], 0.08, 0.06, 0.92 + 0.08 * (j % 2))
         M.save()
     make.__name__ = "hair_%d%s" % (k, "_hat" if hat else ""); return make
+
+def short(k, hat):
+    """Haircuts that leave the face, the ears and the jaw free."""
+    def make():
+        M = Model("hair_%d%s" % (k, "_hat" if hat else "")); shaved = k in (14, 15, 18, 20, 21, 22, 23); tone = lambda i: 0.91 + 0.09 * (i % 2)
+        shell(M, 0.015 if shaved else 0.02, "hair2" if shaved else "hair")
+        nape = lambda n, y, out=0.02: [lock(M, [(math.sin(a) * 0.2, 0.02, 0.01 + math.cos(a) * 0.2), (math.sin(a) * 0.225, -0.07, 0.01 + math.cos(a) * 0.225), (math.sin(a) * 0.21, -0.14, 0.01 + math.cos(a) * 0.22), (math.sin(a) * (0.21 + out), y - 0.02 * (i % 2), 0.01 + math.cos(a) * (0.22 + out))], 0.06, 0.035, tone(i)) for i in range(n) for a in [(i / (n - 1) - 0.5) * 2.0]]
+        fringe = lambda xs, low: [lock(M, [(x * 0.8, 0.25, -0.12), (x, 0.24, -0.225), (x * 1.05 + 0.015, 0.16, -0.247 + abs(x) * 0.25), (x * 1.1 + 0.035 * (1 if i % 2 else -0.5), low + 0.025 * (i % 2), -0.236 + abs(x) * 0.3)], 0.05, 0.028, tone(i)) for i, x in enumerate(xs)]
+        if k == 14 and not hat:  # undercut: long on top and thrown back, shaved at the sides
+            for i in range(7): u = (i - 3) / 3; lock(M, [(u * 0.13, 0.17, -0.2 + 0.03 * u * u), (u * 0.15, 0.335 - 0.05 * u * u, -0.19), (u * 0.17, 0.375 - 0.07 * u * u, -0.03), (u * 0.17, 0.3 - 0.06 * u * u, 0.15), (u * 0.14, 0.17, 0.28 + 0.03 * (i % 2))], 0.055, 0.045, tone(i))
+        elif k == 15 and not hat:  # crew cut: a short brush
+            shell(M, 0.04, "hair", [(0, 0.17), (40, 0.16), (70, 0.13), (110, 0.13), (180, 0.1)])
+            for j in range(5):
+                for i in range(5): u, w = (i - 2) / 2, (j - 2) / 2; y = 0.285 - 0.05 * u * u - 0.05 * w * w; lock(M, [(u * 0.125, y - 0.03, w * 0.13), (u * 0.14, y + 0.025, w * 0.145 - 0.012), (u * 0.15, y + 0.058 + 0.012 * ((i + j) % 2), w * 0.15 - 0.03)], 0.036, 0.034, tone(i + j))
+        elif k == 16:  # a side part
+            if not hat:
+                for i in range(6): z = -0.19 + i * 0.072; f = 1 - abs(i - 2) * 0.07; lock(M, [(-0.1, 0.235 * f + 0.015, z * 0.9), (0.02, 0.345 * f, z - 0.035), (0.17, 0.3 * f, z - 0.03), (0.245, 0.17 * f, z * 0.85), (0.255, 0.05 * f, z * 0.8 + 0.01)], 0.06, 0.042, tone(i))
+                for i in range(5): z = -0.15 + i * 0.075; lock(M, [(-0.09, 0.27, z), (-0.18, 0.255, z), (-0.235, 0.16, z), (-0.243, 0.075, z + 0.01)], 0.05, 0.032, tone(i + 1))
+            nape(6, -0.17, 0.0)
+        elif k == 17:  # combed back
+            if not hat:
+                for i in range(9): u = (i - 4) / 4; lock(M, [(u * 0.18, 0.155 - 0.05 * u * u, -0.195 + 0.1 * u * u), (u * 0.21, 0.29 - 0.12 * u * u, -0.13 + 0.05 * u * u), (u * 0.22, 0.31 - 0.13 * u * u, 0.05), (u * 0.2, 0.17 - 0.08 * u * u, 0.22), (u * 0.15, -0.05 - 0.03 * (i % 2), 0.28)], 0.05, 0.034, tone(i))
+            nape(7, -0.22, 0.03)
+        elif k == 18 and not hat:  # mohawk
+            for i in range(9):
+                t = math.radians(-58 + i * 21); d = V((0, math.cos(t), math.sin(t))); b = V((0, 0.02, 0.01)) + d * 0.225; m = 0.2 - 0.012 * abs(i - 3)
+                for q in (-1, 1): lock(M, [b + V((q * 0.022, 0, 0)), b + d * m * 0.45 + V((q * 0.03, 0, 0.012)), b + d * m + V((q * 0.012, -0.005, 0.05 + 0.015 * (q > 0)))], 0.045, 0.06, tone(i + (q > 0)))
+        elif k == 19:  # tousled: short, and it never lies flat
+            if not hat:
+                for j in range(3):
+                    n = (6, 7, 6)[j]
+                    for i in range(n): u = (i - (n - 1) / 2) / ((n - 1) / 2); d = V((u * 0.85, (0.95, 0.8, 0.3)[j] - 0.3 * abs(u), (-0.35, 0.35, 0.9)[j])).normalized(); b = V((u * 0.17, (0.25, 0.25, 0.13)[j] - 0.1 * u * u, (-0.1, 0.05, 0.16)[j])); m = 0.15 + 0.035 * ((i + j) % 2); lock(M, [b - d * 0.04, b + d * m * 0.5, b + d * m * 0.9 + V((0.012, 0, 0.01)), b + d * m * 1.3 + V((0.035 if i % 2 else -0.01, -0.01, 0.0))], 0.066, 0.052, tone(i + j))
+            fringe([-0.15, -0.09, -0.03, 0.03, 0.09, 0.15], 0.07); nape(6, -0.2, 0.04)
+        elif k == 20:  # shaved sides, the rest tied back
+            if not hat:
+                for i in range(7): u = (i - 3) / 3; lock(M, [(u * 0.14, 0.165, -0.2 + 0.03 * u * u), (u * 0.16, 0.285 - 0.03 * u * u, -0.11), (u * 0.13, 0.3, 0.06), (u * 0.04, 0.24, 0.215)], 0.05, 0.035, tone(i))
+            y = 0.22 if not hat else -0.02; M.ring((0, y, 0.24), 0.045, 0.022, "accent", 9, 4, rot=(1.1, 0, 0))
+            for j in range(4): u = j - 1.5; lock(M, [(0, y, 0.22), (u * 0.04, y + 0.03, 0.33), (u * 0.06, y - 0.13, 0.4), (u * 0.055, y - 0.28, 0.37), (u * 0.07, y - 0.4 - 0.05 * (j % 2), 0.39)], 0.055, 0.045, tone(j))
+        elif k == 21:  # locs, pulled back
+            for i in range(9):
+                u = (i - 4) / 4; a = u * 1.35; ends = [(math.sin(a) * 0.24, 0.02, 0.03 + math.cos(a) * 0.24), (math.sin(a) * 0.27, -0.14, 0.05 + math.cos(a) * 0.25), (math.sin(a) * 0.25, -0.32 - 0.05 * (i % 2), 0.07 + math.cos(a) * 0.23)]
+                path = ends if hat else [(u * 0.13, 0.17, -0.195 + 0.05 * u * u), (u * 0.17, 0.3 - 0.07 * u * u, -0.08), (u * 0.21, 0.26 - 0.08 * u * u, 0.1)] + ends
+                M.loft(path, 0.03, "hair", 6, wob=0.12, tone=tone(i)); e = V(path[-1]); M.loft([e + V((0, 0.035, 0)), e + V((0, 0.01, 0))], 0.035, "metal" if i % 3 == 1 else "hair", 6); M.loft([e, e + V((0, -0.05, 0.006))], [0.029, 0.014], "tips", 6)
+                if i < 8: b = a + 0.17; M.loft([(math.sin(b) * 0.215, 0.1, 0.02 + math.cos(b) * 0.215), (math.sin(b) * 0.235, -0.08, 0.02 + math.cos(b) * 0.235), (math.sin(b) * 0.23, -0.25, 0.04 + math.cos(b) * 0.22)], [0.029, 0.029, 0.018], "hair", 6, wob=0.12, tone=tone(i + 1))
+        elif k == 22 and not hat:  # flat top
+            M.hull([(q * x, y, z) for q in (-1, 1) for x, y, z in ((0.17, 0.15, -0.14), (0.1, 0.16, -0.2), (0.185, 0.305, -0.13), (0.12, 0.32, -0.22), (0.19, 0.14, 0.1), (0.1, 0.1, 0.2), (0.185, 0.295, 0.12), (0.11, 0.29, 0.2))], "hair"); M.hull([(q * x, y, z) for q in (-1, 1) for x, y, z in ((0.175, 0.307, -0.12), (0.11, 0.32, -0.205), (0.175, 0.297, 0.11), (0.1, 0.292, 0.185), (0.16, 0.34, -0.1), (0.1, 0.345, -0.18), (0.16, 0.33, 0.1), (0.09, 0.325, 0.165))], "tips")
+        elif k == 24:  # layers down to the neck, off the face
+            if not hat:
+                for i in range(7): u = (i - 3) / 3; lock(M, [(u * 0.1, 0.27, -0.03), (u * 0.2, 0.3 - 0.06 * u * u, 0.02 + 0.05 * (1 - abs(u))), (u * 0.3, 0.16, 0.05 + 0.18 * (1 - abs(u))), (u * 0.34, 0.03 - 0.03 * (i % 2), 0.05 + 0.27 * (1 - abs(u)))], 0.085, 0.05, tone(i))
+                for s in (-1, 1): [lock(M, [(s * 0.02, 0.265, -0.15 + 0.05 * j), (s * 0.1, 0.305, -0.22 + 0.06 * j), (s * 0.21, 0.19, -0.2 + 0.08 * j), (s * 0.285, 0.05 - 0.02 * j, -0.14 + 0.09 * j)], 0.055, 0.035, tone(j)) for j in range(2)]
+            for i in range(8): a = (i / 7 - 0.5) * 2.7; lock(M, [(math.sin(a) * 0.21, 0.08, 0.02 + math.cos(a) * 0.21), (math.sin(a) * 0.27, -0.06, 0.02 + math.cos(a) * 0.26), (math.sin(a) * 0.25, -0.19, 0.03 + math.cos(a) * 0.25), (math.sin(a) * 0.31, -0.33 - 0.04 * (i % 2), 0.04 + math.cos(a) * 0.32)], 0.08, 0.045, tone(i))
+        M.save()
+    make.__name__ = "hair_%d%s" % (k, "_hat" if hat else ""); return make
+
+def beard(k, f):
+    """Grown for each face, because every jaw is different."""
+    face = FACES[f]; rows = JAW[face]; low = rows[0][0]
+    def skin_at(deg, y, out):
+        w, b, z = round_head(max(low, y), rows); a = math.radians(deg); return V((math.sin(a) * (w + out), y - (out if y <= low + 0.03 else 0), z - math.cos(a) * (b + out)))
+    def grow(M, top, out, mat, wide=84, drop=0.0, edge=0.0, n=26, steps=6):
+        """A sheet over the jaw. top: where it begins, by degrees from the nose."""
+        vs, fs = [], []
+        for i in range(n + 1):
+            deg = -wide + 2 * wide * i / n; y0 = along(top, abs(deg)); front = max(0.0, 1 - (abs(deg) / 60) ** 2)
+            for j in range(steps + 1):
+                t = j / steps; y = y0 + (low - y0) * t; o = (edge if j == 0 else out * (0.65 + 0.35 * math.sin(t * math.pi))) * (1.0 if abs(deg) < wide - 1 or not out > 0.01 else 0.15); v = skin_at(deg, y, o); v.y -= drop * front * t * t; vs.append(v)
+        m = steps + 1; fs = [(i * m + j, (i + 1) * m + j, (i + 1) * m + j + 1, i * m + j + 1) for i in range(n) for j in range(steps)]
+        c = len(vs); vs.append(V((0, low - drop * 0.6, rows[0][1] + 0.05))); fs += [(i * m + steps, (i + 1) * m + steps, c) for i in range(n)]; M.add(vs, fs, mat, vary=0.02 if out < 0.01 else 0.07)
+    def lip(M, w, h, curl=0.0):
+        for s in (-1, 1): M.hull([V((s * x, y, z)) for x, y, z in ((0.002, -0.122, -0.206), (0.002, -0.146, -0.208), (0.006, -0.134, -0.228), (w * 0.55, -0.125, -0.207), (w * 0.6, -0.13 - h, -0.204), (w * 0.55, -0.136, -0.222), (w, -0.15 - h * 0.6 + curl, -0.172))], "hair2")
+    def make():
+        M = Model("beard_%d_%d" % (k, f)); full = [(0, -0.187), (14, -0.184), (19, -0.15), (24, -0.137), (34, -0.14), (52, -0.12), (68, -0.07), (84, -0.01)]
+        if k == 1: grow(M, [(0, -0.187), (16, -0.184), (20, -0.13), (30, -0.128), (50, -0.115), (68, -0.07), (84, -0.02)], 0.0035, "stubble", edge=0.0025); M.slab([(-0.05, 0.0), (-0.03, 0.013), (0.03, 0.013), (0.05, 0.0), (0.035, -0.008), (-0.035, -0.008)], 0.005, "stubble", (0, -0.139, -0.2), (0.35, 0, 0), vary=0)
+        elif k == 2: lip(M, 0.085, 0.012, 0.012)
+        elif k == 3: lip(M, 0.055, 0.02); grow(M, [(0, -0.186), (16, -0.184), (22, -0.165), (34, -0.2)], 0.018, "hair2", 34, 0.03, n=12); lock(M, [(0, low + 0.005, -0.15), (0, low - 0.04, -0.158), (0, low - 0.085, -0.15)], 0.036, 0.03, mat="hair2")
+        elif k == 4: lip(M, 0.06, 0.014); grow(M, full, 0.016, "hair2", drop=0.012)
+        elif k == 5:
+            lip(M, 0.075, 0.02); grow(M, full, 0.036, "hair2", drop=0.07)
+            for i in range(7): u = (i - 3) / 3; lock(M, [(u * 0.13, low + 0.045, -0.15 + 0.1 * u * u), (u * 0.135, low - 0.03 + 0.04 * u * u, -0.165 + 0.1 * u * u), (u * 0.1, low - 0.12 + 0.07 * u * u - 0.02 * (i % 2), -0.15 + 0.08 * u * u)], 0.06, 0.045, 0.9 + 0.1 * (i % 2), "hair2")
+        elif k == 6:
+            lip(M, 0.1, 0.03, -0.02); grow(M, full, 0.03, "hair2", drop=0.05)
+            for i in range(4): y = low - 0.07 - i * 0.055; [M.ball((q * 0.02, y, -0.155 + 0.004 * i), (0.032 - 0.003 * i, 0.038, 0.032 - 0.003 * i), "hair2", 0, 0.04, rot=(0, 0, q * 0.6), tone=0.92 + 0.08 * (i % 2)) for q in (-1, 1)]
+            y = low - 0.28; M.loft([(0, y + 0.012, -0.14), (0, y - 0.014, -0.14)], 0.032, "metal", 8); lock(M, [(0, y, -0.14), (0, y - 0.045, -0.14), (0, y - 0.085, -0.138)], 0.033, 0.03, mat="hair2")
+        elif k == 7:
+            for s in (-1, 1): M.hull([skin_at(s * d, y, o) for d, y, o in ((86, 0.03, 0.0), (74, 0.03, 0.002), (86, -0.1, 0.004), (62, -0.07, 0.004), (48, -0.15, 0.004), (60, -0.19, 0.006), (80, -0.15, 0.006), (68, -0.1, 0.03), (62, -0.15, 0.032), (80, -0.03, 0.02))], "hair2")
+        M.save()
+    make.__name__ = "beard_%d_%d" % (k, f); return make
 
 SKULL = [(-0.19, -0.07, 0.122, 0.118), (-0.115, -0.03, 0.185, 0.178), (-0.03, -0.008, 0.214, 0.205), (0.07, 0.0, 0.226, 0.218), (0.17, 0.008, 0.198, 0.196)]
 def on_face(x, y, out=0.004):
@@ -282,4 +424,4 @@ def sleeve(armored):
     def make(): name = "sleeve_armored" if armored else "sleeve_bare"; M = Model(name); M.loft([(0, 0, -0.01), (0, 0, 0.12), (0, 0, 0.35)], [0.06, 0.068, 0.08], "main2" if armored else COAT, 9, wob=0.02); M.save()
     make.__name__ = "sleeve_armored" if armored else "sleeve_bare"; return make
 
-ALL = [h_torso, h_coat, h_tail, h_arm, h_fore, h_hand, h_leg, h_shin, h_shoe, h_head] + [hair(k, hat) for k in range(14) for hat in (False, True)] + [marks(k) for k in range(1, 8)] + [extra(k) for k in range(1, 9)] + [f(a) for f in (fist, palm, forearm, sleeve) for a in (False, True)]
+ALL = [h_torso, h_coat, h_tail, h_arm, h_fore, h_hand, h_leg, h_shin, h_shoe, h_head] + [hair(k, hat) for k in range(14) for hat in (False, True)] + [short(k, hat) for k in range(14, 25) for hat in (False, True)] + [head(f) for f in FACES[:3]] + [beard(k, f) for k in range(1, 8) for f in range(4)] + [marks(k) for k in range(1, 8)] + [extra(k) for k in range(1, 9)] + [f(a) for f in (fist, palm, forearm, sleeve) for a in (False, True)]
