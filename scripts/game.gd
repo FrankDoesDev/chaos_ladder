@@ -27,7 +27,7 @@ const Threats := preload("res://scripts/threats.gd")
 
 const MENUS := ["title", "files", "setup", "hub"]  # outside a climb
 const RUN_FACTS := ["floor_number", "changes", "danger", "prize", "scars", "omen", "gifts_of_run", "score", "nerve", "climbed", "hatching", "last_boss", "next_grim", "endless", "won", "pains", "mood", "missed", "region", "kills", "parries", "reflects", "run_time", "art_start", "secret_state", "threat_state"]
-const RUN_KIT := ["gear", "bag", "relics", "runes", "powers", "hp", "wounds", "mana", "flasks", "gold"]
+const RUN_KIT := ["gear", "bag", "relics", "runes", "powers", "book", "hp", "wounds", "mana", "flasks", "gold"]
 
 var mode := "title"  # one of MENUS, or play, boon, forge, event, sheet, dead
 var save
@@ -332,6 +332,7 @@ func start_run() -> void:
 	won = false
 	beaten = false
 	save.runs += 1
+	for what in ["relic:", "rune:", "power:"]: save.saw(what)
 	new_feats = []
 	D.locked = Feats.locked(save)
 	omen = "o_clear" if save.best_floor < 5 else Wild.roll_omen()   # the sky says nothing to those it does not know yet
@@ -363,7 +364,7 @@ func resume_run() -> void:
 	climbed = int(old.floor_number) - 1; hatching = 0; last_boss = ""; next_grim = false; endless = false; pains = []; won = false; beaten = false
 	for k in RUN_FACTS: if old.has(k): set(k, old[k])
 	arrive()
-	for k in RUN_KIT: player.set(k, old.kit[k])
+	for k in RUN_KIT: if old.kit.has(k): player.set(k, old.kit[k])
 	player.refresh()
 	for k in ["hp", "wounds", "mana"]: player.set(k, old.kit[k])  # refresh() scales these
 	player.redress()
@@ -635,6 +636,7 @@ func watch_room(dt: float) -> void:
 	arena.player_at = player.position
 	var here = arena.room_at(player.position)
 	if here != null: here.seen = true
+	for b in arena.beacons: b.ray.visible = b.room != here
 	if room == null:
 		prowl(dt, here)
 		if here != null and here.kind in arena.FIGHTS and here.state == "new" and here.doors.all(func(d): return Vector2(d.body.position.x - player.position.x, d.body.position.z - player.position.z).length() > 2.6):
@@ -747,6 +749,7 @@ func look_for_feats() -> void:
 	if player.gold >= 500: tally("rich")
 	for id in Feats.check(save):
 		new_feats.append(id)
+		save.mark("feat:" + id)
 		D.locked = Feats.locked(save)
 		fx.sound("level")
 		say("Feat: %s. New in the tower: %s" % [Feats.LIST[id].name, Feats.gift_words(id)], Color(1, 0.85, 0.5))
@@ -1006,8 +1009,10 @@ func fall_stars(dt: float) -> void:
 
 func falling_star(at: Vector3, hurt: float, everyone := false, wait := 1.1) -> void:
 	## A marked spot that is about to be hit.
-	var mark := Fx.mesh(Fx.tube(1.9, 0.03), Fx.glow(Color(1, 0.1, 0.1), 1.6, 0.4), at + Vector3.UP * 0.06)
-	var rock := Fx.mesh(Fx.gem(0.45, 1.1), Fx.glow(Color(1, 0.6, 0.3), 1.8), at + Vector3(2, 22, 0))
+	var mark := Fx.disc(2.1, Color(1, 0.14, 0.1), {fill = 0.45, energy = 1.4})
+	mark.position = at + Vector3.UP * 0.08
+	var rock := Fx.mesh(Fx.gem(0.4, 1.0), Fx.glow(Color(1, 0.75, 0.5), 1.8), at + Vector3(2, 22, 0))
+	rock.add_child(Fx.puffs(Color(1, 0.45, 0.2), {ragged = 0.9, add = true, size = 1.3, amount = 16, life = 0.4, speed = 0.6, grow = 0.3}))
 	world.add_child(mark)
 	world.add_child(rock)
 	rock.create_tween().tween_property(rock, "position", at, wait).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
@@ -1153,7 +1158,7 @@ func find_focus() -> void:
 			focus = p
 
 func use(p, slot: int) -> void:
-	## slot 1 is the second button: wear now, or choose which power to replace.
+	## slot 1 is the second button: wear now.
 	if p.kind == "shrine":
 		pray(p)
 		return
@@ -1168,6 +1173,7 @@ func use(p, slot: int) -> void:
 					fx.sound("deny")
 					say("Your bag is full. Open it to scrap something.", Color.TOMATO)
 					return
+				p.item.fresh = true
 				player.bag.append(p.item)
 				if p.item.style != "": save.found_style(p.item.style)
 				say("%s goes in your bag" % p.item.name, p.color)
@@ -1182,14 +1188,15 @@ func use(p, slot: int) -> void:
 			take_relic(p.id)
 		"rune":
 			player.runes.append(p.id)
-			say("%s: open the Grimoire to use it" % D.RUNES[p.id].name, p.color)
+			save.mark("rune:" + p.id)
+			say("%s: put it in a power on the Grimoire page" % D.RUNES[p.id].name, p.color)
 			fx.sound("pickup", 1.2)
 		"flask":
 			player.flasks += 1
 			fx.sound("pickup")
 		"tome":
-			var lost: String = player.learn(p.power, 2 if slot == 1 else -1)
-			if lost != "": say("%s is forgotten" % D.POWERS[lost].name, Color.LIGHT_GRAY)
+			say({level = "%s is stronger now", ready = "%s is ready", book = "%s is in your grimoire. Open it to put it on a button"}[player.learn(p.power)] % D.POWERS[p.power].name, p.color)
+			save.mark("power:" + p.power)
 			fx.sound("pickup", 1.3)
 		"forge":
 			if p.heat <= 0:
@@ -1272,6 +1279,7 @@ func take_relic(id: String) -> void:
 	player.add_relic(id)
 	if id not in save.relics_seen: save.relics_seen.append(id)
 	if id == "phoenix": player.phoenix_left += 1
+	save.mark("relic:" + id)
 	hud.toast(id)
 	fx.sound("relic", 0.85 + 0.08 * D.RELICS[id].rarity)
 
@@ -1335,7 +1343,7 @@ func pray(p) -> void:
 				fx.sound("deny", 0.8)
 	take_group(p)
 	p.cost = int(p.cost * 2.0)
-	for c in p.get_children():
+	for c in p.signs:
 		if c is Label3D: c.text = "%d gold" % p.cost
 	fx.burst(p.position + Vector3.UP * 2, p.color, 16, 5.0)
 
@@ -1345,12 +1353,14 @@ func scrap(i: int) -> void:
 	fx.sound("gold")
 
 func is_weak(it: Dictionary) -> bool:
-	return it.rarity <= 1 and D.item_worth(it) <= D.item_worth(player.rival(it))
+	## Nothing with a green arrow, and nothing better than what salvaging asks about. Never a legendary.
+	return it.rarity <= clampi(settings.ask_from - 1, 1, 3) and D.item_worth(it) <= D.item_worth(player.rival(it)) * D.BETTER
 
-func scrap_common() -> void:
-	## Everything common or uncommon that is not better than what you wear.
-	for i in range(player.bag.size() - 1, -1, -1):
-		if is_weak(player.bag[i]): scrap(i)
+func scrap_weak() -> int:
+	## How many pieces it destroyed.
+	var weak: Array = player.bag.filter(is_weak)
+	for it in weak: scrap(player.bag.find(it))
+	return weak.size()
 
 func drop_item(i: int) -> void:
 	## Out of the bag and onto the floor, where you can pick it up again.
@@ -1417,6 +1427,7 @@ func fuse_items(rarity: int) -> Variant:
 	cool()
 	for it in parts: player.bag.remove_at(player.bag.find(it))
 	var made := D.make_item(floor_number, 0.0, parts.pick_random().slot, 0, "", rarity + 1)
+	made.fresh = true
 	player.bag.append(made)
 	fx.sound("level")
 	return made
@@ -1509,6 +1520,7 @@ func train(art: String, amount: float) -> void:
 		for t in D.TECHNIQUES:
 			if t[0] == art and player.s(t[4]) == 0 and save.arts[art].level >= t[1]:
 				hud.banner("NEW TECHNIQUE", t[2], t[3])
+				save.mark("tech:" + t[4])
 	player.refresh()
 
 func say(words: String, color := Color.WHITE) -> void:
@@ -1599,12 +1611,12 @@ func hurt_enemy(e, power: float, kind: String, poise: float, element := "") -> v
 		return
 	if kind != "tick": e.flash = 0.07
 	if e.state == "air" and kind == "blade":
-		e.velocity.y = maxf(e.velocity.y, 3.2)
-		e.timer = maxf(e.timer, 0.35)
+		e.cut_in_air()
 	var away: Vector3 = e.position - player.position
 	away.y = 0
 	if kind not in ["summon", "tick"] and e.state != "air":
-		e.knock += away.normalized() * poise * (0.4 if e.boss else 1.8)
+		if e.boss: e.knock += away.normalized() * poise * 0.4
+		else: e.shoved(away.normalized(), poise)
 	var color := Color(1, 0.8, 0.2) if crit else (Color(0.6, 1, 0.8) if kind == "summon" else Color.WHITE)
 	if element != "" and not crit: color = D.ELEMENTS[element].color.lightened(0.25)
 	fx.number(e.position + Vector3(0, e.height, 0), str(maxi(1, roundi(power))), color, crit)
@@ -1874,7 +1886,8 @@ func meteor(at: Vector3, power: float, element := "fire", size := 1.0, fall := 0
 	var color: Color = D.ELEMENTS[element].color if element != "" else Color(1, 0.75, 0.95)
 	var rock := Node3D.new()
 	rock.position = at + Vector3(4, 26, 0)
-	rock.add_child(Fx.mesh(Fx.gem(0.9 * size, 2.0 * size), Fx.glow(color, 1.6)))
+	rock.add_child(Fx.mesh(Fx.gem(0.7 * size, 1.5 * size), Fx.glow(color.lightened(0.45), 1.6)))
+	rock.add_child(Fx.puffs(color, {ragged = 0.9, add = true, size = 2.6 * size, amount = 22, life = 0.45, speed = 1.0, grow = 0.3, energy = 1.3}))
 	world.add_child(rock)
 	rock.create_tween().tween_property(rock, "position", at, fall).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 	delayed.append({time = fall, run = func():

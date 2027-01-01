@@ -407,16 +407,20 @@ for part_ in (helm, chest, glove, boot, cape):
 def chests(rank):
     def make():
         M = Model("chest_%d" % rank); body, trim, gem = [("c_a5683a", "c_9aa0b0", "g_ffd24a"), ("c_4a66b8", "c_dfe6f2", "g_66e0ff"), ("c_c0283f", "c_f7bd3e", "g_ff6ad0")][rank]
-        for y in range(3): M.box((0, 0.13 + y * 0.18, 0), (1.16, 0.17, 0.76), body, bevel=0.12, tone=0.92 + 0.04 * y)
-        for x in (-0.52, 0.52): M.box((x, 0.31, 0), (0.16, 0.64, 0.86), trim, bevel=0.15)
-        M.box((0, 0.57, 0), (1.22, 0.1, 0.84), trim, bevel=0.2); M.box((0, 0.04, 0), (1.22, 0.1, 0.84), trim, bevel=0.2)
-        for x in (-0.55, 0.55):
-            for z in (-0.38, 0.38): M.ball((x, 0.05, z), 0.09, trim, 0, 0)
-        for i in range(8): M.ball(((i % 4 - 1.5) * 0.24, 0.57, -0.43), 0.022, "c_5a3526", 0, 0)
-        M.part("Lid", (0, 0.6, 0.4)); arch = lambda x, w, r, m: M.loft([(x - w, 0.6, 0), (x + w, 0.6, 0)], [(r, r * 0.8)] * 2, m, 10) if False else M.hull([(x + a * w, 0.6 + math.sin(t) * r * 0.82, -math.cos(t) * r) for a in (-1, 1) for t in [i * math.pi / 7 for i in range(8)]], m)
-        arch(0, 0.58, 0.4, body); arch(0, 0.06, 0.42, trim)
-        for x in (-0.52, 0.52): arch(x, 0.08, 0.44, trim)
-        M.box((0, 0.6, -0.42), (0.26, 0.3, 0.08), trim, bevel=0.25); M.gem((0, 0.6, -0.46), 0.09, 0.24, gem, 6)
+        # No two parts may share a surface, or they flicker: every layer stands at least 2 cm out from the one below.
+        for y in range(3): M.box((0, 0.15 + y * 0.165, 0), (1.12, 0.155, 0.72), body, bevel=0.12, tone=0.92 + 0.04 * y)
+        for x in (-0.47, 0.47): M.box((x, 0.31, 0), (0.16, 0.5, 0.8), trim, bevel=0.15)
+        M.box((0, 0.58, 0), (1.24, 0.09, 0.88), trim, bevel=0.2); M.box((0, 0.045, 0), (1.24, 0.09, 0.88), trim, bevel=0.2)
+        for x in (-0.58, 0.58):
+            for z in (-0.4, 0.4): M.ball((x, 0.05, z), 0.1, trim, 0, 0)
+        for i in range(8):
+            if i % 4 not in (1, 2): M.ball(((i % 4 - 1.5) * 0.2, 0.58, -0.445), 0.024, "c_5a3526", 0, 0)
+        M.box((0, 0.626, 0), (1.0, 0.03, 0.64), "c_1c1424", bevel=0)   # the dark inside, seen once it is open
+        M.part("Lid", (0, 0.645, 0.4)); arch = lambda x, w, r, m, up=0.02: M.hull([(x + a * w, 0.645 + up + math.sin(t) * r * 0.82, -math.cos(t) * r) for a in (-1, 1) for t in [i * math.pi / 7 for i in range(8)]], m)
+        arch(0, 0.56, 0.38, body, 0);   # the bands start higher, or the inside of the lid would be one flickering surface
+        arch(0, 0.06, 0.41, trim)
+        for x in (-0.5, 0.5): arch(x, 0.09, 0.425, trim)
+        M.box((0, 0.63, -0.47), (0.26, 0.26, 0.07), trim, bevel=0.25); M.gem((0, 0.63, -0.52), 0.085, 0.22, gem, 6)
         if rank: [M.horn([(q * 0.54, 0.85, 0), (q * 0.66, 1.0, 0), (q * 0.62, 1.18, 0)], 0.07, trim, 5) for q in (-1, 1)]
         M.save()
     make.__name__ = "chest_%d" % rank; ALL.append(make)

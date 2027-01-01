@@ -23,6 +23,10 @@ var info = null          # what the details panel shows while this is hot
 var warm := 0.0
 var dark := false        # slot: something not found yet
 var waiting := true     # its photo is not taken yet
+var isnew := false       # carries a glowing mark until you have looked at it
+var seen := Callable()   # what to do once you have
+var watch := Callable()  # asks again and again whether it is new: tabs
+var arrows := false      # button: left and right of it are the one before and the next
 var settle := 4         # a brand-new photo can draw white at first: paint it a few times
 
 func _ready() -> void:
@@ -30,9 +34,23 @@ func _ready() -> void:
 	text = ""
 	for s in ["normal", "hover", "pressed", "disabled", "focus"]:
 		add_theme_stylebox_override(s, StyleBoxEmpty.new())
+	set_meta("box", true)
 	focus_mode = Control.FOCUS_NONE if disabled else Control.FOCUS_ALL
+	mouse_exited.connect(func(): if not seen.is_null() and looked: isnew = false; queue_redraw())
+	focus_exited.connect(func(): if not seen.is_null() and looked: isnew = false; queue_redraw())
+
+var looked := false
+func notice() -> void:
+	## You are looking at it now. The mark stays until you look away.
+	if not isnew or seen.is_null() or looked: return
+	looked = true
+	seen.call()
 
 func _process(dt: float) -> void:
+	if not watch.is_null() and isnew != watch.call():
+		isnew = not isnew
+		queue_redraw()
+	if isnew: queue_redraw()
 	var goal := 1.0 if (is_hovered() or has_focus()) and not disabled else 0.0
 	if warm != goal:
 		warm = move_toward(warm, goal, dt * 7.0)
@@ -63,6 +81,12 @@ func _draw() -> void:
 		Ui.outline(self, g, 13, Ui.BRIGHT, 3)
 		for at in [Vector2(g.position.x, g.get_center().y), Vector2(g.end.x, g.get_center().y)]:
 			Ui.diamond(self, at, 6, Ui.BRIGHT)
+	if isnew:
+		match look:
+			"rung": Ui.exclaim(self, Vector2(10.0 * warm + Ui.width_of(title, 32, Ui.cinzel) + 26, r.get_center().y - 6), 12)
+			"line": Ui.exclaim(self, Vector2(r.position.x + 30, r.position.y + 8), 7)
+			"tab": Ui.exclaim(self, r.position + Vector2(8, 6), 9)
+			_: Ui.exclaim(self, r.position + Vector2(6, 6), 10)
 
 func paint_button(r: Rect2, trim: Color, off: float) -> void:
 	var top := Ui.STONE_TOP.lightened(0.06 + 0.12 * warm)
@@ -75,6 +99,10 @@ func paint_button(r: Rect2, trim: Color, off: float) -> void:
 	Ui.outline(self, r.grow(-1), 10, trim, 2)
 	Ui.outline(self, r.grow(-5), 8, Color(trim, 0.3), 1)
 	var px := int(clampf(r.size.y * 0.42, 14, 30))
+	if arrows:
+		for s in [-1, 1]:
+			var a := Vector2(r.get_center().x + s * (r.size.x / 2 - 13), r.get_center().y)
+			draw_colored_polygon(PackedVector2Array([a + Vector2(s * 5, 0), a + Vector2(-s * 4, -7), a + Vector2(-s * 4, 7)]), trim)
 	Ui.text(self, Vector2(r.get_center().x, r.get_center().y + px * 0.36), title, px, Color(Ui.PARCHMENT.lerp(Ui.BRIGHT, warm), off), Ui.cinzel, 1, r.size.x - 28)
 
 func paint_rung(r: Rect2) -> void:

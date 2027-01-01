@@ -348,6 +348,57 @@ func tricks() -> void:
 	await fresh(); game.floor_number = 5; e = game.spawn_enemy("brute", Vector3(0, 0.1, -5)); await ticks(50); e.max_hp = 9999.0; e.hp = 9999.0; p.powers[0] = {id = "comet_rush", level = 1, wait = 0.0, runes = []}; p.mana = 99.0; p.rotation.y = 0; p.head.rotation.x = 0; var from: Vector3 = p.position; p.cast(0); await ticks(25)
 	check(not p.comet.is_empty() and p.position.distance_to(from) > 0.5, "Comet Rush is a flight, not a blink"); await ticks(50); check(p.comet.is_empty() and p.position.distance_to(from) > 2.5 and e.hp < 9999.0, "and it lands on them")
 
+func footing() -> void:
+	## Enemies that keep their feet, find them again, and give a parry its due.
+	await begin(); await fresh(); game.floor_number = 1; var e = tough(Vector3(0, 0, -3)); var up := 0
+	check(e.stands() == 0.0, "nobody resists on floor 1")
+	for f in [3, 12, 30]: game.floor_number = f; check(e.stands() > 0.05 and e.stands() < 0.4, "on floor %d some do: %.2f" % [f, e.stands()])
+	e = game.spawn_enemy("husk", Vector3(0, 0.1, -3)); await ticks(50); game.floor_number = 30; e.elite = false
+	for i in 300: e.state = "rest"; e.lifted = 0.0; e.firm = 0.0; e.launch(8.0); up += int(e.state == "air")
+	check(up > 150 and up < 240, "on floor 30 about a third stand firm: %d of 300 went up" % up)
+	up = 0
+	for i in 300: e.state = "rest"; e.lifted = 2.0; e.firm = 0.0; e.launch(8.0); up += int(e.state == "air")
+	check(up < 120, "and the third throw in a row rarely works: %d of 300" % up)
+	var caught := 0
+	for i in 200:
+		e.state = "air"; e.timer = 1.0; e.air_cuts = 0; e.firm = 0.0; e.lifted = 1.0
+		for k in 8: if e.state == "air": e.cut_in_air()
+		caught += int(e.state == "rest")
+	check(caught > 100, "nobody is kept in the air for ever: %d of 200 came down" % caught)
+	# The warning: it flashes when a parry pressed right away is on time
+	await fresh(); game.floor_number = 7; e = game.spawn_enemy("husk", Vector3(0, 0.1, -1.7)); await ticks(50); e.position = Vector3(0, e.position.y, -1.7); p.hurt_safe = 0.0; p.parry_left = 0.0; p.parry_wait = 0.0
+	e.attack = "swipe"; e.begin_windup(); e.glinted = false
+	for i in 120:
+		if e.glinted: break
+		await ticks(1)
+	check(e.glinted and e.strikes_in() > 0.1, "it flashes before it strikes, with %.2f s to go" % e.strikes_in()); await ticks(9)   # somebody's reaction, 0.15 s
+	p.press_guard()
+	for i in 40:
+		if e.state == "stagger": break
+		await ticks(1)
+	check(e.state == "stagger", "and answering the flash parries: " + e.state)
+
+func marks() -> void:
+	## Glowing marks, the map, prices and the uses of a forge.
+	await begin(); bare(); game.save.fresh = []; game.take_relic("fang" if D.RELICS.has("fang") else D.RELICS.keys()[0])
+	check(game.menus.tab_has_news("relics") and not game.menus.tab_has_news("grimoire") and game.menus.any_news(), "a new relic puts a mark on its page")
+	game.menus.tab.sheet = "relics"; game.set_mode("sheet"); await ticks(2)
+	var new: Array = game.menus.page_items().filter(func(b): return b is Button and b.isnew and b.look == "slot"); check(new.size() == 1, "and on the relic itself")
+	new[0].notice(); check(not game.menus.tab_has_news("relics"), "looking at it takes the mark away"); game.set_mode("play")
+	await fresh(); game.add_pickup("item", D.make_item(2, 0.0, "weapon"), Vector3.ZERO); game.use(game.pickups[-1], 0); check(game.menus.tab_has_news("bag"), "so does gear")
+	game.add_pickup("tome", "gale", Vector3.ZERO); game.use(game.pickups[-1], 0); check(game.menus.tab_has_news("grimoire"), "and a tome")
+	game.save.mark("feat:x"); game.save.write(); var copy = load("res://scripts/save.gd").new(); check("feat:x" in copy.fresh, "marks are saved"); game.save.saw("feat:")
+	game.floor_number = 4; game.load_floor(); await ticks(2)
+	var room: Dictionary = game.arena.rooms.filter(func(r): return r.kind in game.arena.FIGHTS)[0]
+	check(not game.menus.is_cleared(room, {}), "an unseen room is not cleared"); room.seen = true; check(not game.menus.is_cleared(room, {}), "nor one you only looked into")
+	room.state = "done"; var there := game.add_pickup("flask", null, room.center) as Node3D; check(not game.menus.is_cleared(room, game.menus.rooms_with_things()), "nor one where something is left")
+	game.pickups.erase(there); there.free(); for x in game.pickups.duplicate(): if game.arena.room_at(x.position) == room: game.pickups.erase(x)
+	check(game.menus.is_cleared(room, game.menus.rooms_with_things()), "but a finished, empty one is")
+	await fresh(); p.position = Vector3(0, 0.05, 2); var shrine = game.add_pickup("shrine", "chance", Vector3(0, 0, -2)); shrine.set_cost(80); await ticks(20)
+	check(shrine.tags.size() == 1 and shrine.tags[0].visible and shrine.tags[0].text == "80 gold", "a shrine shows its price")
+	var forge = game.add_pickup("forge", null, Vector3(3, 0, -2)); await ticks(20); check(forge.tags[0].text == "%d uses left" % game.WORKS, "a forge says how often: " + forge.tags[0].text)
+	forge.heat = 1; await ticks(20); check(forge.tags.size() == 1 and forge.tags[0].text == "1 use left", "and counts down"); forge.heat = 0; await ticks(20); check(forge.tags[0].text == "Cold", "until it is cold")
+
 func wild() -> void:
 	## Omens, ladders, prizes, scars, events, special rooms, meetings and the score.
 	await begin()
@@ -701,8 +752,15 @@ func rune_checks() -> void:
 		e = tough(Vector3(0, 0, -3)); p.cast(0); await ticks(80); check(9999 - e.hp > once * 1.15, id + " rune adds damage")
 	p.powers[0].runes = []; p.runes = []
 	for id in ["mend", "gale", "meteor"]: p.learn(id)
-	check(p.powers.all(func(x): return x != null) and p.learn("blink_strike") == "meteor", "four powers, and a fifth replaces the last")
-	check(p.learn("mend") == "" and p.powers.filter(func(x): return x.id == "mend")[0].level == 2, "a second tome raises the level")
+	check(p.powers.all(func(x): return x != null) and p.learn("blink_strike") == "book" and p.book.size() == 1, "four powers, and a fifth waits in the grimoire")
+	check(p.learn("mend") == "level" and p.powers.filter(func(x): return x.id == "mend")[0].level == 2, "a second tome raises the level")
+	check(p.learn("blink_strike") == "level" and p.book[0].level == 2, "also of one you put away")
+	# Moving them around
+	p.powers[1].runes = ["twin"]; var ids: Array = p.powers.map(func(x): return x.id); p.swap_powers(0, 1); check(p.powers[0].id == ids[1] and p.powers[1].id == ids[0] and p.powers[0].runes == ["twin"], "two powers change buttons, with their runes")
+	for x in game.enemies.duplicate(): game.kill_enemy(x, "none")
+	p.put_in(3, 0); check(p.powers[3].id == "blink_strike" and p.book.size() == 1 and p.book[0].id == ids[3] and p.powers[3].wait <= 0.0, "a tome goes on any button, and what was there is kept")
+	p.put_away(0); check(p.powers[0] == null and p.book.size() == 2 and p.book[1].runes == ["twin"], "a power can be put away"); p.put_in(0, 1); check(p.powers[0].id == ids[1] and p.book.size() == 1, "and comes back to an empty button")
+	tough(Vector3(0, 0, -3)); p.book[0].wait = 0.0; p.put_in(2, 0); check(p.powers[2].wait > 0.0, "in a fight it has to warm up first"); p.book = []
 
 func forge_checks() -> void:
 	bare(); await fresh()
@@ -1033,7 +1091,7 @@ func wants(it) -> bool:
 		"relic", "chest": return true
 		"flask", "ladder": return true
 		"rune": return p.powers.any(func(x): return x != null and x.runes.size() < 2)
-		"tome": return p.powers.any(func(x): return x == null or x.id == it.power)
+		"tome": return p.owns(it.power) or null in p.powers
 		"event": return it.position.distance_to(p.position) < 60.0
 		"forge": return p.gold >= 60 and it.heat > 0
 		"shrine": return it.id == "blood" and p.hp > p.max_hp * 0.8
@@ -1113,7 +1171,7 @@ func wander() -> void:
 			return
 		if it.kind == "tome" or it.kind != "item": game.use(it, 0)
 		else: game.use(it, 1)
-		game.scrap_common()
+		game.scrap_weak()
 
 func charms() -> void:
 	## The relics of 0.10.0, one after another, and the limits on stacking.
@@ -1314,7 +1372,16 @@ func pages() -> void:
 	game.add_pickup("item", D.make_item(2, 0.0, "helm"), Vector3.ZERO)
 	var at: int = game.pickups.size(); game.use(game.pickups[-1], 0)
 	check(game.pickups.size() == at and p.bag.size() == p.BAG_SIZE, "a full bag refuses loot")
-	game.scrap_common(); check(p.bag.all(func(x): return x.rarity > 1 or D.item_worth(x) > D.item_worth(p.rival(x))), "scrapping the weak keeps the rest")
+	var asked: int = game.settings.ask_from
+	for from in [0, 1, 2, 3, 4, 5]:   # whatever the question is set to, weak means the same as "no green arrow"
+		game.settings.ask_from = from; p.bag = []
+		for i in 24: p.bag.append(D.make_item(1 + i % 9, 0.0, "", 0, "", i % 5))
+		for x in p.bag.slice(0, 4): x.rarity = 0
+		var near: Dictionary = p.gear.weapon.duplicate(true); near.damage *= 1.01; near.rarity = 0; p.bag.append(near)
+		var best: int = clampi(from - 1, 1, 3)
+		var keep: Array = p.bag.filter(func(x): return x.rarity > best or D.item_worth(x) > D.item_worth(p.rival(x)) * D.BETTER)
+		game.scrap_weak(); check(p.bag == keep and near not in p.bag, "salvaging the weak with the question set to %d leaves only what is better or finer" % from)
+	game.settings.ask_from = asked
 	bare(); game.changes = []; p.refresh()
 
 # --- The great secrets and what the tower sends (v0.11.0) ---

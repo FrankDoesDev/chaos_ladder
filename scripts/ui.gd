@@ -76,22 +76,58 @@ static func divider(ci: CanvasItem, at: Vector2, half: float, color := GOLD) -> 
 		diamond(ci, at + Vector2(side * 15, 0), 2.5, color)
 	diamond(ci, at, 6, color)
 
+static var notes := {}        # tests: what did not fit, and how small it had to become
+static var watching := false
+static var drawn := 0
+
 static func text(ci: CanvasItem, at: Vector2, words: String, px: int, color := PARCHMENT, font: Font = null, align := 0, width := -1.0) -> void:
 	## align: 0 left, 1 centered on at.x, 2 ends at at.x. "at" is the baseline.
+	## Words on a plate or a button shrink before they would leave it.
 	if font == null: font = body
 	var w := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	if ci.has_meta("box"):
+		var wide: float = ci.size.x
+		var room: float = [wide - at.x, 2.0 * minf(at.x, wide - at.x), at.x][align] - 5.0
+		if room > 12.0: width = room if width <= 0.0 else minf(width, room)
+	var was := px
 	while width > 0.0 and w > width and px > 9:
 		px -= 1
 		w = font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	if watching: drawn += 1
+	if watching and px < was and (px < 12 or px < was * 0.75 or w > width): notes[words] = "%d to %d" % [was, px]
 	at.x -= [0.0, w / 2, w][align]
 	ci.draw_string_outline(font, at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, px, 5, Color(0, 0, 0, 0.7 * color.a))
 	ci.draw_string(font, at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, px, color)
 
-static func wrap(ci: CanvasItem, at: Vector2, words: String, width: float, px: int, color := PARCHMENT, center := false) -> float:
-	## Draws wrapped text and returns its height.
+static func wrap(ci: CanvasItem, at: Vector2, words: String, width: float, px: int, color := PARCHMENT, center := false, tall := -1.0) -> float:
+	## Draws wrapped text and returns its height. It shrinks to stay on its plate, or within "tall".
 	var align := HORIZONTAL_ALIGNMENT_CENTER if center else HORIZONTAL_ALIGNMENT_LEFT
+	if ci.has_meta("box"):
+		var room: float = ci.size.y - at.y - 2.0
+		if room > 12.0: tall = room if tall <= 0.0 else minf(tall, room)
+	var high := body.get_multiline_string_size(words, align, width, px).y
+	var was := px
+	while tall > 0.0 and high > tall and px > 10:
+		px -= 1
+		high = body.get_multiline_string_size(words, align, width, px).y
+	if watching and px < was and (px < 12 or high > tall): notes[words] = "%d to %d, wrapped" % [was, px]
 	ci.draw_multiline_string(body, at + Vector2(0, body.get_ascent(px)), words, align, width, px, -1, color)
-	return body.get_multiline_string_size(words, align, width, px).y
+	return high
+
+static func exclaim(ci: CanvasItem, at: Vector2, r := 11.0) -> void:
+	## Something new is here: a glowing yellow exclamation mark.
+	var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006)
+	for i in 5: ci.draw_circle(at, r * (1.15 + i * 0.22 + beat * 0.25), Color(1, 0.82, 0.1, 0.13), true, -1, true)
+	ci.draw_circle(at, r + 2, INK, true, -1, true)
+	ci.draw_circle(at, r, Color(1, 0.8, 0.08).lerp(Color(1, 0.95, 0.45), beat), true, -1, true)
+	ci.draw_colored_polygon(PackedVector2Array([at + Vector2(-0.22, -0.68) * r, at + Vector2(0.22, -0.68) * r, at + Vector2(0.11, 0.2) * r, at + Vector2(-0.11, 0.2) * r]), INK)
+	ci.draw_circle(at + Vector2(0, 0.5) * r, 0.17 * r, INK, true, -1, true)
+
+static func check(ci: CanvasItem, at: Vector2, r: float) -> void:
+	## Done here: a green tick.
+	ci.draw_circle(at, r + 1.5, INK, true, -1, true)
+	ci.draw_circle(at, r, Color(0.16, 0.5, 0.25), true, -1, true)
+	ci.draw_polyline(PackedVector2Array([at + Vector2(-0.5, 0.02) * r, at + Vector2(-0.12, 0.42) * r, at + Vector2(0.52, -0.4) * r]), Color(0.75, 1, 0.75), maxf(1.5, r * 0.28), true)
 
 static func width_of(words: String, px: int, font: Font = null) -> float:
 	return (font if font != null else body).get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x

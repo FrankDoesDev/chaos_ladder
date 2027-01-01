@@ -169,20 +169,18 @@ func swallow_next() -> void:
 		return
 
 func cover(r: Dictionary) -> void:
-	var fog: StandardMaterial3D = Fx.glow(Color(0.05, 0.02, 0.1), 0.0, 0.8)
-	var rim: StandardMaterial3D = Fx.glow(Color(0.55, 0.25, 0.95), 1.0, 0.5)
+	var fog: StandardMaterial3D = Fx.glow(Color(0.05, 0.02, 0.1), 0.0, 0.62)
 	for t in r.tiles:
 		var at: Vector3 = game.arena.middle_of(t, r.y)
-		for i in 2:
-			var sheet: MeshInstance3D = Fx.mesh(Fx.box(Vector3(4.0, 0.04, 4.0)), fog, at - Vector3.UP * 0.5)
-			game.world.add_child(sheet)
-			sheet.create_tween().tween_property(sheet, "position:y", at.y + 0.25 + i * 0.45, 2.5)
-		if randf() < 0.5:
-			var wisp: MeshInstance3D = Fx.mesh(Fx.ball(randf_range(0.12, 0.3)), rim, at + Vector3(randf_range(-1.6, 1.6), 0.8, randf_range(-1.6, 1.6)))
-			game.world.add_child(wisp)
-			var t2 := wisp.create_tween().set_loops()
-			t2.tween_property(wisp, "position:y", at.y + 1.7, randf_range(1.4, 2.6)).set_trans(Tween.TRANS_SINE)
-			t2.tween_property(wisp, "position:y", at.y + 0.6, randf_range(1.4, 2.6)).set_trans(Tween.TRANS_SINE)
+		var sheet: MeshInstance3D = Fx.mesh(Fx.box(Vector3(4.0, 0.04, 4.0)), fog, at - Vector3.UP * 0.5)
+		game.world.add_child(sheet)
+		sheet.create_tween().tween_property(sheet, "position:y", at.y + 0.22, 2.5)
+		if game.fx.quiet or (t.x + t.y) % 2: continue
+		for p in [Fx.puffs(Color(0.1, 0.04, 0.2), {ragged = 1.0, size = 3.4, amount = 7, life = 3.4, speed = 0.35, grow = 1.2, area = Vector3(3.6, 0.15, 3.6), hot = 0.0}),
+			Fx.puffs(Color(0.6, 0.3, 1.0), {size = 0.2, amount = 5, life = 2.6, speed = 0.3, fall = Vector3(0, 0.35, 0), area = Vector3(3.6, 0.1, 3.6), energy = 1.5})]:
+			p.position = at + Vector3.UP * 0.55
+			p.visibility_range_end = 45.0
+			game.world.add_child(p)
 
 # --- Your double ---
 
@@ -204,7 +202,7 @@ func double_down() -> void:
 	for t in state.taken:
 		var at: int = t.slot if p.powers[t.slot] == null else p.powers.find(null)
 		if at >= 0: p.powers[at] = t.power
-		else: game.add_pickup("tome", t.power.id, game.front())
+		else: p.book.append(t.power)
 	if state.taken: game.say("Your powers come back to you", Color.GOLD)
 	state.taken = []
 

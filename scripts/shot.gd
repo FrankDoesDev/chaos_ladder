@@ -46,7 +46,10 @@ func become(new_kind: String) -> void:
 	if kind in ["talisman", "foxfire", "kunai", "lance"]:
 		match kind:
 			"talisman": Look.part(look, "box", Vector3(0.26, 0.03, 0.5), Vector3.ZERO, Color(1, 0.92, 0.6), Vector3.ZERO, 0.5)
-			"foxfire": look.add_child(Fx.mesh(Fx.gem(0.2, 0.6), Fx.glow(Color(0.35, 0.7, 1), 1.8)))
+			"foxfire":
+				var f := Fx.flame(0.55, 0.9, Color(0.35, 0.7, 1))
+				f.position.y = -0.3
+				look.add_child(f)
 			"kunai": look.add_child(Look.board(Look.pts([0, 0.4, 0.08, 0.1, 0, -0.25, -0.08, 0.1]), 0.05, Look.STEEL, Vector3.ZERO, Vector3(-PI / 2, 0, 0), 0.4))
 			"lance": look.add_child(Look.board(Look.pts([0, 1.0, 0.16, 0.3, 0.05, -0.8, -0.05, -0.8, -0.16, 0.3]), 0.12, color, Vector3.ZERO, Vector3(-PI / 2, 0, 0), 1.0))
 		aim_look()
@@ -58,19 +61,14 @@ func become(new_kind: String) -> void:
 		var m := Fx.mesh(arc, Fx.glow(color, 3.0, 0.7))
 		m.scale = Vector3(1.0, 0.4, 0.35)
 		look.add_child(m)
+		look.add_child(Fx.puffs(color, {size = 0.45, amount = 14, life = 0.35, speed = 0.8, area = Vector3(1.0, 0.1, 0.1), energy = 1.3}))
 		return
 	if kind == "doom":
-		look.add_child(Fx.mesh(Fx.ball(0.3), Fx.stone(Color(0.05, 0, 0.02))))
-		for i in 3:
-			var ring := TorusMesh.new()
-			ring.inner_radius = 0.42
-			ring.outer_radius = 0.5
-			var m := Fx.mesh(ring, Fx.glow(CRIMSON, 5.0))
-			m.rotation = Vector3(i * 1.05, i * 0.7, 0)
-			look.add_child(m)
+		look.add_child(Fx.black_star(0.34, CRIMSON))
 	else:
-		look.add_child(Fx.mesh(Fx.ball(0.2), Fx.glow(color, 5.0)))
-		look.add_child(Fx.mesh(Fx.ball(0.1), Fx.glow(Color.WHITE, 4.0)))
+		look.add_child(Fx.mesh(Fx.ball(0.13), Fx.glow(color.lightened(0.55), 2.5)))
+		look.add_child(Fx.puffs(color, {size = 1.1, amount = 3, life = 0.3, speed = 0.0, local = true, grow = 0.9, energy = 1.4}))
+		look.add_child(Fx.puffs(color, {ragged = 0.9, add = true, size = 0.55, amount = 16, life = 0.45, speed = 0.5, grow = 0.3, energy = 1.2}))
 	var light := OmniLight3D.new()
 	light.light_color = color
 	light.omni_range = 5

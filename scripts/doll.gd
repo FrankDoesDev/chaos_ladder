@@ -9,9 +9,9 @@ const Holds := preload("res://scripts/holds.gd")
 const Limb := preload("res://scripts/limb.gd")
 const Dangle := preload("res://scripts/dangle.gd")
 
-const HAIR := [Color(0.12, 0.1, 0.16), Color(0.95, 0.9, 0.95), Color(1, 0.82, 0.4), Color(0.9, 0.3, 0.3), Color(0.4, 0.6, 1), Color(1, 0.6, 0.8), Color(0.45, 0.85, 0.6), Color(0.6, 0.4, 0.9), Color(0.5, 0.3, 0.2)]
-const EYES := [Color(0.3, 0.6, 1), Color(0.9, 0.25, 0.3), Color(0.35, 0.85, 0.45), Color(1, 0.75, 0.2), Color(0.75, 0.4, 1), Color(0.4, 0.3, 0.25)]
-const SKIN := [Color(0.96, 0.78, 0.66), Color(0.87, 0.65, 0.49), Color(0.72, 0.5, 0.36), Color(0.45, 0.3, 0.22), Color(0.68, 0.73, 0.92)]
+const HAIR := [Color(0.12, 0.1, 0.16), Color(0.95, 0.9, 0.95), Color(1, 0.82, 0.4), Color(0.9, 0.3, 0.3), Color(0.4, 0.6, 1), Color(1, 0.6, 0.8), Color(0.45, 0.85, 0.6), Color(0.6, 0.4, 0.9), Color(0.5, 0.3, 0.2), Color(0.98, 0.5, 0.2), Color(0.25, 0.8, 0.85), Color(0.72, 0.74, 0.82), Color(0.16, 0.22, 0.45), Color(0.6, 0.08, 0.2), Color(0.8, 0.95, 0.45), Color(0.78, 0.55, 0.3)]
+const EYES := [Color(0.3, 0.6, 1), Color(0.9, 0.25, 0.3), Color(0.35, 0.85, 0.45), Color(1, 0.75, 0.2), Color(0.75, 0.4, 1), Color(0.4, 0.3, 0.25), Color(1, 0.5, 0.75), Color(0.3, 0.9, 0.9), Color(0.75, 0.78, 0.88), Color(1, 0.5, 0.15)]
+const SKIN := [Color(0.96, 0.78, 0.66), Color(0.87, 0.65, 0.49), Color(0.72, 0.5, 0.36), Color(0.45, 0.3, 0.22), Color(0.68, 0.73, 0.92), Color(0.99, 0.87, 0.8), Color(0.58, 0.39, 0.28), Color(0.33, 0.21, 0.16), Color(0.66, 0.82, 0.64), Color(0.86, 0.56, 0.6), Color(0.62, 0.55, 0.8)]
 const DYES := [null, Color(0.92, 0.2, 0.2), Color(1, 0.55, 0.15), Color(1, 0.85, 0.3), Color(0.35, 0.8, 0.4), Color(0.25, 0.75, 0.85), Color(0.25, 0.4, 0.95), Color(0.6, 0.3, 0.9), Color(1, 0.5, 0.75), Color(0.96, 0.95, 0.92), Color(0.14, 0.13, 0.18)]
 const HANGING := ["lantern", "censer", "bell"]  # held from above
 # The skeleton, in metres
@@ -19,7 +19,11 @@ const HIP := 0.84
 const THIGH := 0.4
 const UPPER := 0.25       # upper arm
 const LOWER := 0.31       # elbow to the middle of the hand
-const HAIR_STYLES := ["Spiky", "Long", "Twin tails", "Short", "Ponytail"]
+const HAIR_STYLES := ["Spiky", "Long", "Twin tails", "Short", "Ponytail", "Bob", "Braid", "Two buns", "Swept", "Mane", "Topknot", "Curls", "Straight", "Cropped"]
+const MARKS := ["None", "Scar", "Whiskers", "Star", "Painted band", "Freckles", "Tears", "Crest"]
+const INKS := [Color(0.85, 0.2, 0.22), Color(0.14, 0.12, 0.2), Color(0.96, 0.95, 0.92), Color(1, 0.78, 0.25), Color(0.25, 0.5, 1), Color(0.3, 0.8, 0.5), Color(0.65, 0.35, 0.95), Color(0.62, 0.32, 0.24)]
+const EXTRAS := ["None", "Round glasses", "Eye patch", "Horns", "Cat ears", "Long ears", "Flower", "Fox mask", "Earrings"]
+const OVER_HAIR := [3, 4, 6, 7]   # extras that a helmet leaves no room for
 
 var head: Node3D
 var torso: Node3D
@@ -95,7 +99,7 @@ func dress(gear: Dictionary, look: Dictionary, owned := {}, armed := false) -> v
 		cape.position = Vector3(0, 0.46, 0.2)
 		torso.add_child(cape)
 	if gear.has("amulet"): Look.part(torso, "gem", Vector3(0.045, 0.11, 0), Vector3(0, 0.36, -0.22), Color.from_hsv(gear.amulet.hue, 0.75, 1), Vector3.ZERO, 0.8)
-	build_head(skin, HAIR[look.hair_color], EYES[look.eyes], look.hair, worn(gear, look, "helm"))
+	build_head(skin, look, worn(gear, look, "helm"))
 	if gear.has("offhand") and full(gear):  # both hands are full: it hangs from the belt
 		var off := Look.offhand(gear.offhand)
 		off.position = Vector3(-0.24, -0.1, 0.1)
@@ -177,16 +181,25 @@ static func worn(gear: Dictionary, look: Dictionary, slot: String) -> Array:
 	var s: Dictionary = D.SETS[style]
 	return [style, s.main if look.main == 0 else DYES[look.main], s.accent if look.accent == 0 else DYES[look.accent]]
 
-func build_head(skin: Color, hair: Color, eyes: Color, style: int, hat: Array) -> void:
+func build_head(skin: Color, look: Dictionary, hat: Array) -> void:
 	head = Node3D.new()
 	head.position = Vector3(0, 0.755, -0.005)
 	head.scale = Vector3.ONE * 0.86
 	torso.add_child(head)
+	var hair: Color = HAIR[look.hair_color]
+	var eyes: Color = EYES[look.eyes]
+	var tips: int = look.get("tips", 0)
 	var dark := Models.paint(hair.darkened(0.35))
 	var face := Models.paint(skin)
 	face.disable_receive_shadows = true  # the hair would smear shadows all over it
-	head.add_child(Models.build("h_head", {skin = face, blush = Models.paint(skin.lerp(Color(0.85, 0.2, 0.25), 0.3)), iris = Fx.glow(eyes, 0.45), irisdark = Fx.glow(eyes.darkened(0.55), 0.2), hair2 = dark}))
-	head.add_child(Models.build("hair_%d%s" % [style, "" if hat.is_empty() else "_hat"], {hair = Models.paint(hair), hair2 = dark, accent = Models.paint(hat[2] if not hat.is_empty() else Color(0.9, 0.25, 0.3))}))
+	var roles := {skin = face, hair = Models.paint(hair), hair2 = dark, tips = Models.paint(HAIR[tips - 1] if tips > 0 else hair), metal = Models.paint(Color(0.95, 0.78, 0.38)),
+		accent = Models.paint(hat[2] if not hat.is_empty() else Color(0.9, 0.25, 0.3)), mark = Models.paint(INKS[look.get("mark_color", 0)])}
+	roles.mark.disable_receive_shadows = true
+	head.add_child(Models.build("h_head", roles.merged({blush = Models.paint(skin.lerp(Color(0.85, 0.2, 0.25), 0.3)), iris = Fx.glow(eyes, 0.45), irisdark = Fx.glow(eyes.darkened(0.55), 0.2)})))
+	head.add_child(Models.build("hair_%d%s" % [look.hair, "" if hat.is_empty() else "_hat"], roles))
+	if look.get("mark", 0) > 0: head.add_child(Models.build("mark_%d" % look.mark, roles))
+	var extra: int = look.get("extra", 0)
+	if extra > 0 and (hat.is_empty() or extra not in OVER_HAIR): head.add_child(Models.build("extra_%d" % extra, roles))
 	if not hat.is_empty(): head.add_child(Look.helm(hat[0], hat[1], hat[2]))
 
 func pose(dt: float, p) -> void:

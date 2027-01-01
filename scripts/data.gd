@@ -426,8 +426,8 @@ const REGIONS := [  # floor and wall are painted with a pattern; accent marks tr
 		sky = Color(0.02, 0.03, 0.18), horizon = Color(0.25, 0.35, 0.72), ink = Color(0.01, 0.03, 0.12), pattern = 4, stars = 1.0, prop = "mushroom"},
 	{name = "The Cloud Palace", floor = Color(0.8, 0.86, 0.96), floor2 = Color(0.6, 0.74, 0.94), wall = Color(0.74, 0.83, 0.97), accent = Color(1, 0.75, 0.25), light = Color(1, 0.98, 0.92),
 		sky = Color(0.25, 0.58, 1), horizon = Color(0.95, 0.98, 1), ink = Color(0.15, 0.2, 0.45), pattern = 3, stars = 0.0, prop = "statue"},
-	{name = "The Neon Shrine", floor = Color(0.17, 0.13, 0.3), floor2 = Color(0.12, 0.09, 0.22), wall = Color(0.26, 0.16, 0.42), accent = Color(1, 0.2, 0.7), light = Color(0.85, 0.8, 1),
-		sky = Color(0.04, 0, 0.14), horizon = Color(0.75, 0.1, 0.65), ink = Color(0.9, 0.2, 0.75), pattern = 2, stars = 0.8, prop = "torii"},
+	{name = "The Neon Shrine", floor = Color(0.2, 0.17, 0.32), floor2 = Color(0.16, 0.135, 0.26), wall = Color(0.27, 0.2, 0.42), accent = Color(0.93, 0.42, 0.66), light = Color(0.86, 0.84, 1),
+		sky = Color(0.05, 0.03, 0.14), horizon = Color(0.3, 0.14, 0.4), ink = Color(0.1, 0.05, 0.2), pattern = 2, stars = 0.8, prop = "torii"},
 ]
 const WHISPERS := [
 	"You again. Your grip is better.", "Nobody built this tower. It grew.", "The ones below still talk about you.",
@@ -445,7 +445,7 @@ const ARTS := {  # permanent skills: bonus for each level
 }
 const TECHNIQUES := [  # art, level, name, text, key
 	["blade", 3, "Whirl", "The third cut hits all around you", "whirl"],
-	["guard", 3, "Riposte", "After a parry, the next cut deals double", "riposte"],
+	["guard", 3, "Riposte", "After a parry, the next cut is stronger still: 2.2 times instead of 1.5", "riposte"],
 	["footwork", 3, "Third Step", "Jump a third time in the air", "triple_jump"],
 	["blade", 5, "Meteor Fall", "Ground pounds hit wider and harder", "big_plunge"],
 	["guard", 6, "Mirror Guard", "Parried bolts split into three on the way back", "split_return"],
@@ -612,6 +612,8 @@ static func describe(mods: Dictionary) -> PackedStringArray:
 static func item_icon(item: Dictionary) -> String:
 	## "@" icons are pictures taken of the item's own model: see thumbs.gd.
 	return "@item/%s/%s/%s/%d/%.3f/%d" % [item.slot, item.type, item.style, item.rarity, item.hue, item.shape]
+
+const BETTER := 1.02   # times this much worth earns the green arrow. Everything below it is weak
 
 static func item_worth(item) -> float:
 	## A rough score, only used for the "better" arrow and by the test bot.

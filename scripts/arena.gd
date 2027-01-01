@@ -39,6 +39,7 @@ var secret := false  # doors do not say what is behind them
 var game             # vents need it
 var depth := 1
 var is_roof := false # the last floor: open sky, and one enormous room
+var beacons := []    # {room, ray}: lights over the way up. You only see them from elsewhere
 var raised := []     # {at, along, reach, broad}: stages with their ramps. Nothing is put there
 
 var floor_skin: Material
@@ -722,8 +723,10 @@ func place_brazier(r: Dictionary) -> void:
 		var flame := Node3D.new()
 		flame.position = at + Vector3(0, 1.2, 0)
 		add_child(flame)
-		flame.add_child(Fx.mesh(Fx.tube(0.34, 1.0, 0.0), Fx.glow(color, 1.6), Vector3(0, 0.45, 0)))
-		flame.add_child(Fx.mesh(Fx.tube(0.2, 0.6, 0.0), Fx.glow(color.lightened(0.7), 2.0), Vector3(0, 0.3, 0.12)))
+		flame.add_child(Fx.flame(1.15, 1.5, color))
+		var sparks := Fx.puffs(color.lightened(0.3), {size = 0.12, amount = 6, life = 1.2, speed = 0.5, fall = Vector3(0, 1.6, 0), area = Vector3(0.2, 0.1, 0.2), energy = 1.6})
+		sparks.visibility_range_end = 30.0
+		flame.add_child(sparks)
 		var light := OmniLight3D.new()
 		light.light_color = color
 		light.omni_range = 6
@@ -793,7 +796,7 @@ func prop(kind: String, at: Vector3) -> void:
 	blocks.append({at = at, radius = 1.3})
 
 func backdrop() -> void:
-	## The tower around you: far pillars and rings, and a beam over the way up.
+	## The tower around you: far pillars and rings, and a soft light high over the way up.
 	var mid := Vector3.ZERO
 	for r in rooms: mid += r.center / rooms.size()
 	mid.y = 0
@@ -810,7 +813,10 @@ func backdrop() -> void:
 		add_part(ring, Fx.stone(far.lerp(region.accent, 0.35)), mid + Vector3.UP * (-60 + i * 55), 0)
 	for r in rooms:
 		if r.kind in ["exit", "boss"]:
-			add_part(Fx.tube(0.5, 160), Fx.glow(Color(1, 0.95, 0.75), 1.2, 0.4), r.center + Vector3.UP * 88, 0)
+			var ray := Fx.shaft(2.6, 70, Color(1, 0.88, 0.6, 0.3), {energy = 0.8})
+			ray.position = r.center + Vector3.UP * 50
+			add_child(ray)
+			beacons.append({room = r, ray = ray})
 
 func above_the_clouds() -> void:
 	## The top of the tower: a sea of clouds below, other towers that never got this far, and all the

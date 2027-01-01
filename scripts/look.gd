@@ -280,9 +280,8 @@ static func scene(id: String) -> Node3D:
 		"campfire":
 			for i in 7: part(n, "box", Vector3(0.3, 0.24, 0.24), Vector3(sin(i * TAU / 7) * 0.75, 0.1, cos(i * TAU / 7) * 0.75), stone.darkened(0.2 + 0.05 * (i % 3)), Vector3(0, i, 0))
 			for i in 3: part(n, "tube", Vector3(0.04, 0.95, 0.04), Vector3(0, 0.25, 0), Color(0.35, 0.2, 0.13), Vector3(1.1, i * TAU / 3, 0))
-			for i in 3:
-				var f := Fx.mesh(Fx.gem(0.34 - i * 0.09, 0.9 + i * 0.3), Fx.glow([Color(1, 0.3, 0.1), Color(1, 0.6, 0.15), Color(1, 0.9, 0.5)][i], 2.0), Vector3(0.05 * i, 0.6 + i * 0.1, 0))
-				n.add_child(f)
+			n.add_child(Fx.flame(1.5, 2.0, Color(1, 0.45, 0.12)))
+			n.add_child(Fx.puffs(Color(1, 0.7, 0.3), {size = 0.12, amount = 10, life = 1.6, speed = 0.6, fall = Vector3(0, 1.8, 0), wide = 0.3, energy = 1.7}))
 			part(n, "box", Vector3(1.5, 0.3, 0.4), Vector3(0, 0.15, 1.7), Color(0.4, 0.26, 0.17))
 		"wheel":
 			for s in [-1, 1]: part(n, "box", Vector3(0.16, 2.0, 0.16), Vector3(s * 0.2, 0.9, 0.35), Color(0.4, 0.26, 0.17), Vector3(0, 0, s * 0.25))

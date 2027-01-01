@@ -19,7 +19,7 @@ static func secrets(m) -> Control:
 		var id: String = S.ORDER[i]
 		var known: bool = id in open
 		var info: Dictionary = S.LIST[id]
-		var b: Button = m.slab("row", Rect2(56, 150 + i * 98, 268, 84), {title = info.name if known else "?", sub = "" if known else "Higher up", art = info.art if known else "hidden", tint = info.color if known else Ui.DIM, picked = id == m.secret},
+		var b: Button = m.slab("row", Rect2(56, 150 + i * 98, 268, 84), {title = info.name if known else "?", sub = "" if known else "Higher up", art = info.art if known else "hidden", tint = info.color if known else Ui.DIM, picked = id == m.secret}.merged(m.news("secret:" + id)),
 			func(): m.secret = id; m.game.fx.sound("click"); m.again(), known)
 		if id == m.secret:
 			first = b
@@ -380,6 +380,6 @@ static func feats(m) -> Control:
 		var f: Dictionary = Feats.LIST[id]
 		var done: bool = id in save.feats
 		var b: Button = m.slab("row", Rect2(78 + (i % 3) * 378, 204 + int(i / 3.0) * 77, 368, 70), {title = f.name, sub = f.text if not done else Feats.gift_words(id), art = Feats.gift_art(id), tint = Color.WHITE if done else Color(0.3, 0.27, 0.36),
-			level_text = "Done" if done else "%d / %d" % [Feats.progress(id, save), f.need] if f.need > 1 else ""})
+			level_text = "Done" if done else "%d / %d" % [Feats.progress(id, save), f.need] if f.need > 1 else ""}.merged(m.news("feat:" + id)))
 		if first == null: first = b
 	return first

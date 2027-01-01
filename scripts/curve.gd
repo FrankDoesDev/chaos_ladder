@@ -36,6 +36,18 @@ static func strength(f: int) -> float:
 	## How much harder they hit.
 	return pow(1.15, mini(f, 8) - 1) * pow(1.08, clampi(f - 6, 0, 2)) * pow(1.08, clampi(f - 8, 0, 12)) * pow(1.06, maxi(0, f - 20))
 
+static func tempo(f: int) -> float:
+	## How long enemies take to swing and to breathe. They learn to hurry on the way up.
+	return lerpf(1.0, 0.78, keen(f))
+
+static func keen(f: int) -> float:
+	## How well they aim: following you while they swing, stepping into the blow, not flinching. 0 to 1 by floor 12.
+	return clampf((f - 2) / 10.0, 0.0, 1.0)
+
+static func sturdy(f: int) -> float:
+	## The chance that somebody keeps both feet on the ground. Nobody does on the first two floors.
+	return 0.0 if f < 3 else lerpf(0.06, 0.35, clampf((f - 3) / 27.0, 0.0, 1.0))
+
 const HARD := {health = 1.6, strength = 1.35, fierce = 0.08, attackers = 1}   # the endless climb, from its first floor
 
 # --- Ladders ---

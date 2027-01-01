@@ -25,7 +25,7 @@ const WALL_KICK := 9.5        # once in the air, then not again until you land
 const CEILING := 6.4          # feet never rise higher than this above the floor below, whatever lifts them
 
 # --- Combat feel ---
-const PARRY_TIME := 0.2
+const PARRY_TIME := 0.24
 const CHARGE_TIME := 0.5      # hold attack this long for a charged cut
 const STAMINA_BACK := 34.0
 const IMBUE_TIME := 12.0
@@ -70,6 +70,7 @@ var gear := {}        # slot: item, see D.SLOTS
 var bag := []         # items carried but not worn
 var relics := {}      # id: how many
 var runes := []       # ids not yet in a power
+var book := []        # powers you own that are on no button, in the same form as below
 var set_count := {}
 var powers := [null, null, null, null]  # {id, level, wait, runes}
 var hp := 100.0
@@ -195,6 +196,7 @@ func begin_again() -> void:
 	bag = []
 	relics = {}
 	runes = []
+	book = []
 	powers = [{id = D.START.power, level = 1, wait = 0.0, runes = []}, null, null, null]
 	gold = 0
 	wounds = 0.0
@@ -761,7 +763,7 @@ func _physics_process(dt: float) -> void:
 	mana = minf(max_mana, mana + 4.0 * (1.0 + s("mana_regen")) * dt)
 	if act != "charge" and not guarding:
 		stamina = minf(100.0, stamina + STAMINA_BACK * dt)
-	for p in powers:
+	for p in powers + book:
 		if p != null: p.wait -= dt
 	halo_wait -= dt
 	if s("r_second") > 0: wounds = maxf(0.0, wounds - max_hp * 0.006 * s("r_second") * dt)
@@ -914,8 +916,9 @@ func sweep() -> void:
 			gold -= 2
 			power *= 1.7
 		if s("rainbow") > 0: blade_with(D.ELEMENTS.keys().pick_random())
-		if riposte_left > 0.0 and s("riposte") > 0:
-			power *= 2.0
+		if riposte_left > 0.0:   # the cut after a parry, stronger still for those who learned it
+			power *= 2.2 if s("riposte") > 0 else 1.5
+			game.fx.number(e.middle() + Vector3.UP * 0.4, "RIPOSTE", Color(1, 0.85, 0.4))
 			riposte_left = 0.0
 		cuts_landed += 1
 		flow += 1.0
@@ -1121,6 +1124,7 @@ func parry(attacker) -> void:
 	mana = minf(max_mana, mana + 8.0)
 	riposte_left = 2.0
 	game.parries += 1
+	game.fx.number(eye() + aim() * 1.6, "PARRY", Color(1, 0.85, 0.4), true)
 	game.fx.sound("parry")
 	game.fx.burst(eye() + aim() * 0.9, Color(1, 0.85, 0.4), 22, 6.0)
 	game.hit_stop(0.1)
@@ -1363,19 +1367,41 @@ func blink(power: float, element: String) -> void:
 		if near.distance_to(e.position) < 1.8 + e.radius:
 			game.hurt_enemy(e, power, "power", 3.0, element if element != "" else blade_element)
 
-func learn(id: String, slot := -1) -> String:
-	## Returns the id of the power it replaced, if any.
-	for p in powers:
+func learn(id: String) -> String:
+	## A tome. Returns what came of it: "level", "ready" (it went on a free button) or "book".
+	for p in powers + book:
 		if p != null and p.id == id:
 			p.level += 1
-			return ""
+			return "level"
+	var new := {id = id, level = 1, wait = 0.0, runes = []}
+	var slot := powers.find(null)
 	if slot < 0:
-		slot = powers.find(null)
-		if slot < 0: slot = 3
+		book.append(new)
+		return "book"
+	powers[slot] = new
+	return "ready"
+
+func owns(id: String) -> bool:
+	return (powers + book).any(func(x): return x != null and x.id == id)
+
+func put_in(slot: int, page: int) -> void:
+	## From the grimoire onto a button. What was there goes into the grimoire, runes and all.
 	var old = powers[slot]
-	if old != null: runes.append_array(old.runes)
-	powers[slot] = {id = id, level = 1, wait = 0.0, runes = []}
-	return old.id if old != null else ""
+	powers[slot] = book[page]
+	if old == null: book.remove_at(page)
+	else: book[page] = old
+	# In a fight it has to warm up first, or a full grimoire would be a way around waiting.
+	if not game.enemies.is_empty(): powers[slot].wait = maxf(powers[slot].wait, power_wait(powers[slot]))
+
+func put_away(slot: int) -> void:
+	if powers[slot] == null: return
+	book.append(powers[slot])
+	powers[slot] = null
+
+func swap_powers(a: int, b: int) -> void:
+	var was = powers[a]
+	powers[a] = powers[b]
+	powers[b] = was
 
 func socket(slot: int, rune: String) -> bool:
 	var p = powers[slot]
@@ -1384,10 +1410,11 @@ func socket(slot: int, rune: String) -> bool:
 	p.runes.append(rune)
 	return true
 
-func unsocket(slot: int) -> void:
-	if powers[slot] != null:
-		runes.append_array(powers[slot].runes)
-		powers[slot].runes = []
+func unsocket(slot: int, which := -1) -> void:
+	## All of its runes, or one.
+	if powers[slot] == null: return
+	for i in range(powers[slot].runes.size() - 1, -1, -1):
+		if which < 0 or which == i: runes.append(powers[slot].runes.pop_at(i))
 
 # --- View ---
 

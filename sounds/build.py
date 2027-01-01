@@ -1,5 +1,6 @@
 """Makes every sound effect from the CC0 recordings in sounds/source.
-Usage: python build.py [folder with the unpacked packs]   (the folder is only needed for recordings not in source/ yet)
+Usage: python build.py [folder with the unpacked packs, or -] [names]   (the folder is only needed for recordings not in source/ yet)
+Without names everything is made anew.
 
 A sound has a few variants, so that it never repeats exactly. A variant is a list of layers:
 (recording, loudness, pitch, delay in seconds). Recordings are trimmed to their first audible moment.
@@ -9,7 +10,7 @@ import numpy as np, soundfile as sf
 from scipy.signal import resample_poly, butter, sosfilt
 
 HERE = os.path.dirname(os.path.abspath(__file__)); SRC = HERE + "/source"; OUT = HERE + "/../assets/sounds"; RATE = 44100
-PACKS = sys.argv[1] if len(sys.argv) > 1 else None
+PACKS = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] != "-" else None; ONLY = sys.argv[2:]
 
 def L(*layers): return list(layers)
 SOUNDS = {  # id: (loudness in dB, [variants])
@@ -37,6 +38,7 @@ SOUNDS = {  # id: (loudness in dB, [variants])
  # --- enemies ---
  "die": (-19, [L(("creature_hurt_02", 1, .8, 0), ("stones_04", .5, 1, .05)), L(("hurt_03", 1, .7, 0), ("creature_slime_02", .5, 1, .04)), L(("creature_hurt_01", 1, 1, 0), ("wood_04", .5, .8, .05))]),
  "warn": (-23, [L(("metal_hit_01", .8, 2.2, 0), ("glass_01", .5, 1.6, 0))]),
+ "glint": (-19, [L(("item_gem_01", 1, 2.1, 0), ("sword_clash.9", .25, 1.9, 0)), L(("item_gem_01", 1, 2.25, 0), ("sword_clash.1", .25, 1.9, 0))]),   # now is the time to parry
  "v_husk": (-25, [L((a, 1, 1, 0)) for a in ("creature_monster_03", "creature_monster_04", "grunt_04")]),
  "v_skitter": (-26, [L((a, 1, 1.1, 0)) for a in ("bug_02", "bug_04", "monster_02")]),
  "v_hexer": (-26, [L((a, 1, .9, 0)) for a in ("alien_02", "alien_03", "weird_01")]),
@@ -97,9 +99,11 @@ def pitched(x, p): return x if p == 1 else np.interp(np.arange(0, len(x) - 1, p)
 
 if __name__ == "__main__":
     os.makedirs(SRC, exist_ok=True); os.makedirs(OUT, exist_ok=True)
-    for f in glob.glob(OUT + "/*.ogg"): os.remove(f)
+    for f in glob.glob(OUT + "/*.ogg"):
+        if not ONLY or os.path.basename(f).rsplit("_", 1)[0] in ONLY: os.remove(f)
     low = butter(2, 45, "high", fs=RATE, output="sos")
     for name, (loud, variants) in SOUNDS.items():
+        if ONLY and name not in ONLY: continue
         for i, layers in enumerate(variants):
             parts = [(pitched(load(n), p) * g, int(d * RATE)) for n, g, p, d in layers]
             y = np.zeros(max(len(x) + d for x, d in parts))

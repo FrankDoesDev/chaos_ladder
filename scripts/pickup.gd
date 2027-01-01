@@ -30,6 +30,10 @@ var puffs: Node3D       # the cloud over a ladder
 var storm: OmniLight3D
 var signs := []         # the words and skulls on a ladder
 var age := 0.0
+var tags := []          # prices and counts, shown while you are in the same room
+var tag_wait := 0.0
+var fires: Node3D       # over a forge
+var shown_heat := -1
 var rise := 0.0
 
 func setup(new_game, new_kind: String, content) -> void:
@@ -72,7 +76,9 @@ func setup(new_game, new_kind: String, content) -> void:
 		"orb":
 			color = Color(1, 0.25, 0.3)
 			spin.position.y = 0.5
-			spin.add_child(Fx.mesh(Fx.ball(0.16), Fx.glow(color, 2.0)))
+			spin.add_child(Fx.mesh(Fx.ball(0.1), Fx.glow(color.lightened(0.5), 1.8)))
+			spin.add_child(Fx.puffs(color, {size = 0.8, amount = 3, life = 0.8, speed = 0.0, local = true, grow = 0.9, energy = 1.3}))
+			spin.add_child(Fx.puffs(color, {size = 0.14, amount = 8, life = 0.9, speed = 0.4, wide = 0.2, energy = 1.6}))
 		"chest":
 			rank = content
 			color = [Color(0.85, 0.6, 0.35), Color(0.45, 0.65, 1), Color(1, 0.75, 0.25)][rank]
@@ -87,7 +93,6 @@ func setup(new_game, new_kind: String, content) -> void:
 			for x in [-2.2, 2.2]:
 				Look.part(spin, "box", Vector3(0.9, 1.2, 0.9), Vector3(x, 0.6, 1), Color(0.3, 0.26, 0.34))
 				Look.part(spin, "box", Vector3(0.6, 0.5, 0.95), Vector3(x, 0.6, 1), Color(1, 0.55, 0.15), Vector3.ZERO, 2.0)
-			beam(6.0)
 		"shrine":
 			id = content
 			color = {blood = Color(1, 0.2, 0.3), chance = Color(1, 0.8, 0.25), mirror = Color(0.6, 0.85, 1)}[id]
@@ -97,7 +102,7 @@ func setup(new_game, new_kind: String, content) -> void:
 				"blood": Look.part(spin, "gem", Vector3(0.3, 0.9, 0), Vector3(0, 1.95, 0), color, Vector3.ZERO, 0.9)
 				"chance": Look.part(spin, "box", Vector3.ONE * 0.55, Vector3(0, 1.9, 0), color, Vector3(0.6, 0.6, 0), 0.5)
 				"mirror": spin.add_child(Look.board(Look.disc(0.5), 0.1, color, Vector3(0, 1.95, 0), Vector3.ZERO, 0.6))
-			beam(4.0)
+			if id == "blood": price("35% health", 2.95)
 		"ladder":
 			way = content
 			changes = way.changes
@@ -154,7 +159,7 @@ func show_model(model: Node3D, size: float) -> void:
 
 func set_cost(gold: int) -> void:
 	cost = gold
-	if gold > 0: label("%d gold" % gold, 2.2 if kind != "chest" else 1.5, 44)
+	if gold > 0: price("%d gold" % gold, {chest = 1.75, shrine = 2.95}.get(kind, 2.15))
 
 func label(words: String, tall: float, px: int) -> void:
 	var l := Label3D.new()
@@ -167,6 +172,43 @@ func label(words: String, tall: float, px: int) -> void:
 	l.position = Vector3(0, tall, 0.45 if kind == "ladder" else 0.0)
 	signs.append(l)
 	add_child(l)
+
+func price(words: String, tall: float) -> void:
+	## Large, over everything that glows, and only in the room you are in. See _physics_process.
+	label(words, tall, 76)
+	var l: Label3D = signs[-1]
+	l.font = load("res://assets/fonts/AlegreyaSans-Bold.ttf")
+	l.outline_size = 22
+	l.pixel_size = 0.0075
+	l.outline_modulate = Color(0.03, 0.02, 0.06, 0.95)
+	l.modulate = Color(1, 0.88, 0.45) if "gold" in words else Color(1, 0.55, 0.5) if "health" in words else Color(1, 0.8, 0.5)
+	l.no_depth_test = true
+	l.render_priority = 20
+	l.outline_render_priority = 19
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.visible = false
+	tags.append(l)
+
+func show_heat() -> void:
+	## One flame for everything the forge can still do, and a dead coal for what it has done.
+	shown_heat = heat
+	if fires != null: fires.queue_free()
+	fires = Node3D.new()
+	add_child(fires)
+	var all := maxi(heat, game.WORKS)
+	for i in all:
+		var at := Vector3((i - (all - 1) / 2.0) * 0.62, 2.15, 0)
+		fires.add_child(Fx.mesh(Fx.ball(0.17), Fx.glow(Color(1, 0.75, 0.3), 1.5) if i < heat else Fx.stone(Color(0.13, 0.12, 0.16)), at))
+		if i < heat:
+			var f := Fx.flame(0.6, 0.85, Color(1, 0.5, 0.12))
+			f.position = at - Vector3.UP * 0.2
+			fires.add_child(f)
+	tags = tags.filter(func(l): return not l.has_meta("heat"))
+	for l in signs.filter(func(x): return x.has_meta("heat")):
+		signs.erase(l)
+		l.queue_free()
+	price("%d use%s left" % [heat, "" if heat == 1 else "s"] if heat > 0 else "Cold", 3.2)
+	signs[-1].set_meta("heat", true)
 
 func skull(at: Vector3) -> void:
 	var s := Look.sign("skull", 0.61, color.lightened(0.3))
@@ -200,6 +242,7 @@ func cloud(wild: int) -> void:
 		var ball := Fx.mesh(Fx.ball(0.85), heart, Vector3(cos(a) * wide * 0.45, -0.2, sin(a) * wide * 0.4))
 		ball.scale.y = 0.5
 		puffs.add_child(ball)
+	puffs.add_child(Fx.puffs(pale.lerp(color, 0.25), {ragged = 1.0, size = 2.2, amount = 16, life = 3.0, speed = 0.4, grow = 1.3, area = Vector3(wide * 1.25, 0.6, wide), local = true, hot = 0.2}))
 	for part in puffs.get_children(): part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	storm = OmniLight3D.new()
 	storm.light_color = color
@@ -209,7 +252,13 @@ func cloud(wild: int) -> void:
 	add_child(storm)
 
 func beam(tall: float) -> void:
-	add_child(Fx.mesh(Fx.tube(0.07, tall, 0.0), Fx.glow(color, 1.8, 0.4), Vector3(0, tall / 2, 0)))
+	var ray := Fx.shaft(0.16, tall, color, {energy = 1.2, foot = 0.0, hot = 0.4})
+	ray.position.y = tall / 2
+	add_child(ray)
+	var motes := Fx.puffs(color.lightened(0.2), {size = 0.13, amount = 6, life = 1.6, speed = 0.15, fall = Vector3(0, 0.5, 0), area = Vector3(0.35, 0.1, 0.35), energy = 1.5})
+	motes.position.y = 0.3
+	motes.visibility_range_end = 30.0
+	add_child(motes)
 
 func opened() -> void:
 	spin.get_child(0).get_node("Lid").create_tween().tween_property(spin.get_child(0).get_node("Lid"), "rotation:x", 1.9, 0.25)
@@ -218,6 +267,13 @@ func _physics_process(dt: float) -> void:
 	if not game.playing():
 		return
 	age += dt
+	if kind == "forge" and heat != shown_heat: show_heat()
+	if tags:
+		tag_wait -= dt
+		if tag_wait <= 0.0:
+			tag_wait = 0.15
+			var near: bool = game.player.position.distance_to(position) < 16.0 and game.arena.room_at(game.player.position) == game.arena.room_at(position)
+			for l in tags: if is_instance_valid(l): l.visible = near
 	if puffs != null:
 		puffs.rotation.y += dt * (0.05 + 0.07 * way.danger)
 		puffs.position.y = CLOUD + sin(age * 0.9) * 0.12
