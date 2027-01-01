@@ -142,7 +142,7 @@ func run() -> void:
 	game.add_pickup("tome", "meteor", Vector3.ZERO)
 	await ticks(3)
 	await snap("pad_tome")
-	await tap(JOY_BUTTON_DPAD_UP); check(p.powers[2].id == "meteor", "D-pad up replaces the third power")
+	await tap(JOY_BUTTON_X); check(p.powers[2].id == "gale" and p.book.size() == 1 and p.book[0].id == "meteor", "a fifth tome goes into the grimoire")
 	game.add_pickup("item", game.D.make_item(3, 0.0, "helm", 2), Vector3.ZERO)
 	await ticks(2)
 	await tap(JOY_BUTTON_X); check(p.gear.has("helm"), "X equips")
@@ -222,9 +222,16 @@ func forge() -> void:
 	await tap(JOY_BUTTON_START); check(game.mode == "play", "Menu leaves the forge")
 	game.drop_pickup(f)
 
+var Ui = load("res://scripts/ui.gd")
+func fits(where: String) -> void:
+	## Do the words stay inside their boxes, and large enough to read?
+	check(Ui.drawn > 0 and Ui.notes.is_empty(), "the words fit on %s: %s" % [where, Ui.notes]); Ui.notes = {}
+
 func reach(where: String) -> void:
 	## Can the D-pad get to everything on this page that can be selected?
+	Ui.notes = {}; Ui.drawn = 0; Ui.watching = true
 	await ticks(3)
+	fits(where)
 	var items: Array = game.menus.page_items().filter(func(b): return b.focus_mode == Control.FOCUS_ALL and b.is_visible_in_tree())
 	if items.is_empty(): return
 	var start = root.gui_get_focus_owner()
@@ -245,7 +252,7 @@ func everywhere() -> void:
 	game.floor_number = 26; p.gold = 9999
 	for id in game.D.RELICS: p.relics[id] = 2
 	for i in 14: p.bag.append(game.D.make_item(9, 1.0))
-	p.bag = p.bag.slice(0, p.BAG_SIZE); p.runes = ["twin", "fire", "giant"]; game.changes = ["ice", "brutal"]; game.scars = ["limp"]; game.pains = ["dry"]
+	p.bag = p.bag.slice(0, p.BAG_SIZE); p.runes = ["twin", "fire", "giant"]; p.book = game.D.POWERS.keys().slice(4, 20).map(func(id): return {id = id, level = 3, wait = 0.0, runes = []}); game.changes = ["ice", "brutal"]; game.scars = ["limp"]; game.pains = ["dry"]
 	p.refresh(); game.deep.arrive(); game.deep.settle()
 	for t in game.menus.tabs_of_run():
 		game.menus.tab.sheet = t[0]; game.set_mode("sheet"); game.menus.show_page("sheet", true)
@@ -256,7 +263,7 @@ func everywhere() -> void:
 	for mode in ["boon", "forge"]: game.set_mode(mode); await reach(mode)
 	for id in ["campfire", "wheel", "home", "suffering"]:
 		game.set_mode("play"); game.use(game.add_pickup("event", id, p.position + Vector3(0, 0, -2)), 0); await reach(id); game.menus.leave_event(false)
-	game.set_mode("play"); p.relics = was; p.bag = bag_was; p.gold = gold_was; game.changes = []; game.scars = []; game.pains = []; game.floor_number = floor_was; p.runes = []; p.refresh()
+	game.set_mode("play"); p.relics = was; p.bag = bag_was; p.gold = gold_was; game.changes = []; game.scars = []; game.pains = []; game.floor_number = floor_was; p.runes = []; p.book = []; p.refresh()
 
 func file_room() -> void:
 	## Three files, and the one in the middle goes, with nothing but the controller.

@@ -1,7 +1,7 @@
-"""You: a head with five haircuts, a body, and the hands you see in front of you.
+"""You: a head with fourteen haircuts, face marks and extras, a body, and the hands you see in front of you.
 Roles: skin, hair, hair2 (darker), iris, irisdark, scarf, main, main2, accent."""
 import math
-from kit import Model, V, star
+from kit import Model, V, star, turn
 WHITE, INK, SHIRT, PANTS, LEATHER = "c_fbf7ee", "c_1d1826", "c_3a3448", "c_3b3f5c", "c_5a3526"
 COAT, GOLD, IRON, ROPE, WRAP = "c_2f4a7c", "c_f0b43c", "c_9aa4ba", "c_d2ab6a", "c_ddcfb0"
 
@@ -98,7 +98,13 @@ def h_head():
     M.slab([(-0.03, 0.004), (-0.01, -0.001), (0.012, 0.0), (0.034, 0.009), (0.012, -0.007), (-0.01, -0.008)], 0.01, "c_9a3f3a", (0, -0.165, -0.187), (0.42, 0, 0), vary=0); M.save()
 
 def lock(M, path, w, d, tone=1.0, mat="hair"):
-    n = len(path) - 1; M.loft(path, [(max(0.003, w * k), max(0.003, d * k)) for k in [(0.75, 1.0, 0.8, 0.45, 0.02) if n == 4 else (0.8, 1.0, 0.65, 0.02) if n == 3 else (0.9, 0.85, 0.02)][0]], mat, 5, tone=tone, vary=0.05)
+    """One strand. The last part of it is "tips", which can have a color of its own."""
+    n = len(path) - 1; before = len(M.at["bm"].faces)
+    M.loft(path, [(max(0.003, w * k), max(0.003, d * k)) for k in [(0.75, 1.0, 0.8, 0.45, 0.02) if n == 4 else (0.8, 1.0, 0.65, 0.02) if n == 3 else (0.9, 0.85, 0.02)][0]], mat, 5, tone=tone, vary=0.05)
+    if mat != "hair" or n < 3: return
+    if "tips" not in M.at["mats"]: M.at["mats"].append("tips")
+    bm = M.at["bm"]; bm.faces.ensure_lookup_table(); tips = M.at["mats"].index("tips")
+    for f in bm.faces[before + (n - 1) * 10: before + n * 10]: f.material_index = tips
 
 def cap(M, big=1.0):
     vs, fs, n, rows = [], [], 14, 5
@@ -115,7 +121,7 @@ def bangs(M, n=6, long=0.2):
 def hair(k, hat):
     """hat: only what shows from under a helmet."""
     def make():
-        M = Model("hair_%d%s" % (k, "_hat" if hat else "")); cap(M, 0.95 if hat else 1.0); bangs(M, 6, [0.2, 0.2, 0.18, 0.15, 0.2][k])
+        M = Model("hair_%d%s" % (k, "_hat" if hat else "")); cap(M, 0.95 if hat else 1.0); bangs(M, 6, [0.2, 0.2, 0.18, 0.15, 0.2, 0.15, 0.19, 0.16, 0.1, 0.24, 0.07, 0.1, 0.17, 0.02][k])
         if k == 0:
             if not hat:
                 for row, (n, y, z, r, up, back, long, w) in enumerate(((5, 0.24, -0.1, 0.15, 1.0, 0.1, 0.27, 0.085), (6, 0.25, 0.03, 0.2, 0.95, 0.5, 0.33, 0.1), (6, 0.14, 0.13, 0.23, 0.5, 0.95, 0.33, 0.1), (5, 0.0, 0.17, 0.2, 0.0, 1.0, 0.27, 0.09))):
@@ -130,11 +136,106 @@ def hair(k, hat):
         elif k == 3:
             for i in range(9): u = (i - 4) / 4; a = u * 1.7; lock(M, [(math.sin(a) * 0.2, 0.16, 0.05 + math.cos(a) * 0.19), (math.sin(a) * 0.3, 0.02, 0.05 + math.cos(a) * 0.27), (math.sin(a) * 0.3, -0.14, 0.05 + math.cos(a) * 0.26), (math.sin(a) * 0.22, -0.25, 0.04 + math.cos(a) * 0.2)], 0.095, 0.06, 0.92 + 0.08 * (i % 2))
             if not hat: lock(M, [(0, 0.28, 0.02), (0.02, 0.38, -0.01), (0.07, 0.43, -0.03), (0.13, 0.4, -0.05)], 0.025, 0.02)
+        elif k == 5:  # bob: a smooth bell that ends at the jaw
+            for i in range(11): u = (i - 5) / 5; a = u * 2.0; lock(M, [(math.sin(a) * 0.2, 0.2, 0.05 + math.cos(a) * 0.18), (math.sin(a) * 0.3, 0.03, 0.04 + math.cos(a) * 0.28), (math.sin(a) * 0.33, -0.15, 0.03 + math.cos(a) * 0.3), (math.sin(a) * 0.27, -0.29, 0.0 + math.cos(a) * 0.25)], 0.1, 0.06, 0.93 + 0.07 * (i % 2))
+        elif k == 6:  # one long braid
+            for i in range(7): u = (i - 3) / 3; a = u * 1.6; lock(M, [(math.sin(a) * 0.22, 0.14, 0.05 + math.cos(a) * 0.2), (math.sin(a) * 0.28, 0.0, 0.05 + math.cos(a) * 0.25), (math.sin(a) * 0.2, -0.13, 0.08 + math.cos(a) * 0.2), (math.sin(a) * 0.06, -0.24, 0.22)], 0.09, 0.055, 0.92 + 0.08 * (i % 2))
+            for i in range(7):
+                y = -0.2 - i * 0.085; r = 0.075 - 0.005 * i
+                for s in (-1, 1): M.ball((s * r * 0.5, y, 0.27 + 0.012 * i), (r * 0.85, 0.062, r * 0.8), "hair" if i < 5 else "tips", 0, 0.04, rot=(0, 0, s * 0.6), tone=0.94 + 0.06 * (i % 2))
+            M.loft([(0, -0.775, 0.35), (0, -0.805, 0.355)], [0.046, 0.046], "accent", 8); lock(M, [(0, -0.79, 0.35), (0.01, -0.85, 0.36), (0, -0.9, 0.37), (-0.01, -0.97, 0.38)], 0.05, 0.05)
+        elif k == 7:  # two buns
+            for i in range(7): u = (i - 3) / 3; a = u * 1.7; lock(M, [(math.sin(a) * 0.2, 0.16, 0.05 + math.cos(a) * 0.19), (math.sin(a) * 0.29, 0.02, 0.05 + math.cos(a) * 0.26), (math.sin(a) * 0.28, -0.1, 0.05 + math.cos(a) * 0.25), (math.sin(a) * 0.2, -0.19, 0.04 + math.cos(a) * 0.19)], 0.1, 0.06, 0.92 + 0.08 * (i % 2))
+            if not hat:
+                for s in (-1, 1):
+                    M.ball((s * 0.21, 0.32, 0.07), 0.115, "hair", 1, 0.04); M.ring((s * 0.175, 0.26, 0.06), 0.085, 0.022, "accent", 10, 4, rot=(0, 0, -s * 0.7))
+                    for j in range(3): a = j * 2.1; M.loft([(s * 0.21 + math.cos(a + t) * 0.108, 0.3 + 0.05 * t, 0.07 + math.sin(a + t) * 0.108) for t in (0, 0.6, 1.2, 1.8)], [0.02, 0.032, 0.032, 0.012], "tips", 5)
+            for s in (-1, 1): lock(M, [(s * 0.25, 0.05, 0.02), (s * 0.3, -0.12, 0.0), (s * 0.29, -0.3, -0.02), (s * 0.33, -0.44, -0.03)], 0.04, 0.035)
+        elif k == 8:  # swept to one side, short on the other
+            for i in range(6): u = i / 5; lock(M, [(-0.17 + 0.05 * u, 0.27, -0.14 + 0.28 * u), (0.03, 0.36 - 0.02 * u, -0.2 + 0.3 * u), (0.22, 0.25 - 0.03 * u, -0.2 + 0.3 * u), (0.31, 0.02 - 0.05 * u, -0.17 + 0.3 * u), (0.3 + 0.03 * (i % 2), -0.2 + 0.04 * (i % 2), -0.14 + 0.26 * u)] if not hat else [(0.2, 0.1, -0.16 + 0.3 * u), (0.29, 0.0, -0.17 + 0.3 * u), (0.3, -0.1, -0.16 + 0.3 * u), (0.31, -0.22, -0.14 + 0.28 * u)], 0.085, 0.06, 0.92 + 0.08 * (i % 2))
+            for i in range(5): u = (i - 2) / 2; lock(M, [(u * 0.17, 0.02, 0.24), (u * 0.2, -0.08, 0.27), (u * 0.19, -0.15, 0.25), (u * 0.18, -0.21, 0.24)], 0.07, 0.04)
+        elif k == 9:  # a mane down the back, all points
+            for row in range(3):
+                for i in range(7): u = (i - 3) / 3; a = u * (1.5 - 0.15 * row); y = 0.18 - 0.17 * row; out = 1.0 + 0.12 * row; lock(M, [(math.sin(a) * 0.19, y, 0.07 + math.cos(a) * 0.17), (math.sin(a) * 0.31 * out, y - 0.06, 0.1 + math.cos(a) * 0.29 * out), (math.sin(a) * 0.37 * out, y - 0.26, 0.12 + math.cos(a) * 0.34 * out), (math.sin(a) * 0.43 * out, y - 0.42 - 0.05 * (i % 2), 0.16 + math.cos(a) * 0.43 * out)], 0.1, 0.065, 0.9 + 0.1 * ((i + row) % 2))
+            if not hat:
+                for i in range(5): u = (i - 2) / 2; lock(M, [(u * 0.15, 0.26, 0.0), (u * 0.22, 0.37, 0.05), (u * 0.29, 0.44, 0.13), (u * 0.33, 0.47, 0.24)], 0.085, 0.06, 0.92 + 0.08 * (i % 2))
+        elif k == 10:  # a topknot
+            for i in range(7): u = (i - 3) / 3; a = u * 1.5; lock(M, [(math.sin(a) * 0.25, -0.1, 0.05 + math.cos(a) * 0.23), (math.sin(a) * 0.27, 0.05, 0.05 + math.cos(a) * 0.25), (math.sin(a) * 0.2, 0.2, 0.05 + math.cos(a) * 0.2), (math.sin(a) * 0.08, 0.32, 0.09)], 0.08, 0.04, 0.92 + 0.08 * (i % 2))
+            if not hat:
+                M.loft([(0, 0.3, 0.09), (0, 0.37, 0.1)], [0.058, 0.05], "accent", 8)
+                for j in range(5): a = math.tau * j / 5; lock(M, [(0, 0.35, 0.1), (math.sin(a) * 0.07, 0.43, 0.11 + math.cos(a) * 0.07), (math.sin(a) * 0.13, 0.49, 0.14 + math.cos(a) * 0.12), (math.sin(a) * 0.2, 0.46, 0.19 + math.cos(a) * 0.2)], 0.05, 0.035, 0.92 + 0.08 * (j % 2))
+            else: lock(M, [(0, -0.05, 0.27), (0, -0.14, 0.33), (0.02, -0.27, 0.34), (0, -0.4, 0.37)], 0.06, 0.05)
+        elif k == 11:  # curls
+            for j in range(5):
+                n = (12, 12, 11, 8, 4)[j]; f = j * 0.36
+                for i in range(n):
+                    a = math.tau * (i + 0.5 * (j % 2)) / n
+                    if (hat and j > 1) or (j < 2 and math.cos(a) < -0.35): continue
+                    M.ball((math.sin(a) * 0.285 * math.cos(f), -0.13 + 0.46 * math.sin(f), 0.04 + math.cos(a) * 0.28 * math.cos(f)), 0.088 + 0.014 * ((i + j) % 3), "tips" if (i + j) % 4 == 0 else "hair", 1, 0.06, tone=0.92 + 0.08 * ((i + j) % 2))
+        elif k == 12:  # straight and very long, cut even
+            for i in range(11): u = (i - 5) / 5; a = u * 1.7; lock(M, [(math.sin(a) * 0.22, 0.12, 0.05 + math.cos(a) * 0.2), (math.sin(a) * 0.29, -0.15, 0.07 + math.cos(a) * 0.25), (math.sin(a) * 0.3, -0.45, 0.09 + math.cos(a) * 0.25), (math.sin(a) * 0.3, -0.75, 0.1 + math.cos(a) * 0.25), (math.sin(a) * 0.3, -1.02, 0.1 + math.cos(a) * 0.25)], 0.085, 0.05, 0.94 + 0.06 * (i % 2))
+            for s in (-1, 1): M.slab([(-0.045, 0.2), (0.045, 0.2), (0.05, -0.2), (-0.05, -0.2)], 0.05, "hair", (s * 0.265, -0.09, -0.12), (0.05, s * 0.9, 0))
+        elif k == 13:  # cropped close
+            for i in range(9): u = (i - 4) / 4; a = u * 1.9; lock(M, [(math.sin(a) * 0.22, 0.12, 0.04 + math.cos(a) * 0.2), (math.sin(a) * 0.265, 0.0, 0.04 + math.cos(a) * 0.245), (math.sin(a) * 0.25, -0.09, 0.04 + math.cos(a) * 0.235), (math.sin(a) * 0.22, -0.16, 0.04 + math.cos(a) * 0.21)], 0.085, 0.035, 0.94 + 0.06 * (i % 2))
         else:
             y = 0.2 if not hat else -0.02; M.ring((0, y, 0.29), 0.06, 0.024, "accent", 9, 4, rot=(1.1, 0, 0))
             for j in range(4): u = j - 1.5; lock(M, [(0, y, 0.27), (u * 0.05, y + 0.06, 0.41), (u * 0.09, y - 0.2, 0.52), (u * 0.09, y - 0.5, 0.5), (u * 0.12, y - 0.74 - 0.05 * (j % 2), 0.56)], 0.08, 0.06, 0.92 + 0.08 * (j % 2))
         M.save()
     make.__name__ = "hair_%d%s" % (k, "_hat" if hat else ""); return make
+
+SKULL = [(-0.19, -0.07, 0.122, 0.118), (-0.115, -0.03, 0.185, 0.178), (-0.03, -0.008, 0.214, 0.205), (0.07, 0.0, 0.226, 0.218), (0.17, 0.008, 0.198, 0.196)]
+def on_face(x, y, out=0.004):
+    """A point on the face, and the way it looks there. The same numbers as in h_head."""
+    for (y0, z0, a0, b0), (y1, z1, a1, b1) in zip(SKULL, SKULL[1:]):
+        if y <= y1 or y1 == 0.17: break
+    t = (y - y0) / (y1 - y0); z, a, b = z0 + (z1 - z0) * t, a0 + (a1 - a0) * t, b0 + (b1 - b0) * t
+    k = math.sqrt(max(0.05, 1 - (x / a) ** 2)); n = V((x / a / a, -0.25 * (1 if y < -0.03 else 0), -k / b)).normalized()
+    return V((x, y, z - b * k)) + n * out, (math.asin(max(-1, min(1, -n.y))), math.atan2(-n.x, -n.z), 0)
+
+def mark(M, shape, x, y, roll=0.0, mat="mark", thick=0.008):
+    at, r = on_face(x, y); M.slab(shape, thick, mat, at, (r[0], r[1], roll), edge=0.2, rim=0.5, vary=0)
+
+def marks(k):
+    def make():
+        M = Model("mark_%d" % k); line = lambda w, h: [(-w, 0), (-w * 0.3, h), (w * 0.5, h * 0.8), (w, 0), (w * 0.5, -h * 0.8), (-w * 0.3, -h)]
+        if k == 1: [mark(M, line(0.012, 0.05), x, y, r) for x, y, r in ((0.1, 0.085, 0.2), (0.118, -0.115, 0.2))]; mark(M, line(0.024, 0.006), 0.118, -0.12, 0.25)   # a scar through one eye
+        elif k == 2: [mark(M, line(0.034, 0.008), s * 0.135, -0.105 - 0.027 * j, s * (0.2 - 0.2 * j)) for s in (-1, 1) for j in range(3)]   # whiskers
+        elif k == 3: mark(M, [(0.032 * (1 if i % 2 == 0 else 0.42) * math.sin(i * math.pi / 5), 0.032 * (1 if i % 2 == 0 else 0.42) * math.cos(i * math.pi / 5)) for i in range(10)], 0.118, -0.118)   # a star
+        elif k == 4: [mark(M, [(-0.02, 0.013), (0.02, 0.013), (0.02, -0.013), (-0.02, -0.013)], x * 0.032, -0.092 - 0.004 * abs(x), 0, thick=0.007) for x in range(-5, 6) if x]   # a band of paint
+        elif k == 5: [mark(M, pane(0.0065, 0.0065, 6, 2), s * x, y) for s in (-1, 1) for x, y in ((0.07, -0.1), (0.095, -0.09), (0.12, -0.1), (0.085, -0.118), (0.11, -0.122))]   # freckles
+        elif k == 6: [mark(M, [(0, 0.03), (0.011, -0.004), (0.008, -0.018), (0, -0.024), (-0.008, -0.018), (-0.011, -0.004)], s * 0.1, -0.118) for s in (-1, 1)]   # tears
+        elif k == 7: mark(M, [(0, 0.036), (0.014, 0), (0, -0.036), (-0.014, 0)], 0, 0.09); [mark(M, line(0.022, 0.007), s * 0.036, 0.088, s * 0.5) for s in (-1, 1)]   # a crest on the brow
+        M.save()
+    make.__name__ = "mark_%d" % k; return make
+
+def extra(k):
+    def make():
+        M = Model("extra_%d" % k)
+        if k == 1:  # round glasses
+            for s in (-1, 1): M.ring((s * 0.1, -0.03, -0.225), 0.064, 0.0075, "metal", 16, 5, rot=(math.pi / 2, 0, -s * 0.0)); M.loft([(s * 0.164, -0.02, -0.222), (s * 0.235, -0.01, -0.13), (s * 0.24, 0.0, 0.02)], 0.006, "metal", 5)
+            M.loft([(-0.037, -0.02, -0.227), (0, -0.008, -0.232), (0.037, -0.02, -0.227)], 0.0065, "metal", 5)
+        elif k == 2:  # an eye patch
+            at, r = on_face(-0.1, -0.03, 0.026); M.slab([(-0.062, 0.05), (0.062, 0.045), (0.066, 0.0), (0.03, -0.062), (-0.03, -0.062), (-0.066, 0.0)], 0.016, "c_2a2430", at, r)
+            M.ring((0, 0.03, 0.005), 0.236, 0.011, "c_2a2430", 24, 4, rot=(0.0, 0, 0.2))
+        elif k == 3:  # horns
+            for s in (-1, 1): M.horn([(s * 0.13, 0.22, -0.11), (s * 0.19, 0.33, -0.14), (s * 0.2, 0.43, -0.11), (s * 0.16, 0.51, -0.06)], 0.045, "accent", 7); M.loft([(s * 0.128, 0.215, -0.11), (s * 0.145, 0.25, -0.12)], [0.056, 0.05], "metal", 8)
+        elif k == 4:  # the ears of a cat
+            for s in (-1, 1):
+                M.hull([(s * 0.07, 0.25, -0.02), (s * 0.25, 0.19, -0.01), (s * 0.15, 0.24, 0.06), (s * 0.15, 0.22, -0.07), (s * 0.22, 0.46, 0.0)], "hair"); M.hull([(s * 0.105, 0.265, -0.075), (s * 0.215, 0.235, -0.07), (s * 0.16, 0.26, -0.03), (s * 0.208, 0.415, -0.025)], "c_f2a0ae")
+        elif k == 5:  # long ears
+            for s in (-1, 1): M.hull([(s * 0.2, 0.04, 0.0), (s * 0.2, -0.08, -0.01), (s * 0.23, 0.0, 0.05), (s * 0.3, 0.05, 0.0), (s * 0.29, -0.03, 0.02), (s * 0.45, 0.13, 0.09)], "skin", vary=0); M.ball((s * 0.27, -0.07, 0.005), 0.018, "metal", 1, 0)
+        elif k == 6:  # a flower over the ear
+            for i in range(5): a = math.tau * i / 5; M.ball((0.265 + 0.01 * math.sin(a), 0.12 + math.cos(a) * 0.05, -0.1 + math.sin(a) * 0.05), (0.022, 0.04, 0.04), "accent", 1, 0.03)
+            M.ball((0.29, 0.12, -0.1), 0.024, "metal", 1, 0); M.slab([(0, 0), (0.03, 0.05), (0, 0.11), (-0.03, 0.05)], 0.012, "c_4f9a55", (0.27, 0.07, -0.05), (1.3, math.pi / 2, 0.3))
+        elif k == 7:  # a fox mask, pushed up to one side
+            at, r = V((0.235, 0.2, -0.09)), (0.35, -1.05, -0.25); R = turn(*r); put = lambda x, y, z: at + R @ V((x, y, z))
+            M.hull([put(*q) for q in ((-0.1, 0.06, 0), (0.1, 0.06, 0), (-0.11, -0.01, 0), (0.11, -0.01, 0), (-0.05, -0.1, 0), (0.05, -0.1, 0), (0, 0.05, -0.05), (0, -0.07, -0.085), (-0.06, 0, -0.035), (0.06, 0, -0.035))], "c_f6f1e8", vary=0.02)
+            for s in (-1, 1): M.hull([put(s * x, y, z) for x, y, z in ((0.03, 0.055, -0.01), (0.1, 0.05, -0.01), (0.06, 0.055, 0.02), (0.088, 0.155, 0.0))], "c_f6f1e8"); M.slab([(-0.026, 0.0), (0.0, 0.012), (0.03, 0.014), (0.002, -0.006)], 0.01, "c_2a2430", put(s * 0.052, 0.012, -0.045), (r[0], r[1] + s * 0.35, r[2] + (0.25 if s > 0 else math.pi - 0.25))); M.slab([(-0.008, 0.02), (0.008, 0.02), (0.012, -0.02), (-0.004, -0.02)], 0.01, "accent", put(s * 0.066, -0.028, -0.042), (r[0], r[1] + s * 0.4, r[2] + s * 0.5))
+            M.ball(put(0, -0.068, -0.088), 0.012, "c_2a2430", 1, 0); M.ring((0, 0.13, 0.01), 0.262, 0.008, "accent", 24, 4, rot=(0.0, 0, 0.35))
+        elif k == 8:  # earrings
+            for s in (-1, 1): M.ring((s * 0.243, -0.115, 0.01), 0.026, 0.006, "metal", 12, 4, rot=(0, 0, math.pi / 2)); M.gem((s * 0.243, -0.17, 0.01), 0.016, 0.06, "accent", 6)
+        M.save()
+    make.__name__ = "extra_%d" % k; return make
 
 def fist(armored):
     """A right hand closed around a grip that runs along Z. +X is its back, -Y the knuckles, -Z the thumb. The wrist leaves toward +Y, see WRIST in limb.gd."""
@@ -181,4 +282,4 @@ def sleeve(armored):
     def make(): name = "sleeve_armored" if armored else "sleeve_bare"; M = Model(name); M.loft([(0, 0, -0.01), (0, 0, 0.12), (0, 0, 0.35)], [0.06, 0.068, 0.08], "main2" if armored else COAT, 9, wob=0.02); M.save()
     make.__name__ = "sleeve_armored" if armored else "sleeve_bare"; return make
 
-ALL = [h_torso, h_coat, h_tail, h_arm, h_fore, h_hand, h_leg, h_shin, h_shoe, h_head] + [hair(k, hat) for k in range(5) for hat in (False, True)] + [f(a) for f in (fist, palm, forearm, sleeve) for a in (False, True)]
+ALL = [h_torso, h_coat, h_tail, h_arm, h_fore, h_hand, h_leg, h_shin, h_shoe, h_head] + [hair(k, hat) for k in range(14) for hat in (False, True)] + [marks(k) for k in range(1, 8)] + [extra(k) for k in range(1, 9)] + [f(a) for f in (fist, palm, forearm, sleeve) for a in (False, True)]

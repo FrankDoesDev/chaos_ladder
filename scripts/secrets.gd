@@ -153,6 +153,7 @@ func floor_won(boss: bool) -> String:
 func open(id: String) -> void:
 	state.open.append(id)
 	if id not in game.save.secrets: game.save.secrets.append(id)
+	game.save.mark("secret:" + id)
 	match id:
 		"forms":
 			var ids := ENDS.keys()
@@ -361,14 +362,20 @@ func open_domain() -> bool:
 	var long: float = PRICES[state.price][3]
 	place = {left = long, long = long, at = game.ground(p.position), rule = state.rule, price = state.price, shell = null}
 	var shell := Node3D.new()
-	var skin: StandardMaterial3D = Fx.glow(r[3], 0.7, 0.16)
-	skin.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var skin := Fx.see_through(Fx.SHELL, {color = r[3], strength = 0.55})
+	var dome := Fx.mesh(Fx.ball(REACH), skin)
+	dome.mesh.flip_faces = true   # seen from within
+	shell.add_child(dome)
 	shell.add_child(Fx.mesh(Fx.ball(REACH), skin))
-	shell.add_child(Fx.mesh(Fx.tube(REACH, 0.05), Fx.glow(r[3], 0.6, 0.22), Vector3.UP * 0.06))
-	for i in 24:
-		var a := i * TAU / 24
-		var bar: MeshInstance3D = Fx.mesh(Fx.box(Vector3(0.1, 1.6 + (i % 3) * 0.7, 0.1)), Fx.glow(r[3], 1.6), Vector3(sin(a), 0, cos(a)) * (REACH - 0.3) + Vector3.UP * 0.9)
-		shell.add_child(bar)
+	var ground: MeshInstance3D = Fx.disc(REACH, r[3], {fill = 0.28, edge = 1.0})
+	ground.position.y = 0.08
+	shell.add_child(ground)
+	for i in 12:
+		var a := i * TAU / 12
+		var ray: MeshInstance3D = Fx.shaft(0.22, 2.4 + (i % 3) * 0.9, r[3], {energy = 1.3, head = 1.0, foot = 0.0})
+		ray.position = Vector3(sin(a), 0, cos(a)) * (REACH - 0.3) + Vector3.UP * 1.3
+		shell.add_child(ray)
+	shell.add_child(Fx.puffs(r[3], {size = 0.22, amount = 40, life = 2.0, speed = 0.3, fall = Vector3(0, 0.7, 0), area = Vector3(REACH, 0.5, REACH) * 0.7, local = true, energy = 1.4}))
 	shell.position = place.at
 	shell.scale = Vector3.ONE * 0.05
 	game.world.add_child(shell)

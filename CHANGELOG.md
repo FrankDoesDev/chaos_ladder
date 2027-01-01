@@ -4,6 +4,31 @@ Newest first. Every version is a git tag: `git checkout v0.4.0` brings that vers
 `git switch -` goes back to where you were. Versions before 0.5.0 were rebuilt from snapshots without
 their pictures, fonts and sounds, so they are for reading, not for playing.
 
+## v0.13.0 - Playtest notes (2027-01-01)
+Asked for, after a playtest: chests that do not flicker, powers on the buttons you like, enemies that
+resist being thrown, clear forge uses and prices, text that fits, softer effects, marks on new things, a
+clearer map, a salvage button that does what it says, more looks, calmer neon floors, a parry worth using.
+- **The Grimoire works like the bag.** Tomes and runes are kept. Put any power on any button, swap two, or put
+  one away with its runes. A fifth tome no longer replaces anything. A power put in during a fight warms up first.
+- **Attacks can be read.** A ring closes around an enemy that is about to strike: orange means parry as it shuts,
+  red means get away. Its weapon flashes and rings when a parry pressed now is on time.
+- **The parry** has a longer window, leaves an enemy open for three seconds, and makes your next cut 1.5 times as strong.
+- **Enemies** learn on the way up, from floor 3 to 12: they swing and recover faster, turn with you for longer, and step in to reach you.
+- **Keeping their feet.** From floor 3 an enemy may stand firm when thrown or pushed, more often higher up and when
+  thrown again and again, and may recover in the air.
+- **Forge**: a flame over it for every use left, with a count, and the same on its page.
+- **Prices** float large above shrines and wares while you are in the room. The blood shrine shows its price too.
+- **Map**: rooms you have not visited are dark with a broken outline, cleared rooms are gray with a green tick, and
+  rooms where something is left keep their color. There is a legend, and the small map shows the same.
+- **Glowing yellow marks** on new gear, relics, tomes, runes, secrets, feats, styles and techniques, and on the tab they are in.
+- **Salvage the weak** takes everything without a green arrow, up to the rarity you set, and says how many that is.
+- **Softer effects**: voids, clouds, blasts, fire, beams, bolts and ladder clouds are smoke and light instead of solid shapes.
+- **Looks**: 14 haircuts, colored hair tips, 7 face marks, 8 extras, and more hair, eye and skin colors.
+- **Neon Shrine**: the glaring pink outlines are gone and the colors are calmer.
+- **Ladder rooms**: the pillar of light no longer stands in the room you are in.
+- **Text** shrinks or wraps before it can leave its box, and a test checks every page.
+- **Chests** rebuilt so that no two parts share a surface. `tests/chests.gd` looks for flicker from every side.
+
 ## v0.12.0 - The complexity curve (2026-12-30)
 Asked for: fewer and clearer relics, a page with every stat, deleting saves with the controller, a tower
 boss on floor 30, an endless mode behind a portal, earlier secrets, bigger and more varied rooms, and

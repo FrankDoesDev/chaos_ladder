@@ -27,15 +27,25 @@ func setup(new_game, new_kind: String, at: Vector3, size: float, seconds: float,
 	var color: Color = D.ELEMENTS[element].color if element != "" else {"cloud": Color.WHITE, "void": Color(0.6, 0.2, 1), "petals": Color(1, 0.55, 0.75), "swords": Color(0.8, 0.9, 1)}[kind]
 	match kind:
 		"cloud":
-			for i in 7: spin.add_child(Fx.mesh(Fx.ball(radius * 0.4), Fx.glow(color, 0.5, 0.35), Vector3(sin(i * 0.9), 0.35, cos(i * 0.9)) * radius * 0.55 + Vector3.UP * 0.4))
+			mark(Fx.disc(radius, color, {fill = 0.3, edge = 0.35}))
+			mist(Fx.puffs(color.darkened(0.15), {ragged = 1.0, size = radius * 0.75, amount = 22, life = 2.2, speed = 0.35, grow = 1.3, area = Vector3(radius, 0.3, radius) * 0.66, energy = 0.9, hot = 0.2}), 0.7)
+			mist(Fx.puffs(color.lightened(0.3), {size = 0.16, amount = 14, life = 1.4, speed = 0.5, fall = Vector3(0, 0.8, 0), area = Vector3(radius, 0.4, radius) * 0.7, energy = 1.4}), 0.6)
 		"void":
 			spin.position.y = 1.4
-			spin.add_child(Fx.mesh(Fx.ball(0.6), Fx.stone(Color(0.03, 0, 0.06))))
-			for i in 3: Look.part(spin, "ring", Vector3(0.8 + i * 0.35, 0, 0.9 + i * 0.35), Vector3.ZERO, color, Vector3(0.3 * i, 0, 0.25 * i), 1.6)
+			spin.add_child(Fx.black_star(0.62, color))
+			mark(Fx.disc(radius, color, {fill = 0.75, edge = 0.6, spiral = 1.0, fade = 0.85}))
 		"petals":
 			for i in 14: spin.add_child(Look.board(Look.pts([0, 0.2, 0.09, 0, 0, -0.14, -0.09, 0]), 0.03, color.lerp(Color.WHITE, (i % 3) * 0.2), Vector3(sin(i * 0.9), 0, cos(i * 0.9)) * radius * (0.6 + (i % 3) * 0.17) + Vector3.UP * (0.5 + (i % 4) * 0.4), Vector3(i, i * 2, 0), 0.4))
 		"swords":
-			Look.part(self, "ring", Vector3(radius * 0.96, 0, radius), Vector3.UP * 0.06, color, Vector3.ZERO, 0.8)
+			mark(Fx.disc(radius, color, {fill = 0.16, edge = 0.8}))
+
+func mark(m: MeshInstance3D) -> void:
+	m.position.y = 0.07
+	add_child(m)
+
+func mist(p: CPUParticles3D, up: float) -> void:
+	p.position.y = up
+	add_child(p)
 
 func _physics_process(dt: float) -> void:
 	if not game.playing():

@@ -12,6 +12,12 @@ var quiet := DisplayServer.get_name() == "headless"
 static var SHELL: Shader = preload("res://shaders/shell.gdshader")
 static var INK: Shader = preload("res://shaders/ink.gdshader")
 static var WORLD: Shader = preload("res://shaders/world.gdshader")
+static var PUFF: Shader = preload("res://shaders/puff.gdshader")
+static var DISC: Shader = preload("res://shaders/disc.gdshader")
+static var RAY: Shader = preload("res://shaders/ray.gdshader")
+static var HOLE: Shader = preload("res://shaders/hole.gdshader")
+static var FLAME: Shader = preload("res://shaders/flame.gdshader")
+static var shared := {}   # soft materials by their looks
 static var ink_skin: ShaderMaterial  # shared by every camera, colored by region
 
 static func glow(color: Color, energy := 2.0, alpha := 1.0) -> StandardMaterial3D:
@@ -25,6 +31,131 @@ static func glow(color: Color, energy := 2.0, alpha := 1.0) -> StandardMaterial3
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	return m
+
+# --- Light and smoke: nothing here has a hard edge ---
+
+static func see_through(shader: Shader, values: Dictionary, add := false) -> ShaderMaterial:
+	## add: brightens what is behind instead of covering it.
+	var m := ShaderMaterial.new()
+	m.shader = shader
+	if add and "blend_mix" in shader.code:
+		if not shared.has(shader):
+			var bright := Shader.new()
+			bright.code = shader.code.replace("blend_mix", "blend_add").replace("\"noise", "\"res://shaders/noise")
+			shared[shader] = bright
+		m.shader = shared[shader]
+	for k in values: m.set_shader_parameter(k, values[k])
+	return m
+
+static func puffs(color: Color, o := {}) -> CPUParticles3D:
+	## A stream of soft motes, or of smoke with "ragged". Turn on "once" for a single puff.
+	var p := CPUParticles3D.new()
+	var size: float = o.get("size", 0.5)
+	var ragged: float = o.get("ragged", 0.0)
+	var add: bool = o.get("add", ragged < 0.5)
+	var key := [color, ragged, add, o.get("energy", 1.0), o.get("hot", 0.5)]
+	if not shared.has(key): shared[key] = see_through(PUFF, {color = color, ragged = ragged, energy = key[3], hot = key[4]}, add)
+	if not shared.has(size):
+		var q := QuadMesh.new()
+		q.size = Vector2.ONE * size
+		shared[size] = q
+	p.mesh = shared[size]
+	p.material_override = shared[key]
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.amount = o.get("amount", 10)
+	p.lifetime = o.get("life", 0.8)
+	p.one_shot = o.get("once", false)
+	p.explosiveness = 0.95 if p.one_shot else 0.0
+	p.local_coords = o.get("local", false)
+	p.randomness = 0.4
+	p.direction = o.get("toward", Vector3.UP)
+	p.spread = o.get("spread", 180.0)
+	p.gravity = o.get("fall", Vector3.ZERO)
+	p.initial_velocity_max = o.get("speed", 1.0)
+	p.initial_velocity_min = p.initial_velocity_max * 0.35
+	p.damping_min = o.get("drag", 0.0)
+	p.damping_max = p.damping_min
+	p.radial_accel_min = -o.get("pull", 0.0)
+	p.radial_accel_max = p.radial_accel_min
+	p.tangential_accel_min = o.get("swirl", 0.0)
+	p.tangential_accel_max = p.tangential_accel_min
+	p.angle_max = 360.0 if ragged > 0.0 else 0.0
+	p.scale_amount_min = 0.5
+	if o.has("wide"):
+		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE if not o.get("skin", false) else CPUParticles3D.EMISSION_SHAPE_SPHERE_SURFACE
+		p.emission_sphere_radius = o.wide
+	if o.has("area"):
+		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		p.emission_box_extents = o.area
+	var grow: float = o.get("grow", 0.2)   # how large it ends, next to how large it starts
+	if not shared.has([grow]):
+		var c := Curve.new()
+		c.max_value = maxf(1.0, grow)
+		c.add_point(Vector2(0, 1.0 if grow < 1.0 else 0.45))
+		c.add_point(Vector2(1, grow))
+		shared[[grow]] = c
+	p.scale_amount_curve = shared[[grow]]
+	if not shared.has("fade"):
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 0)); g.set_color(1, Color(1, 1, 1, 0))
+		g.add_point(0.1, Color.WHITE); g.add_point(0.55, Color(1, 1, 1, 0.85))
+		shared["fade"] = g
+	p.color_ramp = shared["fade"]
+	return p
+
+static func disc(r: float, color: Color, o := {}) -> MeshInstance3D:
+	## A soft circle on the floor.
+	var flat := PlaneMesh.new()
+	flat.size = Vector2(2, 2)
+	var values := {color = color}
+	values.merge(o)
+	values.erase("add")
+	var m := mesh(flat, see_through(DISC, values, o.get("add", false)))
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.scale = Vector3(r, 1, r)
+	return m
+
+static func flame(wide: float, tall: float, color: Color) -> MeshInstance3D:
+	## Stands on its own position.
+	if not shared.has("flame"):
+		var q := QuadMesh.new()
+		q.center_offset = Vector3(0, 0.5, 0)
+		shared["flame"] = q
+	if not shared.has(["flame", color]): shared[["flame", color]] = see_through(FLAME, {color = color})
+	var m := mesh(shared["flame"], shared[["flame", color]])
+	m.scale = Vector3(wide, tall, wide)
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.extra_cull_margin = wide
+	return m
+
+static func shaft(r: float, tall: float, color: Color, o := {}) -> MeshInstance3D:
+	## A column of light that fades toward its ends.
+	var c := tube(r, tall)
+	c.cap_top = false
+	c.cap_bottom = false
+	var values := {color = color, round_one = 1.0, foot = 1.0, head = 1.0, flow = 0.6, hot = 0.2}
+	values.merge(o, true)
+	var m := mesh(c, see_through(RAY, values))
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return m
+
+static func black_star(r: float, color: Color) -> Node3D:
+	## A hole with an edge that comes apart, a whirl around it, and things falling in.
+	var n := Node3D.new()
+	n.add_child(mesh(ball(r), see_through(HOLE, {color = color})))
+	var whirl := disc(r * 2.6, color, {spiral = 1.0, edge = 0.0, fill = 1.3, energy = 1.5, add = true})
+	whirl.rotation = Vector3(0.35, 0, 0.2)
+	n.add_child(whirl)
+	n.add_child(puffs(color.darkened(0.72), {ragged = 1.0, amount = 12, life = 0.9, size = r * 1.9, wide = r * 1.5, speed = 0.3, pull = 2.5, swirl = 3.0, local = true, grow = 0.3, hot = 0.0}))
+	n.add_child(puffs(color.lightened(0.25), {amount = 20, life = 0.8, size = r * 0.34, wide = r * 4.2, skin = true, speed = 0.1, pull = r * 14.0, swirl = r * 9.0, local = true, energy = 1.6}))
+	return n
+
+func once(at: Vector3, p: CPUParticles3D) -> void:
+	p.one_shot = true
+	add_child(p)
+	p.global_position = at
+	p.emitting = true
+	get_tree().create_timer(p.lifetime * 1.5 + 0.1).timeout.connect(p.queue_free)
 
 static func stone(color: Color) -> StandardMaterial3D:
 	## Flat cel shading: one hard step from light to shadow.
@@ -179,34 +310,28 @@ func number(at: Vector3, words: String, color: Color, big := false) -> void:
 	t.tween_callback(l.queue_free)
 
 func burst(at: Vector3, color: Color, amount := 14, speed := 5.0) -> void:
-	if quiet:
-		return
+	## Sparks, a few shards among them, and a wisp of smoke after the big ones.
+	if quiet: return
+	once(at, puffs(color, {size = 0.34, amount = amount, life = 0.5, speed = speed * 1.15, drag = speed * 0.9, fall = Vector3(0, -6, 0), energy = 1.7, grow = 0.1}))
+	if amount >= 12: once(at, puffs(color.darkened(0.25), {ragged = 1.0, size = 1.0, amount = 5, life = 0.65, speed = speed * 0.28, drag = 1.0, grow = 1.5, wide = 0.25, hot = 0.25}))
 	var p := CPUParticles3D.new()
-	p.mesh = gem(0.05, 0.16)
-	p.material_override = glow(color, 3.0)
-	p.amount = amount
+	p.mesh = gem(0.045, 0.14)
+	p.material_override = glow(color, 2.0)
+	p.amount = maxi(2, amount / 4)
 	p.lifetime = 0.5
-	p.one_shot = true
 	p.explosiveness = 1.0
 	p.direction = Vector3.UP
 	p.spread = 180
 	p.initial_velocity_min = speed * 0.4
 	p.initial_velocity_max = speed
 	p.scale_amount_min = 0.4
-	add_child(p)
-	p.global_position = at
-	p.emitting = true
-	get_tree().create_timer(0.8).timeout.connect(p.queue_free)
+	once(at, p)
 
 func sphere(at: Vector3, size: float, color: Color, seconds := 0.35) -> void:
-	if quiet:
-		return
-	# A shell with a bright rim and a clear middle, so it never blinds you.
-	var m := mesh(ball(1.0), null)
-	var skin := ShaderMaterial.new()
-	skin.shader = SHELL
-	skin.set_shader_parameter("color", color)
-	m.material_override = skin
+	if quiet: return
+	# A torn shell with a bright rim and a clear middle, so it never blinds you, and smoke along the floor.
+	var skin := see_through(SHELL, {color = color})
+	var m := mesh(ball(1.0), skin)
 	add_child(m)
 	m.global_position = at
 	m.scale = Vector3.ONE * 0.2
@@ -214,30 +339,47 @@ func sphere(at: Vector3, size: float, color: Color, seconds := 0.35) -> void:
 	t.tween_property(m, "scale", Vector3.ONE * size, seconds).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUART)
 	t.parallel().tween_method(func(v): skin.set_shader_parameter("strength", v), 1.0, 0.0, seconds)
 	t.tween_callback(m.queue_free)
+	if size < 1.5: return
+	once(at, puffs(color, {ragged = 1.0, size = minf(2.2, size * 0.5), amount = clampi(int(size * 2.0), 5, 16), life = seconds + 0.3, speed = size * 1.9, drag = size * 2.2, grow = 1.3, wide = size * 0.2, hot = 0.35}))
+	once(at, puffs(color, {size = 0.3, amount = clampi(int(size * 3.0), 6, 24), life = seconds + 0.35, speed = size * 2.6, drag = size * 2.4, energy = 1.7}))
 
 func ember(at: Vector3, color: Color, size: float, seconds := 0.4) -> void:
-	## A lump of light that shrinks away: trails are made of them.
+	## A wisp of light that drifts up and comes apart: trails are made of them.
 	if quiet: return
-	var m := mesh(gem(size, size * 2.0), glow(color, 1.8, 0.85), Vector3.ZERO)
-	m.rotation = Vector3(randf() * 3, randf() * 3, 0)
-	add_child(m)
-	m.global_position = at
-	var t := create_tween()
-	t.tween_property(m, "scale", Vector3.ONE * 0.05, seconds)
-	t.parallel().tween_property(m, "position:y", m.position.y + 0.5, seconds)
-	t.tween_callback(m.queue_free)
+	once(at, puffs(color, {ragged = 1.0, size = size * 4.0, amount = 2, life = seconds * 1.2, speed = 0.5, fall = Vector3(0, 2.5, 0), grow = 1.3, wide = size * 0.6}))
+	once(at, puffs(color.lightened(0.2), {size = size * 1.4, amount = 2, life = seconds, speed = 1.2, wide = size, energy = 1.6}))
 
 func scorch(at: Vector3, size: float, color: Color) -> void:
 	## A glowing ring burned into the floor, and shards thrown up around it.
 	if quiet: return
-	var m := mesh(tube(size, 0.03), glow(color, 1.2, 0.55), Vector3.ZERO)
+	var m := disc(size, color, {energy = 1.3})
 	add_child(m)
-	m.global_position = at + Vector3.UP * 0.05
+	m.global_position = at + Vector3.UP * 0.06
 	var t := create_tween()
-	t.tween_property(m, "scale", Vector3(1.15, 1, 1.15), 0.7).set_ease(Tween.EASE_OUT)
-	t.parallel().tween_property(m.material_override, "albedo_color:a", 0.0, 0.7)
+	t.tween_property(m, "scale", Vector3(size, 1, size) * 1.15, 0.7).set_ease(Tween.EASE_OUT)
+	t.parallel().tween_method(func(v): m.material_override.set_shader_parameter("fade", v), 1.0, 0.0, 0.7)
 	t.tween_callback(m.queue_free)
-	for i in 9: spike(at + Vector3(sin(i * TAU / 9), 0, cos(i * TAU / 9)) * size * 0.72, color.darkened(0.25 * (i % 2)), 0.45 + 0.15 * (i % 3))
+	once(at + Vector3.UP * 0.3, puffs(color.darkened(0.2), {ragged = 1.0, size = 1.3, amount = 12, life = 0.8, speed = 2.2, drag = 2.0, grow = 1.6, area = Vector3(size, 0.1, size) * 0.65, toward = Vector3.UP, spread = 40.0}))
+	for i in 5: spike(at + Vector3(sin(i * TAU / 5), 0, cos(i * TAU / 5)) * size * 0.72, color.darkened(0.25 * (i % 2)), 0.45 + 0.15 * (i % 3))
+
+func strip(from: Vector3, to: Vector3, color: Color, wide: float, seconds: float, flow := 3.0) -> void:
+	## Two crossed sheets of light between two places.
+	var way := to - from
+	var q := QuadMesh.new()
+	q.size = Vector2(wide, way.length())
+	var skin := see_through(RAY, {color = color, energy = 1.5, flow = flow})
+	var n := Node3D.new()
+	for i in 2:
+		var m := mesh(q, skin)
+		m.rotation.y = i * PI / 2
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.add_child(m)
+	add_child(n)
+	n.global_transform = Transform3D(Basis(Quaternion(Vector3.UP, way.normalized())) if way.normalized().y > -0.999 else Basis(Vector3.RIGHT, PI), (from + to) / 2)
+	var t := create_tween()
+	t.tween_method(func(v): skin.set_shader_parameter("fade", v), 1.3, 0.0, seconds)
+	t.parallel().tween_property(n, "scale", Vector3(0.35, 1, 0.35), seconds)
+	t.tween_callback(n.queue_free)
 
 func bolt(from: Vector3, to: Vector3, color: Color) -> void:
 	if quiet or from.distance_to(to) < 0.1:
@@ -247,26 +389,14 @@ func bolt(from: Vector3, to: Vector3, color: Color) -> void:
 		var next := from.lerp(to, (i + 1) / 5.0)
 		if i < 4:
 			next += Vector3(randf_range(-0.4, 0.4), randf_range(-0.4, 0.4), randf_range(-0.4, 0.4))
-		var m := mesh(box(Vector3(0.06, 0.06, at.distance_to(next))), glow(color, 6.0))
-		add_child(m)
-		var way := (next - at).normalized()
-		m.look_at_from_position((at + next) / 2, next, Vector3.UP if absf(way.y) < 0.95 else Vector3.RIGHT)
-		var t := create_tween()
-		t.tween_property(m, "scale", Vector3(0.01, 0.01, 1), 0.25)
-		t.tween_callback(m.queue_free)
+		strip(at, next, color, 0.34, 0.26, 9.0)
 		at = next
 
 func beam(from: Vector3, to: Vector3, color: Color, wide: float) -> void:
-	if quiet or from.distance_to(to) < 0.1:
-		return
-	for i in 2:
-		var m := mesh(box(Vector3(wide / (1 + i), wide / (1 + i), from.distance_to(to))), glow(color.lightened(i * 0.7), 2.5))
-		add_child(m)
-		var way := (to - from).normalized()
-		m.look_at_from_position((from + to) / 2, to, Vector3.UP if absf(way.y) < 0.95 else Vector3.RIGHT)
-		var t := create_tween()
-		t.tween_property(m, "scale", Vector3(0.01, 0.01, 1), 0.35)
-		t.tween_callback(m.queue_free)
+	if quiet or from.distance_to(to) < 0.1: return
+	strip(from, to, color, wide * 2.6, 0.4, 6.0)
+	strip(from, to, color.lightened(0.6), wide * 1.0, 0.3, 6.0)
+	for i in 4: once(from.lerp(to, (i + 0.5) / 4.0), puffs(color, {size = 0.4, amount = 6, life = 0.6, speed = 1.5, wide = from.distance_to(to) / 8.0, energy = 1.5}))
 
 func spike(at: Vector3, color: Color, size: float) -> void:
 	if quiet:

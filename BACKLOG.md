@@ -3,6 +3,8 @@
 Move a line to CHANGELOG.md when it is done.
 
 ## Watch while playing
+- Are the closing rings clear in a crowd, or too much? Is the flash early enough? `GLINT` in `enemy.gd`, `PARRY_TIME` in `player.gd`.
+- Do enemies stand firm too often for a build that throws them? `sturdy` in `curve.gd`.
 - Is the Ladderwright hard enough by hand? Test climbs with the best of everything need about 20 seconds.
 - Do Mad ladders pay enough for what they do to you? Is the black ladder worth it?
 - Test climbs ended anywhere from floor 2 to past floor 12. Does that spread feel exciting or unfair?
@@ -19,7 +21,8 @@ Move a line to CHANGELOG.md when it is done.
 - Is the Paper Double or the Straw Double too good at keeping you alive?
 
 ## Next, from feedback
-- Permanent unlocks between climbs: earn the right to find new relics or weapons.
+- **A full rebalance, in a session of its own.** Gear, relics, powers, gold, enemy health and strength, floor by floor.
+  Start from `tests/curve.sh`, and from how the faster enemies and the stronger parry of 0.13.0 feel by hand.
 - Enemies that punish standing still and jumping in circles.
 
 ## Later
@@ -27,4 +30,3 @@ Move a line to CHANGELOG.md when it is done.
 - A story.
 - A page about every enemy you have met (`save.met` already knows them).
 - Models for the props of events (well, clock, smith), which are still simple shapes.
-- Export a Windows build that runs without Godot.

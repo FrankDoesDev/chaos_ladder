@@ -95,6 +95,9 @@ func dress_up() -> void:
 	game.hud.toasts = [game.hud.toasts[-1]]
 	p.runes = ["twin", "fire", "giant", "twin"]
 	p.powers = [{id = "blade_wave", level = 2, wait = 0.0, runes = ["twin", "fire"]}, {id = "meteor", level = 1, wait = 0.0, runes = ["echo"]}, {id = "sword_rain", level = 1, wait = 3.0, runes = []}, null]
+	p.book = ["gale", "mend", "void_orb", "frost_nova", "time_stop"].map(func(id): return {id = id, level = 1 + id.length() % 3, wait = 0.0, runes = []})
+	for x in ["power:gale", "rune:fire", "style:frost"]: game.save.mark(x)
+	p.bag[2].fresh = true
 	p.gold = 900
 
 func menus() -> void:
@@ -347,24 +350,74 @@ func ladders() -> void:
 		await wait(1.0)
 
 func faces() -> void:
-	## Every haircut up close, and one body from three sides.
+	## Every haircut from the front and behind, then the face marks and the extras.
 	begin(); p.hurt_safe = 9999.0; game.hud.visible = false; game.region = 1
 	game.new_world(false, true); game.arena.blocks = []; game.enemies = []; game.pickups = []
-	var cam := Camera3D.new(); cam.fov = 30.0; game.add_child(cam); cam.make_current(); p.position = Vector3(0, 0.05, 9)
-	for i in 6:
-		var d = load("res://scripts/doll.gd").new()
-		game.add_child(d)
-		var look: Dictionary = game.save.look.duplicate()
-		look.hair = i % 5; look.hair_color = [0, 3, 5, 2, 7, 1][i]; look.eyes = i % 5; look.skin = i % 5
-		d.dress({weapon = D.make_item(5, 1.0, "weapon", 0, "longsword", 2)}, look)
-		d.position = Vector3(0, 0.05, 0); d.rotation.y = PI + 0.35
-		await wait(0.25)
-		cam.look_at_from_position(Vector3(0, 1.62, 1.35), Vector3(0, 1.52, 0)); await snap("face_%d" % i)
-		if i == 0:
-			for k in 3:
-				d.rotation.y = PI + [0.0, 1.57, 2.7][k]
-				cam.look_at_from_position(Vector3(0, 1.3, 3.6), Vector3(0, 0.95, 0)); await snap("body_%d" % k)
-		d.queue_free()
+	var Doll = load("res://scripts/doll.gd")
+	var cam := Camera3D.new(); cam.fov = 30.0; game.add_child(cam); cam.make_current(); p.position = Vector3(0, 0.05, 30)
+	var make := func(look: Dictionary, x: float, y: float, turned: float, helm := false):
+		var d = Doll.new(); game.add_child(d)
+		var gear := {weapon = D.make_item(5, 1.0, "weapon", 0, "longsword", 2)}
+		if helm: gear.helm = D.make_item(5, 1.0, "helm", 1); gear.helm.style = "frost"
+		d.dress(gear, look); d.position = Vector3(x, y, 0); d.rotation.y = turned; return d
+	var shown := []
+	for page in 6:
+		for d in shown: d.queue_free()
+		shown = []
+		for i in 7:
+			var look: Dictionary = game.save.look.duplicate()
+			if page < 4:
+				look.hair = i + 7 * (page % 2); look.hair_color = (i * 3 + page) % Doll.HAIR.size(); look.tips = (i * 5) % (Doll.HAIR.size() + 1) if i % 2 else 0; look.eyes = i; look.skin = i
+			elif page == 4: look.mark = i + 1; look.mark_color = i; look.hair = 13; look.skin = i + 4; look.hair_color = 9 + i; look.eyes = 3 + i
+			else: look.extra = i + 1 if i < 6 else 8; look.hair = [3, 5, 9, 1, 12, 7, 13][i]; look.hair_color = [2, 9, 12, 10, 1, 5, 15][i]
+			shown.append(make.call(look, (i - 3) * 0.95, 0.05, PI + (0.35 if page < 2 or page >= 4 else 2.7)))
+		await wait(0.3)
+		cam.look_at_from_position(Vector3(0, 1.5, 7.0), Vector3(0, 1.35, 0)); await snap("face_%d" % page)
+	for d in shown: d.queue_free()
+	shown = []
+	for i in 7:
+		var look: Dictionary = game.save.look.duplicate(); look.hair = i + 7; look.extra = 7 if i == 6 else 0
+		shown.append(make.call(look, (i - 3) * 0.95, 0.05, PI + 0.4, i < 6))
+	await wait(0.3); await snap("face_6")
+
+func shrines() -> void:
+	## Prices, the forge, chests, and the soft effects.
+	begin(); p.hurt_safe = 9999.0; game.region = 7; game.floor_number = 8
+	game.new_world(false, true); game.arena.blocks = []; game.enemies = []; game.pickups = []; game.hud.title_life = 0.0
+	for i in 3: game.add_pickup("shrine", ["blood", "chance", "mirror"][i], Vector3(-3 + i * 3, 0, -3)).group = 9
+	game.pickups[1].set_cost(80); game.pickups[2].set_cost(140)
+	look_from(Vector3(0, 0.05, 2.5), Vector3(0, 1.6, -3)); await wait(1.6); await snap("s0_shrines")
+	for x in game.pickups: x.queue_free()
+	game.pickups = []
+	var f = game.add_pickup("forge", null, Vector3(0, 0, -3)); await wait(0.5); await snap("s1_forge"); f.heat = 1; await wait(0.4); await snap("s2_forge_one")
+	f.queue_free(); game.pickups = []
+	for i in 3: game.add_pickup("chest", i, Vector3(-2 + i * 2, 0, -1)); game.pickups[i].rotation.y = 0.35
+	look_from(Vector3(0, 0.05, 2.2), Vector3(0, 0.5, -1)); await wait(0.4); await snap("s3_chests"); game.pickups[1].opened(); game.pickups[2].opened(); await wait(0.5); await snap("s4_chests_open")
+	for x in game.pickups: x.queue_free()
+	game.pickups = []
+	look_from(Vector3(0, 0.05, 5), Vector3(0, 1.2, -3))
+	p.bot = true; p.stats.area = 0.0
+	for z in [["void", 5.0, ""], ["cloud", 3.6, "venom"], ["petals", 3.4, ""], ["swords", 4.0, ""]]:
+		game.zone(z[0], Vector3(0, 0, -3), z[1], 3.0, 1.0, z[2]); await wait(0.9); await snap("s5_" + z[0])
+		for c in game.world.get_children(): if c.get_script() == load("res://scripts/zone.gd"): c.queue_free()
+	game.fx.sphere(Vector3(0, 1, -3), 4.0, Color(1, 0.45, 0.1), 0.5); await wait(0.16); await snap("s6_blast"); await wait(0.5)
+	game.fx.burst(Vector3(0, 1.2, -2), Color(1, 0.85, 0.4), 24, 7.0); await wait(0.1); await snap("s7_burst"); await wait(0.5)
+	game.fx.scorch(Vector3(0, 0, -3), 3.0, Color(1, 0.5, 0.15)); await wait(0.18); await snap("s8_scorch"); await wait(0.6)
+	game.fx.beam(Vector3(-3, 1, -3), Vector3(4, 1.6, -4), Color(1, 0.95, 0.6), 0.4); game.fx.bolt(Vector3(-3, 4, -4), Vector3(3, 0.5, -4), Color(0.8, 0.8, 1)); await wait(0.06); await snap("s9_beam_bolt"); await wait(0.5)
+	game.meteor(Vector3(0, 0, -4), 1.0, "fire"); await wait(0.72); await snap("sa_meteor"); await wait(0.5)
+	for i in 3: game.shoot(p, ["hex", "doom", "wave"][i], Vector3(-3 + i * 3, 1.4, -8), Vector3(0, 0, 1), 1.0, "storm" if i == 0 else "")
+	await wait(0.2); await snap("sb_shots"); await wait(0.6)
+	game.shockwave(Vector3(0, 0, -7), 1.0); await wait(0.35); await snap("sc_wave")
+
+func tells() -> void:
+	## Somebody swings: the ring closes, orange and red.
+	begin(); p.hurt_safe = 9999.0; game.region = 1; game.floor_number = 2
+	game.new_world(false, true); game.arena.blocks = []; game.enemies = []; game.pickups = []; game.hud.title_life = 0.0
+	look_from(Vector3(0, 0.05, 1.5), Vector3(0, 1.2, -3))
+	var a = game.spawn_enemy("husk", Vector3(-1.3, 0.1, -2.2)); var b = game.spawn_enemy("brute", Vector3(1.9, 0.1, -3)); await wait(1.0)
+	a.position = Vector3(-1.3, 0.1, -2.2); b.position = Vector3(1.9, 0.1, -3)
+	a.attack = "swipe"; a.begin_windup(); b.attack = "slam"; b.begin_windup()
+	for i in 4: await wait(0.13); await snap("t_%d" % i)
 
 func capes() -> void:
 	## Every cape while you stand, run, sprint, jump and cut, from the side and behind.
@@ -460,7 +513,7 @@ func deep() -> void:
 	game.floor_number = 26; game.changes = []; game.load_floor(); game.dread.tide = {}
 	p.bot = true
 	for i in 4: p.powers[i] = {id = ["meteor", "gale", "firebolt", "mend"][i], level = 1, wait = 0.0, runes = []}
-	p.relics = {whetstone = 4, fang = 2, orbit = 1, phoenix = 1, comet = 2, clover = 3}
+	p.relics = {whetstone = 4, fang = 2, orbit = 1, phoenix = 1, feather = 2, clover = 3}
 	p.bag = []
 	for i in 14: p.bag.append(D.make_item(8, 0.5, "", 0))
 	var deep = game.deep

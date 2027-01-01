@@ -14,6 +14,8 @@ const RAIL := 26.0     # how far the falling ladder reaches
 const UNPARRYABLE := ["topple", "slam", "burst", "ring", "doom", "rain", "beam", "pounce", "burrow"]
 const KEEP_AWAY := ["bolt", "doom", "snipe", "ward"]
 const AIMED := ["beam", "snipe", "yank"]     # these show a line first
+const DASH := {lunge = 15.0, charge = 17.0, dive = 19.0}
+const GLINT := 0.34    # seconds before a blow lands in which its glint shows
 const FLOATS := ["wright", "wisp", "hexer", "oracle", "stargazer", "crane", "chanter"]
 const TWO_HANDS := ["wright", "mother", "weaver", "skitter", "brood", "pyre", "oracle", "digger", "toad", "crab", "stair", "crane", "jarling"]
 const STATUS_TIME := 5.0
@@ -66,6 +68,12 @@ var warded := 0.0               # seconds of protection by a chanter
 var blind := 0.0
 var path_way := Vector3.ZERO
 var path_wait := 0.0
+var tempo := 1.0                # below 1 it swings sooner
+var keen := 0.0                 # see curve.gd
+var lifted := 0.0               # how often it was thrown up lately
+var air_cuts := 0               # hits taken on this flight
+var firm := 0.0                 # seconds in which nothing throws it
+var glinted := false            # has shown that now is the time to parry
 var phase := 0                  # of the Ladderwright: 0, 1, 2
 var rails := []                 # directions its ladders are about to fall in
 
@@ -102,6 +110,8 @@ func setup(new_game, new_kind: String, is_elite: bool) -> void:
 	haste = 1.0 + game.change("e_speed")
 	speed = info.speed * haste * (1.0 + game.change("e_run")) * randf_range(0.9, 1.1)
 	poise = info.poise * (2.0 if elite else 1.0)
+	keen = game.Pace.keen(f)
+	tempo = game.Pace.tempo(f) if not boss else lerpf(1.0, game.Pace.tempo(f), 0.5)
 	if kind in ["hexer", "oracle"] or elite or boss or mini or (f > 1 and randf() < 0.2) or game.change("w_elements") > 0 and kind != "wright":
 		element = info.get("element", D.ELEMENTS.keys().pick_random())
 	if kind in ["magpie", "mite", "you"]: title = info.name
@@ -157,11 +167,12 @@ func build(size: float) -> void:
 		band.inner_radius = radius * 1.12
 		band.outer_radius = radius * 1.25
 		add_child(Fx.mesh(band, Fx.glow(D.ELEMENTS[element].color, 1.4), Vector3(0, 0.06, 0)))
-	disc = Fx.mesh(Fx.tube(1.0, 0.03), Fx.glow(RED, 1.5, 0.35), Vector3(0, 0.05, 0))
+	disc = Fx.disc(1.0, RED, {fill = 0.5, energy = 1.3})
+	disc.position.y = 0.07
 	disc.visible = false
 	add_child(disc)
 	if "pounce" in info.attacks or "burrow" in info.attacks or info.get("fixed", false):
-		mark = Fx.mesh(Fx.tube(1.0, 0.03), Fx.glow(RED, 1.5, 0.4), Vector3.ZERO)
+		mark = Fx.disc(1.0, RED, {fill = 0.5, energy = 1.3})
 		mark.top_level = true
 		mark.visible = false
 		add_child(mark)
@@ -262,15 +273,19 @@ func _physics_process(dt: float) -> void:
 			if state == "chase" and attack in KEEP_AWAY and sees and far < 8.0:
 				go = step_toward(position - gap.normalized() * 4.0, dt) * speed
 		"windup":
-			if timer > windup * (0.3 if attack != "snipe" else 0.22):
+			if timer > windup * (lerpf(0.3, 0.16, keen) if attack != "snipe" else 0.22):
 				turn(gap, (7.0 if attack not in ["snipe", "yank"] else 12.0) * pace)
 			if attack == "pounce" and mark.visible and timer > windup * 0.35: goal_at = landing(prey.position); mark.position = goal_at + Vector3.UP * 0.06
 			if attack == "burst":
 				go = gap.normalized() * speed * 0.5
+			elif attack in ["swipe", "flurry"] and timer < 0.26 and far > radius + 1.1:
+				go = -global_basis.z * 5.5 * keen * haste   # steps into the blow
+			glint()
 			if timer <= 0.0:
 				strike(prey)
 		"lunge":
-			go = -global_basis.z * {lunge = 15.0, charge = 17.0, dive = 19.0}[attack] * haste
+			go = -global_basis.z * DASH[attack] * haste
+			glint()
 			for t in [game.player, prey]:
 				if state == "lunge" and t not in lunge_hits and flat_gap(t) < radius + 0.9 and absf(t.position.y - position.y) < height + 0.4:
 					lunge_hits.append(t)
@@ -478,7 +493,8 @@ func slam_size() -> float:
 func begin_windup() -> void:
 	state = "windup"
 	next_attack += 1
-	windup = info.windup / haste * (1.5 if attack == "beam" else 1.0)
+	windup = maxf(0.4, info.windup * tempo) / haste * (1.5 if attack == "beam" else 1.0)
+	glinted = false
 	if attack == "topple": windup *= 1.35; raise_rails(target())
 	cuts_left = 1 if attack == "flurry" else 0
 	timer = windup
@@ -521,6 +537,7 @@ func strike(prey) -> void:
 				to.y = 0
 				prey.pull = to.normalized() * maxf(0.0, to.length() - 2.0 - radius) * 12.0
 				attack = "flurry"
+				glinted = false
 				cuts_left = 1
 				state = "windup"
 				windup = 0.5
@@ -536,6 +553,7 @@ func strike(prey) -> void:
 			var gap: Vector3 = prey.position - position
 			rotation.y = atan2(-gap.x, -gap.z)
 			attack = "swipe"
+			glinted = false
 			state = "windup"
 			windup = maxf(0.36, info.windup * 0.8 / haste)
 			timer = windup
@@ -562,7 +580,7 @@ func strike(prey) -> void:
 				var gap: Vector3 = t.position - position
 				var up := gap.y
 				gap.y = 0
-				if gap.length() < 2.5 + radius and up < height and (gap.length() < 0.3 or ahead.angle_to(gap) < 1.0):
+				if gap.length() < 2.5 + radius and up < height + 0.7 and (gap.length() < 0.3 or ahead.angle_to(gap) < 1.0):
 					t.take_hit(damage, position, true, self)
 		"slam":
 			game.fx.sphere(position, slam_size(), RED)
@@ -594,6 +612,7 @@ func strike(prey) -> void:
 			for i in 2: game.spawn_enemy("skitter", game.arena.free_spot(0.0, position))
 	if attack in ["flurry"] and cuts_left > 0 and state == "rest":  # and at once the other fan
 		cuts_left -= 1
+		glinted = false
 		state = "windup"
 		windup = 0.42 / haste
 		timer = windup
@@ -632,7 +651,7 @@ func shoot(prey, turn_by: float, shot := "hex") -> void:
 
 func rest() -> void:
 	state = "rest"
-	timer = info.rest / haste * randf_range(0.85, 1.2)
+	timer = info.rest * tempo / haste * randf_range(0.85, 1.2)
 
 func parried() -> void:
 	if cuts_left > 0 and attack == "flurry":  # the dance goes on
@@ -642,12 +661,30 @@ func parried() -> void:
 		lose_poise(8.0, true)
 	else:
 		stagger(2.0 if not mini else 1.3)
+	exposed_left = maxf(exposed_left, 3.0)
+
+func strikes_in() -> float:
+	## Seconds until the blow it is swinging reaches you, or -1. Bolts tell for themselves.
+	if state not in ["windup", "lunge"] or attack in ["bolt", "doom", "volley", "ward", "call"]: return -1.0
+	var left := timer / (0.45 if status.has("frost") else 1.0) if state == "windup" else 0.0
+	if attack in DASH: left += maxf(0.0, flat_gap(game.player) - radius - 0.9) / (DASH[attack] * haste)
+	return maxf(0.0, left)
+
+func glint() -> void:
+	## A flash on its weapon: a parry pressed now is on time.
+	if glinted or attack in UNPARRYABLE: return
+	var left := strikes_in()
+	if left < 0.0 or left > GLINT: return
+	glinted = true
+	if flat_gap(game.player) > 12.0: return
+	game.fx.sound("glint", 1.0, position)
+	if not game.fx.quiet: game.fx.once(middle() - global_basis.z * (radius + 0.3), Fx.puffs(Color(1, 0.85, 0.45), {size = 1.3, amount = 2, life = 0.25, speed = 0.0, energy = 2.2, hot = 1.0}))
 
 func lose_poise(amount: float, parried := false) -> void:
 	if state in ["stagger", "air", "frozen", "leap", "under", "fallen"]:
 		return
 	if steady > 0.0 and not parried: return   # a boss that was just down stands firm. Only a parry still shakes it
-	poise -= amount
+	poise -= amount * (1.0 - 0.5 * keen if state == "windup" and not parried else 1.0)   # committed to its blow
 	if poise <= 0.0:
 		stagger(2.4 if boss else 1.2)
 
@@ -680,6 +717,8 @@ func apply_element(el: String) -> void:
 func tick_status(dt: float) -> void:
 	braced *= exp(-dt)
 	steady -= dt
+	firm -= dt
+	lifted = maxf(0.0, lifted - dt / 6.0)
 	react_wait -= dt
 	exposed_left -= dt
 	brittle_left -= dt
@@ -701,13 +740,43 @@ func status_glow() -> Color:
 	for el in status: return D.ELEMENTS[el].color * 0.4
 	return Color(0.35, 0.2, 0.0) if elite else Color.BLACK
 
+func stands() -> float:
+	## The chance that it does not let itself be thrown.
+	return minf(0.85, game.Pace.sturdy(game.floor_number) + (0.2 if elite and game.floor_number > 2 else 0.0) + 0.22 * lifted)
+
+func weight() -> float:
+	return 0.75 + info.poise * (2.0 if elite else 1.0) / 12.0
+
+func shoved(way: Vector3, hard: float) -> void:
+	knock += way * hard * 1.8 / weight() * (0.25 if firm > 0.0 or randf() < stands() else 1.0) * (0.5 if state == "windup" else 1.0)
+
 func launch(up: float) -> void:
 	if dead or boss or mini or shield or info.poise >= 9.0 or state in ["frozen", "leap", "under"]:
 		return
+	if firm > 0.0 or randf() < stands():
+		game.fx.number(middle() + Vector3.UP * 0.5, "STANDS FIRM", Color(0.75, 0.85, 1))
+		game.fx.burst(position + Vector3.UP * 0.2, Color(0.7, 0.72, 0.85), 8, 3.5)
+		game.fx.sound("block", 0.7, position)
+		return
+	lifted += 1.0
+	air_cuts = 0
 	state = "air"
 	timer = 0.6
 	velocity.y = up
 	hide_marks()
+
+func cut_in_air() -> void:
+	## A blade keeps it up there, until it finds its feet.
+	air_cuts += 1
+	if randf() < minf(0.6, stands() * 0.15 * air_cuts):
+		game.fx.number(middle() + Vector3.UP * 0.5, "RECOVERS", Color(0.75, 0.85, 1))
+		firm = 3.0
+		state = "rest"
+		timer = 0.35
+		velocity.y = -9.0
+		return
+	velocity.y = maxf(velocity.y, 3.2)
+	timer = maxf(timer, 0.35)
 
 func freeze(seconds: float) -> void:
 	if boss:

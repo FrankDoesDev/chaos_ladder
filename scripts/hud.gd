@@ -101,13 +101,19 @@ func _draw() -> void:
 	floor_corner(p)
 	relic_strip(p)
 	secrets(p)
+	if game.menus.any_news():
+		var at := Vector2(size.x - 42, size.y - 124)
+		Ui.exclaim(self, at, 12)
+		var wide := maxf(Ui.width_of(names.sheet, 14, Ui.bold) + 14, 24)
+		Ui.keycap(self, at + Vector2(-26 - wide, 0), names.sheet)
+		Ui.text(self, at + Vector2(-36 - wide, 6), "Something new", 16, Ui.BRIGHT, Ui.bold, 2)
 	if game.boss != null:
 		Ui.text(self, Vector2(c.x, 40), game.boss.title, 25, Ui.BRIGHT, Ui.cinzel, 1)
 		Ui.gauge(self, Rect2(c.x - 270, 54, 540, 15), game.boss.hp / game.boss.max_hp, Color(0.8, 0.13, 0.17))
 		for x in [-278, 278]: Ui.diamond(self, Vector2(c.x + x, 61.5), 11, Ui.GOLD)
 		statuses(game.boss, Vector2(c.x, 92), 24)
 	for i in lines.size():
-		Ui.text(self, Vector2(size.x - 28, 268 + i * 25), lines[i].words, 17, Color(lines[i].color, minf(1.0, lines[i].life)), Ui.bold, 2)
+		Ui.text(self, Vector2(size.x - 28, 268 + i * 25), lines[i].words, 17, Color(lines[i].color, minf(1.0, lines[i].life)), Ui.bold, 2, size.x * 0.44)
 	if title_life > 0.0:
 		var a := minf(1.0, title_life)
 		for i in 2:
@@ -131,6 +137,9 @@ func crosshair(p, c: Vector2) -> void:
 		var t: float = minf(1.0, p.act_time / p.CHARGE_TIME)
 		draw_arc(c, 20, -PI / 2, -PI / 2 + TAU * t, 32, Ui.BRIGHT if t >= 1.0 else Color(1, 1, 1, 0.6), 4, true)
 	if p.parry_left > 0.0: draw_arc(c, 28, 0, TAU, 40, Ui.BRIGHT, 3, true)
+	if p.riposte_left > 0.0:   # the next cut is a strong one
+		for a in 4: draw_arc(c, 17, a * PI / 2 + 0.25, a * PI / 2 + PI / 2 - 0.25, 10, Ui.BRIGHT, 4, true)
+	tells(p)
 	var pound := 1.0 - clampf(p.plunge_wait / p.PLUNGE_WAIT, 0, 1)  # an arrow: ground pound ready or not
 	var drop := c + Vector2(0, 60)
 	draw_colored_polygon(PackedVector2Array([drop + Vector2(-7, -4), drop + Vector2(7, -4), drop + Vector2(0, 5)]), Color(1, 0.75, 0.35, 0.9) if pound >= 1.0 else Color(0.35, 0.32, 0.36, 0.7))
@@ -150,6 +159,31 @@ func crosshair(p, c: Vector2) -> void:
 			var gap: Vector3 = p.to_local(s.position)
 			var angle := atan2(gap.x, -gap.z)
 			if absf(angle) > 0.8 and gap.length() < 9.0: threat(c, angle, s.color)
+
+func tells(p) -> void:
+	## A ring closes around whoever is about to strike. Orange: parry as it shuts. Red: get away.
+	var cam: Camera3D = p.camera
+	for e in game.enemies:
+		var left: float = e.strikes_in()
+		if left < 0.0 or left > 1.6 or e.position.distance_to(p.position) > 14.0: continue
+		var at: Vector3 = e.middle()
+		if cam.is_position_behind(at) or not game.clear_path(p.eye(), at): continue
+		tell(cam.unproject_position(at), left, e.attack in e.UNPARRYABLE, clampf(360.0 * e.radius / maxf(1.0, cam.global_position.distance_to(at)) * 1.6, 26.0, 90.0))
+	for s in game.shots:
+		if not s.hostile or cam.is_position_behind(s.position): continue
+		var left: float = s.position.distance_to(p.body_middle()) / s.speed
+		if left < 0.9 and s.way.dot((p.body_middle() - s.position).normalized()) > 0.8: tell(cam.unproject_position(s.position), left, not s.can_reflect(), 24.0)
+
+func tell(at: Vector2, left: float, danger: bool, r: float) -> void:
+	var now: bool = left <= 0.34 and not danger
+	var color := Color(1, 0.2, 0.15) if danger else Color(1, 0.95, 0.7) if now else Color(1, 0.62, 0.18)
+	var see := clampf((1.6 - left) * 2.0, 0.0, 1.0)
+	draw_arc(at, r, 0, TAU, 40, Color(0, 0, 0, 0.45 * see), 6 if now else 4, true)
+	draw_arc(at, r, 0, TAU, 40, Color(color, (1.0 if now else 0.55) * see), 4 if now else 2, true)
+	draw_arc(at, r * (1.0 + left * 1.6), 0, TAU, 48, Color(color, 0.9 * see), 4, true)
+	if danger:
+		for s in [-1, 1]: draw_line(at + Vector2(-s, -1) * r * 0.32, at + Vector2(s, 1) * r * 0.32, Color(color, 0.9 * see), 5, true)
+	elif now: Ui.diamond(self, at, r * 0.28, Ui.BRIGHT)
 
 func threat(c: Vector2, angle: float, color: Color) -> void:
 	var way := Vector2.from_angle(angle - PI / 2)
@@ -227,14 +261,14 @@ func relic_strip(p) -> void:
 		var color: Color = D.RARITIES[info.rarity].color
 		var many: int = p.relics.get(t.id, 1)
 		var words: String = info.text if many < 2 else "Now: " + Stacks.lines(t.id, p)[0][1]
-		var wide := maxf(300.0, maxf(Ui.width_of(info.name, 22, Ui.cinzel) + 60, Ui.width_of(words, 17)) + 120)
+		var wide := minf(760.0, maxf(300.0, maxf(Ui.width_of(info.name, 22, Ui.cinzel) + 60, Ui.width_of(words, 17)) + 120))
 		var slide := ease(clampf((3.2 - t.life) / 0.25, 0, 1), 0.3) * clampf(t.life / 0.2, 0, 1)
 		var r := Rect2(size.x / 2 - wide / 2, size.y - 250 + (1.0 - slide) * 40, wide, 82)
 		if slide < 0.05: return
 		Ui.panel(self, r, color)
 		Ui.picture(self, "@relic/" + t.id, Rect2(r.position + Vector2(22, 14), Vector2(54, 54)))
 		Ui.text(self, r.position + Vector2(94, 36), info.name + ("  x%d" % many if many > 1 else ""), 22, color, Ui.cinzel)
-		Ui.text(self, r.position + Vector2(94, 62), words, 17)
+		Ui.text(self, r.position + Vector2(94, 62), words, 17, Ui.PARCHMENT, null, 0, wide - 112)
 
 func secrets(p) -> void:
 	## Your last deeds, the thread that waits, the stray and the domain. Only what has opened to you.
@@ -323,14 +357,15 @@ func lesson() -> void:
 	var rows := [[names.attack, "Cut, hold to charge"], [names.guard, "Guard, tap to parry"], [names.dash, "Dash, cut to thrust"], [names.sprint, "Sprint, cut to launch"],
 		[names.power_1, "Power"], [names.sheet, "Gear, relics, runes"]]
 	var at := Vector2(24, size.y / 2 - 130)
-	Ui.fill(self, Rect2(at, Vector2(296, 244)), 12, Color(0.09, 0.085, 0.125, 0.8), Color(0.05, 0.047, 0.07, 0.85))
-	Ui.outline(self, Rect2(at, Vector2(296, 244)), 12, Color(Ui.GOLD, 0.7), 1)
+	Ui.fill(self, Rect2(at, Vector2(296, 296)), 12, Color(0.09, 0.085, 0.125, 0.8), Color(0.05, 0.047, 0.07, 0.85))
+	Ui.outline(self, Rect2(at, Vector2(296, 296)), 12, Color(Ui.GOLD, 0.7), 1)
 	for i in rows.size():
 		Ui.keycap(self, at + Vector2(16, 26 + i * 28), rows[i][0])
 		Ui.text(self, at + Vector2(118, 31 + i * 28), rows[i][1], 17)
 	Ui.text(self, at + Vector2(16, 204), "Orange: parry it", 16, Color(1, 0.65, 0.2), Ui.bold)
 	Ui.text(self, at + Vector2(150, 204), "Red: get away", 16, Color(1, 0.35, 0.3), Ui.bold)
-	Ui.text(self, at + Vector2(16, 228), "Striped health is a wound: only flasks, red orbs and climbing heal it", 16, Ui.PARCHMENT)
+	Ui.wrap(self, at + Vector2(16, 212), "Parry as the ring closes. The next cut is stronger", 264, 15)
+	Ui.wrap(self, at + Vector2(16, 250), "Striped health is a wound: only flasks, red orbs and climbing heal it", 264, 15)
 
 # --- Things on the ground ---
 
@@ -353,7 +388,7 @@ func tooltip(t) -> void:
 	match t.kind:
 		"item":
 			var worn = p.rival(t.item)
-			var better: bool = D.item_worth(t.item) > D.item_worth(worn) * 1.02
+			var better: bool = D.item_worth(t.item) > D.item_worth(worn) * D.BETTER
 			var keys := [[names.interact, verb], [names.interact_2, "and wear" if t.cost > 0 else "Wear now"]] if worn != null else [[names.interact, verb + " and wear" if t.cost > 0 else "Wear"]]
 			var kind: String = D.WEAPONS[t.item.type].name.to_lower() if t.item.slot == "weapon" else D.SLOT_NAMES[t.item.slot].to_lower()
 			var sub := "%s, %s" % [D.RARITIES[t.item.rarity].name, kind]
@@ -365,23 +400,27 @@ func tooltip(t) -> void:
 			for l in Stacks.lines(t.id, p): rows.append(["relics", "%s: %s" % l])
 			for f in D.RELICS:
 				if t.id in D.RELICS[f].get("fused", []) and p.relics.has(D.RELICS[f].fused[1 - D.RELICS[f].fused.find(t.id)]): rows.append("Can be fused with a relic you carry!")
+			if t.id not in game.save.relics_seen: rows.append("You have never found this before")
 			card("@relic/" + t.id, info.name, D.RARITIES[info.rarity].name + " relic" + (", choose one" if t.group > 0 else ""), rows, t.color, [[names.interact, verb]])
 		"rune":
 			var info: Dictionary = D.RUNES[t.id]
 			card(t.id, info.name, "Rune for a power", [info.text], t.color, [[names.interact, verb]])
 		"flask": card("flask", "Healing Flask", "You carry %d" % p.flasks, ["Heals %d%% of your health, wounds too" % roundi(40 * maxf(0.2, 1.0 + p.s("flask")))], t.color, [[names.interact, verb]])
 		"chest": card("chest_box", ["Wooden Chest", "Silver Chest", "Golden Chest"][t.rank], ["Gear or a relic", "Rare gear or a finer relic", "Rare gear and a rare relic"][t.rank], ["You may open only one"] if t.group > 0 else [], t.color, [[names.interact, "Open for %d" % t.cost if t.cost > 0 else "Open"]])
-		"forge": card("temper", "The Forge", "Hot enough for %d more" % t.heat if t.heat > 0 else "Gone cold", ["Temper or reforge a piece, join three, or fuse two matching relics"], t.color, [[names.interact, "Work"]])
+		"forge": card("temper", "The Forge", "%d use%s left" % [t.heat, "" if t.heat == 1 else "s"] if t.heat > 0 else "Cold, no uses left", ["Temper or reforge a piece, join three, or fuse two matching relics"], t.color, [[names.interact, "Work"]])
 		"shrine":
 			var info: Array = {blood = ["Shrine of Blood", "Lose 35% of your health, choose a relic", "Bleed"], chance = ["Shrine of Chance", "A little over half the time it gives a relic", "Offer %d" % t.cost], mirror = ["Shrine of Mirrors", "Copies one of your relics at random", "Offer %d" % t.cost]}[t.id]
 			card("shrine", info[0], "Shrine. You may pray at only one" if t.group > 0 else "Shrine", [info[1]], t.color, [[names.interact, info[2]]])
 		"tome":
 			var info: Dictionary = D.POWERS[t.power]
-			var has: Array = p.powers
-			var keys := [[names.interact, "Learn" if t.cost == 0 else verb]]
-			if has.any(func(x): return x != null and x.id == t.power): keys = [[names.interact, "Raise its level"]]
-			elif has[3] != null: keys = [[names.interact, "Replace " + D.POWERS[has[3].id].name], [names.interact_2, "Replace " + D.POWERS[has[2].id].name]]
-			card(t.power, info.name, "Power", [info.text, "%d mana, %.0f seconds" % [info.cost, info.cooldown]], info.color, keys)
+			var free: int = p.powers.find(null)
+			var verb_2 := "Take" if t.cost == 0 else verb
+			var rows := [info.text, "%d mana, %.0f seconds" % [info.cost, info.cooldown]]
+			if p.owns(t.power): verb_2 = "Raise its level"
+			elif free >= 0: verb_2 += ", ready on " + game.menus.keys_of_powers()[free]
+			else: rows.append("It goes into your grimoire. You lose nothing")
+			var keys := [[names.interact, verb_2]]
+			card(t.power, info.name, "Power", rows, info.color, keys)
 		"ladder":
 			var way: Dictionary = t.way
 			var Wild = game.Wild
@@ -404,26 +443,29 @@ func tooltip(t) -> void:
 		"event": card(Events.LIST[t.id].art, Events.LIST[t.id].name, "Who knows", [], t.color, [[names.interact, "Go closer"]])
 
 func card(art: String, head: String, sub: String, rows: Array, color: Color, keys: Array) -> void:
+	var most := minf(520.0, size.x / 2 - 104)
 	var wide := maxf(300.0, maxf(Ui.width_of(head, 21, Ui.cinzel), Ui.width_of(sub, 16)) + 116)
-	for r in rows: wide = maxf(wide, Ui.width_of(r if r is String else r[1], 17) + (48 if r is String else 82))
+	for r in rows: wide = maxf(wide, Ui.width_of(r if r is String else r[1], 17) + (52 if r is String else 86))
 	var foot := 0.0
-	for k in keys: foot += Ui.width_of(k[0], 14, Ui.bold) + Ui.width_of(k[1], 17) + 46
-	wide = maxf(wide, foot + 24)
-	var tall := 134.0 + rows.size() * 27
-	var at := Vector2(minf(size.x / 2 + 80, size.x - wide - 24), clampf(size.y / 2 - tall / 2, 90, size.y - tall - 120))
+	for k in keys: foot += Ui.width_of(k[0], 14, Ui.bold) + Ui.width_of(k[1], 17, Ui.bold) + 46
+	wide = minf(most, maxf(wide, foot + 24))
+	var highs := rows.map(func(r): return maxf(27.0, Ui.body.get_multiline_string_size(r if r is String else r[1], HORIZONTAL_ALIGNMENT_LEFT, wide - (48 if r is String else 82), 17).y + 6))
+	var tall := 134.0
+	for h in highs: tall += h
+	var at := Vector2(minf(size.x / 2 + 80, size.x - wide - 24), clampf(size.y / 2 - tall / 2, 90, maxf(90, size.y - tall - 120)))
 	Ui.panel(self, Rect2(at, Vector2(wide, tall)), color.lerp(Ui.GOLD, 0.35))
 	Ui.medallion(self, at + Vector2(48, 45), 26, art, color.lightened(0.15), color)
-	Ui.text(self, at + Vector2(90, 40), head, 21, color.lightened(0.15), Ui.cinzel)
-	Ui.text(self, at + Vector2(90, 62), sub, 16, Ui.DIM.lightened(0.15))
+	Ui.text(self, at + Vector2(90, 40), head, 21, color.lightened(0.15), Ui.cinzel, 0, wide - 110)
+	Ui.text(self, at + Vector2(90, 62), sub, 16, Ui.DIM.lightened(0.15), null, 0, wide - 110)
+	var y := at.y + 82
 	for i in rows.size():
-		var y := at.y + 100 + i * 27
 		if rows[i] is Array:
-			Ui.picture(self, rows[i][0], Rect2(at.x + 24, y - 18, 24, 24), Color(1, 0.8, 0.55))
-			Ui.text(self, Vector2(at.x + 58, y), rows[i][1], 17)
-		else:
-			Ui.text(self, Vector2(at.x + 24, y), rows[i], 17)
+			Ui.picture(self, rows[i][0], Rect2(at.x + 24, y, 24, 24), Color(1, 0.8, 0.55))
+			Ui.wrap(self, Vector2(at.x + 58, y), rows[i][1], wide - 82, 17)
+		else: Ui.wrap(self, Vector2(at.x + 24, y), rows[i], wide - 48, 17)
+		y += highs[i]
 	var x := at.x + 24
 	for k in keys:
 		x += Ui.keycap(self, Vector2(x, at.y + tall - 26), k[0]) + 8
-		Ui.text(self, Vector2(x, at.y + tall - 20), k[1], 17, Ui.BRIGHT, Ui.bold)
+		Ui.text(self, Vector2(x, at.y + tall - 20), k[1], 17, Ui.BRIGHT, Ui.bold, 0, at.x + wide - x - 10)
 		x += Ui.width_of(k[1], 17, Ui.bold) + 20

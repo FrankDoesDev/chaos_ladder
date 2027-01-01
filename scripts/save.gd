@@ -25,7 +25,8 @@ var relics_seen := []
 var secrets := []     # the great secrets of the tower you have opened
 var met := []         # enemies you have been told about
 var styles := []     # armor looks found, for the wardrobe
-var look := {hair = 0, hair_color = 0, eyes = 0, skin = 0, main = 0, accent = 0, helm = "", chest = "", gloves = "", boots = "", cape = ""}
+var fresh := []      # what you have not looked at yet: "relic:fang", "feat:rich" ... It carries a glowing mark in the menus
+var look := {hair = 0, hair_color = 0, tips = 0, eyes = 0, skin = 0, mark = 0, mark_color = 0, extra = 0, main = 0, accent = 0, helm = "", chest = "", gloves = "", boots = "", cape = ""}
 
 # --- Files ---
 
@@ -109,6 +110,7 @@ func _init(n := 1) -> void:
 	else: Feats.adopt(self)
 	met = saved.get("met", []).filter(func(x): return D.ENEMIES.has(x))
 	styles = saved.get("styles", []).filter(func(x): return D.SETS.has(x))
+	fresh = saved.get("fresh", []).filter(func(x): return x is String)
 	var old_look: Dictionary = saved.get("look", {})
 	for k in look:
 		if not old_look.has(k): continue
@@ -130,12 +132,24 @@ static func modern(what: Dictionary) -> void:
 		state.nest = kept
 
 func found_style(id: String) -> void:
-	if id not in styles: styles.append(id)
+	if id in styles: return
+	styles.append(id)
+	mark("style:" + id)
+
+func mark(what: String) -> void:
+	if what not in fresh: fresh.append(what)
+
+func saw(what: String) -> void:
+	## Everything that begins with this has been looked at.
+	fresh = fresh.filter(func(x): return not x.begins_with(what))
+
+func any_new(what: String) -> bool:
+	return fresh.any(func(x): return x.begins_with(what))
 
 func write() -> void:
 	stamp = int(Time.get_unix_time_from_system())
 	put(file_of(slot), {stamp = stamp, played = played, run = Marshalls.variant_to_base64(run) if run else "", arts = arts, hub = hub, echoes = echoes,
-		best_floor = best_floor, runs = runs, scores = scores, relics_seen = relics_seen, secrets = secrets, learned = learned, wins = wins, feats = feats, tally = tally, met = met, styles = styles, look = look})
+		best_floor = best_floor, runs = runs, scores = scores, relics_seen = relics_seen, secrets = secrets, learned = learned, wins = wins, feats = feats, tally = tally, met = met, styles = styles, fresh = fresh, look = look})
 
 func best_score() -> int:
 	return int(scores[0].score) if scores else 0
