@@ -380,6 +380,34 @@ func faces() -> void:
 		shown.append(make.call(look, (i - 3) * 0.95, 0.05, PI + 0.4, i < 6))
 	await wait(0.3); await snap("face_6")
 
+func rugged() -> void:
+	## The short haircuts, the faces, the beards and the builds.
+	begin(); p.hurt_safe = 9999.0; game.hud.visible = false; game.region = 1
+	game.new_world(false, true); game.arena.blocks = []; game.enemies = []; game.pickups = []
+	var Doll = load("res://scripts/doll.gd")
+	var cam := Camera3D.new(); cam.fov = 30.0; game.add_child(cam); cam.make_current(); p.position = Vector3(0, 0.05, 30)
+	var shown := []
+	for page in 9:
+		for d in shown: d.queue_free()
+		shown = []
+		for i in 6:
+			var look: Dictionary = game.save.look.duplicate()
+			look.hair_color = [8, 0, 2, 13, 11, 3][i]; look.skin = [0, 3, 5, 2, 1, 6][i]; look.eyes = i
+			if page < 4: look.hair = 14 + mini(10, i + 6 * (page % 2)); look.face = [1, 2, 0][i % 3]; look.build = i % 3
+			elif page < 6: look.beard = 1 + (i + 6 * (page - 4)) % 7; look.face = (i + page) % 4; look.hair = [14, 16, 17, 23, 19, 15][i]; look.build = 1
+			elif page == 6: look.face = i % 4; look.hair = 19 if i < 4 else 0; look.build = 0; look.skin = 0; look.hair_color = 8
+			elif page == 7: look.hair = 14 + i; look.face = 1; look.beard = i
+			else: look.build = i % 3; look.face = 1; look.hair = [14, 16, 0][i % 3]; look.beard = 1 if i < 3 else 0
+			var d = Doll.new(); game.add_child(d)
+			var gear := {weapon = D.make_item(5, 1.0, "weapon", 0, "longsword", 2)}
+			if page == 7: gear.helm = D.make_item(5, 1.0, "helm", 1); gear.helm.style = D.SETS.keys()[i]
+			if page == 8 and i > 2: gear.chest = D.make_item(5, 1.0, "chest", 1); gear.chest.style = D.SETS.keys()[i]
+			d.dress(gear, look); d.position = Vector3((i - 2.5) * 0.72, 0.05, 0); d.rotation.y = PI + (2.6 if page in [2, 3] else 0.45 if i % 2 else 0.1); shown.append(d)
+		await wait(0.3)
+		if page < 8: cam.look_at_from_position(Vector3(0, 1.66, 4.6), Vector3(0, 1.6, 0))
+		else: cam.look_at_from_position(Vector3(0, 1.2, 6.0), Vector3(0, 0.95, 0))
+		await snap("r_%d" % page)
+
 func shrines() -> void:
 	## Prices, the forge, chests, and the soft effects.
 	begin(); p.hurt_safe = 9999.0; game.region = 7; game.floor_number = 8

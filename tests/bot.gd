@@ -1359,7 +1359,7 @@ func pages() -> void:
 	for at in titles:
 		for b in game.menus.page_items(): if b is Button and b.look == "button" and b.position == at: b.pressed.emit(); break
 		await ticks(1)
-	check(game.save.look.hair == 1 and game.save.look.helm != "", "the wardrobe changes your look")
+	check(game.save.look.hair != 0 and game.save.look.beard == 1 and game.save.look.helm != "", "the wardrobe changes your look")
 	game.menus.tab.sheet = "bag"
 	game.set_mode("play")
 	p.set_view(true); await fresh(); var foe = tough(Vector3(0, 0, -2)); await ticks(2); await swing()

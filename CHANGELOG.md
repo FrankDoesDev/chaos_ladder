@@ -4,6 +4,16 @@ Newest first. Every version is a git tag: `git checkout v0.4.0` brings that vers
 `git switch -` goes back to where you were. Versions before 0.5.0 were rebuilt from snapshots without
 their pictures, fonts and sounds, so they are for reading, not for playing.
 
+## v0.13.1 - Masculine looks (2027-01-01)
+Asked for: more masculine haircuts and such, because the hero had drifted from androgynous to feminine.
+- **The cause**: every haircut, even the short ones, had long strands down to the chin, and the face had gained
+  lashes, blush and a pointed chin. Short haircuts lost those strands.
+- **Faces**: Even (the new default, plain and androgynous), Sharp, Square, and Soft, which is the old one.
+- **Eleven short haircuts**: undercut, crew cut, side part, combed back, mohawk, tousled, warrior's tail, locs,
+  flat top, shaved, layered. 25 in all, shown from short to long.
+- **Seven beards**: stubble, moustache, goatee, short, full, braided, sideburns. They fit every face.
+- **Builds**: Medium (the new default, shoulders a little wider), Broad, and Slim, which is the old one. Armor grows with you.
+
 ## v0.13.0 - Playtest notes (2027-01-01)
 Asked for, after a playtest: chests that do not flicker, powers on the buttons you like, enemies that
 resist being thrown, clear forge uses and prices, text that fits, softer effects, marks on new things, a
