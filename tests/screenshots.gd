@@ -209,6 +209,30 @@ func rooms() -> void:
 			p.position = r.center + Vector3(0, 34, 14); p.head.rotation.x = -1.2; await wait(0.2); await snap("v%02d_up" % n)
 			n += 1
 
+func front_page() -> void:
+	## The pictures of the README: fights, the ladders, the roof, the character page.
+	game.hud.pad = false
+	var n := 0
+	for x in [[3, 0, "katana", ["husk", "skitter", "husk", "hexer"], false], [9, 1, "greatsword", ["crab", "husk", "crane", "skitter"], true], [13, 2, "longsword", ["brute", "toad", "dancer", "skitter"], false], [17, 3, "scythe", ["jar", "dancer", "bulwark", "wisp"], true], [12, 5, "glaive", ["crane", "scarecrow", "skitter", "husk"], true], [16, 6, "rapier", ["heron", "toad", "crab", "husk"], false]]:
+		begin(); p.hurt_safe = 9999.0; game.save.met = D.ENEMIES.keys()
+		game.floor_number = x[0]; game.changes = []; game.load_floor(); game.hud.title_life = 0.0
+		p.equip(D.make_item(x[0], 2.0, "weapon", 3, x[2], 1)); var style: String = D.SETS.keys()[x[1] % D.SETS.size()]
+		for slot in D.STYLED: var it = D.make_item(x[0], 1.0, slot, 2); it.style = style; p.equip(it)
+		p.powers[1] = {id = "frost_nova", level = 2, wait = 0.0, runes = []}; p.powers[2] = {id = "gale", level = 1, wait = 0.0, runes = []}
+		for id in ["whetstone", "fang", "drum", "clover"]: p.relics[id] = 2
+		p.gold = 60 + 40 * x[0]; p.refresh(); p.hp = p.max_hp * 0.8; p.third = x[4]
+		var r = game.arena.rooms.filter(func(a): return a.kind in ["fight", "exit"])[0]
+		r.state = "done"; var c: Vector3 = r.center
+		look_from(c + Vector3(0, 0.1, r.d * 0.9), c + Vector3(0, 1.2, 0)); p.set_process(true)
+		for i in x[3].size():
+			var e = game.spawn_enemy(x[3][i], c + Vector3((i - 1.5) * 2.1, 0.05, r.d * 0.9 - 3.6 - 1.3 * (i % 2)))
+			e.hp = 1e6; e.max_hp = 1e6
+		await wait(1.1)
+		for k in 3:
+			p.press_attack(); p.holding = false; await wait(0.13 + 0.05 * k); await snap("fp_%d_%d" % [n, k]); await wait(0.3)
+		p.third = false; n += 1
+	game.go_to_hub(); game.set_mode("title"); await wait(1.0); await snap("fp_title")
+
 func foes() -> void:
 	## Every enemy up close, from the front and a little from the side.
 	begin(); p.hurt_safe = 9999.0; game.hud.visible = false
