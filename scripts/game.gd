@@ -614,6 +614,23 @@ func enter_room(r: Dictionary) -> void:
 	elif r.kind == "boss": hud.banner(D.ENEMIES[r.waves[0][0]].name.to_upper(), "Guards the way up", "")
 	elif r.kind == "exit": hud.banner("THE WAY UP", "Win here and the ladders come down", "")
 
+func fetch_lost() -> void:
+	## Once a second. Whoever cannot walk to you for a while is brought back into the fight, or a door
+	## could stay locked for ever.
+	if room == null: return
+	var map := get_world_3d().navigation_map
+	for e in enemies:
+		if e.dead or e.flees or e.info.get("fixed", false) or e.state not in ["chase", "rest"]: continue
+		var path := NavigationServer3D.map_get_path(map, e.position, player.position, true)
+		var lost: bool = arena.room_at(e.position) != room or path.is_empty() or Vector2(path[-1].x - player.position.x, path[-1].z - player.position.z).length() > 3.0
+		e.astray = e.astray + 1 if lost and player.is_on_floor() else 0
+		if e.astray < 7: continue
+		e.astray = 0
+		fx.burst(e.middle(), Color(0.5, 0.4, 0.7), 10, 3.0)
+		e.position = arena.free_spot(5.0, player.position, room)
+		e.velocity = Vector3.ZERO
+		fx.burst(e.middle(), Color(0.5, 0.4, 0.7), 10, 3.0)
+
 func watch_room(dt: float) -> void:
 	arena.player_at = player.position
 	var here = arena.room_at(player.position)
@@ -1082,6 +1099,7 @@ func _physics_process(dt: float) -> void:
 	feat_wait -= dt
 	if feat_wait <= 0.0:
 		feat_wait = 1.0
+		fetch_lost()
 		look_for_feats()
 	for d in delayed.duplicate():
 		d.time -= dt

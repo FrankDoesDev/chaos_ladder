@@ -320,3 +320,52 @@ sounds/source/nose.ogg,nose (80 CC0 creature SFX),rubberduck,CC0 1.0,https://ope
 sounds/source/ooh.ogg,ooh (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
 sounds/source/weird_03.ogg,weird_03 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
 sounds/source/weird_04.ogg,weird_04 (80 CC0 creature SFX),rubberduck,CC0 1.0,https://opengameart.org/content/80-cc0-creature-sfx,2026-12-29,USED,sound effects,mixed by sounds/build.py into assets/sounds
+assets/models/r_button.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_acorn.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_snail.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_shell.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_coin.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_compass.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_magnet.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_chalk.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_bread.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_spoon.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_foxfire.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_bell.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_toad.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_match.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_pepper.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_bees.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_bone.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_sock.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_lantern.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_frog.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_squid.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_mitt.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_anchor.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_fish.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_snake.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_comet.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_trophy.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_spring.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_royal_fork.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_third_eye.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_cup.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_abacus.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_riceball.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_thimble.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_hermit.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_map.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_mushroom.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_sandals.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_lost.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_hour.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_book.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_nerve.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_star.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_third_coin.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_wild_soul.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_debt.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_deep_sea.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/r_marble.glb,Relic merged into another in 0.12.0,made for this project,own work,art/pipeline,2026-12-29,UNUSED,-,kept in case it returns
+assets/models/wright.glb,The Ladderwright,made for this project,own work,art/pipeline/roof.py,2026-12-30,USED,boss of the roof,built by Blender scripts

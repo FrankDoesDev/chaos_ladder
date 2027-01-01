@@ -20,7 +20,8 @@ ladders that start simple.
 - **Feats**: 17 deeds that put new relics, weapons and omens into the tower for good.
 - **Balance**: relics that repeat a cut counted your bonuses twice; no longer. Bosses brace against huge
   bursts and cannot be kept off balance for a whole fight.
-- **Known problem**: in rare cases a test climb stands still on its way to the exit room. See BACKLOG.
+- **A download** for Windows: `release/build.sh` makes it, with credits and licenses inside.
+- **No locked doors for ever**: an enemy that cannot walk to you for seven seconds is brought back into the fight.
 
 ## v0.11.0 - The deep floors (2026-12-30)
 Asked for: no more items scrapped by accident, hands that really hold weapons, nothing clipping through

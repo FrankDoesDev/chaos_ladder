@@ -59,6 +59,7 @@ var goal_from := Vector3.ZERO
 var mark: MeshInstance3D        # shows where, on the floor
 var cuts_left := 0              # of a dance
 var risen := false              # has used up its second life
+var astray := 0   # seconds without a way to the player
 var steady := 0.0   # bosses: how long they cannot be knocked off balance again
 var braced := 0.0   # bosses: how much of its health it lost just now
 var warded := 0.0               # seconds of protection by a chanter

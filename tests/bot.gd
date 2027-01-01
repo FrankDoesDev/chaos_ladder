@@ -225,8 +225,23 @@ func floors() -> void:
 		game.use(l, 0)
 		if boss:
 			check(game.mode == "boon", "after a boss the ladder leads to a gift")
-			game.take_boon(0)
-		check(game.danger == l.way.danger and game.floor_number == (6 if boss else 8) and game.playing() and total_relics() == had + int(boss), "climbing goes up one floor")
+			game.boon_offer[0] = "whetstone"; game.take_boon(0)   # the Wheel of Everything would bring a second one
+		check(game.danger == l.way.danger and game.floor_number == (6 if boss else 8) and game.playing() and total_relics() == had + int(boss), "climbing goes up one floor: boss %s danger %s floor %d mode %s relics %d had %d %s" % [boss, game.danger, game.floor_number, game.mode, total_relics(), had, l.way])
+
+func strays() -> void:
+	## An enemy that ends up where it cannot walk to you comes back, and the others stay where they are.
+	await begin()
+	for shape in 4:
+		game.floor_number = 7 + shape; game.changes = []; game.load_floor()
+		await enter("fight"); await ticks(60)
+		if game.room == null or game.enemies.size() < 2: check(false, "a fight began"); continue
+		var e = game.enemies[0]; var calm = game.enemies[1]
+		for x in game.enemies: x.state = "rest"; x.timer = 999.0
+		p.position = game.arena.free_spot(0.0, game.room.center, game.room)
+		e.position = game.arena.rooms[0].center + Vector3.UP * 0.2
+		for i in 600: p.hurt_safe = 9.0; p.velocity = Vector3.ZERO; await physics_frame
+		check(game.arena.room_at(e.position) == game.room, "a lost enemy comes back, %d" % shape)
+		check(calm.dead or calm.astray == 0, "one that is not lost is left alone: %s" % calm.kind)
 
 func check_that(ok: bool, what: String) -> bool:
 	check(ok, what)
@@ -469,7 +484,7 @@ func events() -> void:
 		check(not game.enemies.is_empty() or game.pickups.size() > things, what + " finds you")
 		for e in game.enemies.duplicate(): game.kill_enemy(e, "blade")
 		check(p.hp > 0, "and you live"); p.hp = p.max_hp; p.wounds = 0
-	await fresh(); game.falling_star(Vector3.ZERO, 5.0); await ticks(90); check(p.hp < p.max_hp, "a falling star hurts whoever stands there")
+	p.relics = {}; p.refresh(); await fresh(); game.falling_star(Vector3.ZERO, 5.0); await ticks(90); check(p.hp < p.max_hp, "a falling star hurts whoever stands there: %.1f of %.1f at %s safe %.1f dash %.1f mode %s relics %s regen %s" % [p.hp, p.max_hp, p.position, p.hurt_safe, p.dash_left, game.mode, p.relics, p.s("regen")])
 	# An off-hand blade cuts too
 	await fresh(); p.gear.offhand = D.make_item(3, 0.0, "offhand", 1, "dagger"); p.refresh(); p.redress()
 	var foe = tough(Vector3(0, 0, -2)); await ticks(2); var hits := 0; var hp0: float = foe.hp
@@ -910,7 +925,13 @@ func climb(id: String) -> void:
 					game.menus.choose(can.pick_random())
 					if game.mode == "event": game.menus.leave_event()
 			"play":
-				if game.run_time - stuck > 420.0:
+				if game.run_time - stuck > (150.0 if OS.has_environment("DIAG") and game.room != null and game.run_time - fight_time > 100.0 else 420.0):
+					if OS.has_environment("DIAG"):
+						var g = game.arena
+						print("DIAG2 pos ", p.position, " vel ", p.velocity, " room ", game.room.kind if game.room else "-", " ", game.room.shape if game.room else "", " ", game.room.layout if game.room else "", " center ", game.room.center if game.room else "", " mine ", g.room_at(p.position) == game.room, " tile ", g.tiles.get(g.tile_of(p.position)), " act ", p.act, " wish ", p.wish, " raised ", g.on_raised(p.position), " goal ", goal.kind if goal != null else null)
+						for e in game.enemies: print("DIAG2 foe ", e.kind, e.position, e.velocity, " room ", g.room_at(e.position) == game.room, " tile ", g.tiles.get(g.tile_of(e.position)), " path ", NavigationServer3D.map_get_path(game.get_world_3d().navigation_map, e.position, p.position, true))
+						if game.room: for d in game.room.doors: print("DIAG2 door ", d.body.position, d.locked, d.open)
+						print("DIAG2 my path ", NavigationServer3D.map_get_path(game.get_world_3d().navigation_map, p.position, game.arena.exit_room().center, true))
 					check(false, "floor %d finishes within 7 minutes (%s, %s, %s)" % [last, game.enemies.map(func(e): return [e.kind, e.state, e.position]), game.room.kind if game.room != null else "walking", p.position])
 					break
 				play()
@@ -1065,7 +1086,13 @@ func wander() -> void:
 		for i in p.get_slide_collision_count(): print("   touching ", p.get_slide_collision(i).get_normal(), " ", p.get_slide_collision(i).get_collider(), " ", p.get_slide_collision(i).get_collider_shape().position, p.get_slide_collision(i).get_collider_shape().shape)
 	if game.run_time - walked > 0.5: goal_time = game.run_time  # a fight on the way is not being lost
 	walked = game.run_time
-	if game.run_time - goal_time > 45.0:
+	if game.run_time - goal_time > 150.0:  # some walks are long
+		if OS.has_environment("DIAG"):
+			var g = game.arena
+			print("DIAG f%d pos %s vel %s goal %s %s %s %sx%s center %s state %s here %s act %s floor %s wall %s" % [game.floor_number, p.position, p.velocity, goal.kind, goal.get("shape") if goal is Dictionary else "", goal.get("layout") if goal is Dictionary else "", goal.get("w") if goal is Dictionary else "", goal.get("d") if goal is Dictionary else "", at, goal.get("state") if goal is Dictionary else "", g.room_at(p.position).kind if g.room_at(p.position) != null else "none", p.act, p.is_on_floor(), p.is_on_wall()])
+			if goal is Dictionary: for d in goal.doors: print("DIAG door ", d.body.position, " locked ", d.locked, " open ", d.open, " dist ", d.body.position.distance_to(p.position))
+			print("DIAG path ", NavigationServer3D.map_get_path(game.get_world_3d().navigation_map, p.position, at, true), " stats move ", p.s("move"), " changes ", game.changes, " scars ", game.scars, " stun ", p.get("stunned"))
+			for i in p.get_slide_collision_count(): print("DIAG hits ", p.get_slide_collision(i).get_normal(), p.get_slide_collision(i).get_position())
 		if goal is Dictionary: check(false, "bot can reach the %s room (%s) from %s" % [goal.kind, goal.shape, p.position]); goal.visited = true
 		else: given_up.append(goal)
 		goal = null

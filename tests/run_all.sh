@@ -6,7 +6,7 @@ G="$1"; SEED="${2:-1}"; OUT="$(mktemp -d)"
 BAD="$(timeout 30 "$G" --headless --path . --check-only --script res://scripts/game.gd 2>&1 | grep -A1 'SCRIPT ERROR')"
 [ -n "$BAD" ] && { echo "$BAD"; exit 1; }
 go() { timeout 58 "$G" --headless --fixed-fps 60 --path . --script res://tests/bot.gd -- "$@" > "$OUT/$3_$2_$4.log" 2>&1 || echo "exit $? : $*"; }
-for part in rules moves loot wild events kin foes1 foes2 foes3 charms unlocks saves music floors still pound secrets threats holds roof; do go "$SEED" longsword 1 $part & done
+for part in rules moves loot wild events kin foes1 foes2 foes3 charms unlocks saves music floors still pound secrets threats holds roof strays; do go "$SEED" longsword 1 $part & done
 for t in input pad; do
 	(timeout 50 "$G" --headless --fixed-fps 60 --path . --script res://tests/$t.gd > "$OUT/$t.log" 2>&1 || echo "$t checks failed") &
 done
