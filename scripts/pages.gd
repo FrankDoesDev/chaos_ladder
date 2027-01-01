@@ -204,3 +204,182 @@ static func laws(m) -> void:
 				Ui.text(c, Vector2(46, i * gap + 42), "%s. %s" % [l[2], l[3]], 15, Ui.PARCHMENT, null, 0, 780)
 			else: Ui.text(c, Vector2(46, i * gap + 22), l[0], 18, tint, Ui.cinzel)
 		if choices.is_empty(): Ui.text(c, Vector2(416, 460), "You may break another after the next boss", 15, Ui.DIM, null, 1))
+
+# --- The character ---
+
+const Stacks := preload("res://scripts/stacks.gd")
+const Wild := preload("res://scripts/wild.gd")
+const Feats := preload("res://scripts/feats.gd")
+const PARTS := [["stats", "Stats"], ["effects", "Effects"], ["now", "This climb"]]
+
+static func pc(v: float) -> String:
+	return "%d%%" % roundi(v * 100.0)
+
+static func stat_rows(game) -> Array:
+	## [group, icon, name, value, what it means, the keys it is made of]
+	var p = game.player
+	var armor := maxf(0.0, p.s("armor"))
+	var less: float = armor / (armor + 60.0 + 12.0 * game.floor_number)
+	return [
+		["Staying alive", "health", "Health", "%d of %d" % [ceilf(p.hp), roundi(p.max_hp)], "You fall when it is gone. %d of it is wounded: only flasks, life orbs, bosses and ladders bring that back." % roundi(p.wounds), ["health", "health_pct", "health_cut", "r_tooth"]],
+		["Staying alive", "armor", "Armor", str(roundi(armor)), "Every hit takes %s less on this floor. Higher up you need more armor for the same." % pc(less), ["armor"]],
+		["Staying alive", "flask", "Flasks", str(p.flasks), "One flask heals %d, wounds too." % roundi(p.max_hp * 0.4 * maxf(0.2, 1.0 + p.s("flask"))), ["flask", "flasks"]],
+		["Staying alive", "mend", "Health a second", Stacks.num(p.s("regen")), "Comes back by itself, all the time. Not what is wounded.", ["regen"]],
+		["Staying alive", "leech", "Life steal", "%s%%" % String.num(p.s("leech") * 100.0, 1), "This part of the damage of your cuts heals you.", ["leech"]],
+		["Staying alive", "thorn_ring", "Damage returned", pc(p.s("thorns")), "Whoever hits you takes this much of one of your cuts.", ["thorns"]],
+		["Staying alive", "parry", "Parry timing", "+" + pc(p.s("parry")) if p.s("parry") >= 0 else pc(p.s("parry")), "You have %s seconds to parry after you raise your guard." % String.num(p.PARRY_TIME * (1.0 + p.s("parry")), 2), ["parry"]],
+		["Moving", "move", "Move speed", pc(maxf(0.4, 1.0 + p.s("move"))), "100% is an ordinary run.", ["move"]],
+		["Moving", "footwork", "Dashes", str(int(p.max_dashes())), "How often you can dash before you have to wait. A dash through an attack avoids it.", ["more_dash"]],
+		["Moving", "low_gravity", "Jumps", str(2 + int(p.s("triple_jump") + p.s("air_jump"))), "The first from the ground, the others in the air.", ["air_jump", "triple_jump"]],
+		["Finding things", "golden", "Gold found", pc(1.0 + p.s("gold")), "You hold %d gold." % p.gold, ["gold"]],
+		["Finding things", "luck", "Luck", pc(game.luck()), "Makes rarer things more likely. Every floor adds 3%, every skull of a ladder 18%.", ["luck"]],
+		["Finding things", "nerve", "Score multiplier", "x%s" % String.num(game.nerve, 2), "Also called Nerve. Dangerous ladders raise it, and it multiplies everything you score.", []],
+		["Cutting", "damage", "Damage of a cut", str(roundi(p.cut_power())), "Your %s alone does %d. Everything else adds %s." % [p.weapon().name.to_lower(), roundi(p.weapon_damage()), pc(p.s("damage") + p.might())], ["damage", "r_mask", "r_purse", "r_tooth", "r_fish", "gold_blade", "flow", "last_stand", "rooted", "gallop", "glass_heart", "air_king"]],
+		["Cutting", "speed", "Attack speed", pc(1.0 + p.s("speed")), "100% is how fast this weapon swings by itself.", ["speed"]],
+		["Cutting", "crit", "Critical hits", pc(0.05 + p.s("crit")), "How many of your hits are critical ones. Everybody begins with 5%.", ["crit"]],
+		["Cutting", "crit_damage", "Critical damage", "x%s" % String.num(1.6 + p.s("crit_damage"), 2), "A critical hit does this many times the damage.", ["crit_damage"]],
+		["Cutting", "guard", "Knocking off balance", pc(1.0 + p.s("stagger")), "How hard your hits shake enemies. Shaken enough they stagger, and take 35% more.", ["stagger"]],
+		["Cutting", "proud", "To fierce foes and bosses", "+" + pc(p.s("slayer")), "More damage to the big ones.", ["slayer"]],
+		["Cutting", "blade", "To unhurt enemies", "+" + pc(p.s("opener")), "More damage while an enemy is at full health.", ["opener"]],
+		["Powers and friends", "spell", "Power damage", str(roundi(p.magic_power())), "What powers are measured by. It grows with the level of your weapon, and %s come on top." % pc(p.s("spell") + (p.s("damage") + p.might()) * 0.4), ["spell"]],
+		["Powers and friends", "mana", "Mana", "%d of %d" % [p.mana, p.max_mana], "Powers cost mana.", ["mana"]],
+		["Powers and friends", "focus", "Mana a second", String.num(4.0 * (1.0 + p.s("mana_regen")), 1), "How fast mana comes back.", ["mana_regen"]],
+		["Powers and friends", "cooldown", "Powers ready sooner", pc(p.s("cooldown")), "The wait after a power is this much shorter.", ["cooldown"]],
+		["Powers and friends", "area", "Size of effects", pc(1.0 + p.s("area")), "Explosions, powers and rings. Your cuts reach a little further too.", ["area"]],
+		["Powers and friends", "summon", "Summon damage", pc(1.0 + p.s("summon")), "Wolves, golems, flying blades.", ["summon"]],
+	]
+
+static func amount(key: String, v: float) -> String:
+	if D.STATS.has(key): return ("+" if v >= 0 else "") + (("%s%%" % String.num(v * 100.0, 1 if absf(v) < 0.0995 and absf(v * 100.0 - roundf(v * 100.0)) > 0.04 else 0)) if D.STATS[key][1] else Stacks.num(v))
+	return ("-" + pc(v)) if key == "health_cut" else "%+d" % int(v) if key in ["more_dash", "air_jump", "triple_jump", "flasks"] else ""
+
+static func effect_words(game, key: String) -> String:
+	## What something that is not a plain number does, or "".
+	var said: String = Stacks.effect(key, game.player.s(key))
+	if said != "": return said.left(1).to_upper() + said.substr(1)
+	for u in D.UNIQUES: if u[0] == key: return u[2]
+	for t in D.TECHNIQUES: if t[4] == key: return t[3]
+	return {heavy = "Every blow of your weapon is heavy", rune_wave = "The last cut of every row throws a blade wave", r_egg = "Something hatches soon"}.get(key, "")
+
+static func now_rows(game) -> Array:
+	## [icon, name, text, color]
+	var out := []
+	if game.omen != "o_clear": out.append([game.omen, "Omen: " + Wild.OMENS[game.omen].name, Wild.OMENS[game.omen].text + ". For the whole climb.", Ui.ECHO.lightened(0.2)])
+	if game.danger > 0: out.append(["skull", "%d skull%s on this floor" % [game.danger, "" if game.danger == 1 else "s"], "Enemies hit %d%% harder and last %d%% longer. Loot is better." % [game.danger * 12, game.danger * 18], Color(1, 0.5, 0.45)])
+	for id in game.changes: out.append([id, D.CHANGES[id].name, D.CHANGES[id].text + ". Only on this floor.", Color(1, 0.8, 0.55)])
+	for id in game.pains: out.append([id, D.CHANGES[id].name + ", for good", D.CHANGES[id].text + ". The endless climb never takes it back.", Color(1, 0.45, 0.4)])
+	for id in game.scars: out.append(["cursed", "Scar: " + Wild.SCARS[id].name, Wild.SCARS[id].text + ". For the whole climb.", Color(1, 0.5, 0.45)])
+	if game.gifts_of_run: out.append(["boon", "Gifts and prices", ", ".join(D.describe(game.gifts_of_run)) + ". From strangers and ladders, for the whole climb.", Ui.BRIGHT])
+	for id in S.ORDER: if game.deep.has(id): out.append([S.LIST[id].art, S.LIST[id].name, S.LIST[id].text, S.LIST[id].color])
+	if game.endless: out.append(["skull", "The Endless Suffering", "Everybody here has 60% more health and hits 35% harder, on top of the floor. Every fifth floor adds a curse for good.", Color(1, 0.3, 0.3)])
+	return out
+
+static func character(m) -> Control:
+	var game = m.game
+	var p = game.player
+	var from: Array = p.sources()
+	m.panel(Rect2(40, 84, 800, 588), "")
+	var first: Button = null
+	for i in PARTS.size():
+		var id: String = PARTS[i][0]
+		var b: Button = m.slab("button", Rect2(58 + i * 258, 98, 248, 40), {title = PARTS[i][1], picked = m.part == id, tint = Ui.BRIGHT}, func(): m.part = id; m.effect_page = 0; game.fx.sound("page"); m.again())
+		if m.part == id:
+			first = b
+			m.paint(Rect2(58 + i * 258, 98, 248, 46), func(c): c.draw_rect(Rect2(30, 42, 188, 3), Ui.BRIGHT))
+	match m.part:
+		"stats":
+			var at := [150.0, 150.0]
+			var was := ""
+			for row in stat_rows(game):
+				var side := int(row[0] in ["Cutting", "Powers and friends"])
+				if row[0] != was:
+					was = row[0]
+					var y: float = at[side]
+					m.paint(Rect2(60 + side * 390, y, 370, 34), func(c): Ui.text(c, Vector2(8, 24), row[0], 17, Ui.GOLD.lightened(0.25), Ui.cinzel); c.draw_line(Vector2(8, 31), Vector2(362, 31), Color(Ui.GOLD, 0.4), 1.0))
+					at[side] += 36.0
+				m.slab("line", Rect2(60 + side * 390, at[side], 370, 30), {art = row[1], title = row[2], level_text = row[3], tint = Ui.BRIGHT, info = {stat = row, from = from}})
+				at[side] += 31.5
+		"effects":
+			var rows := []
+			for key in p.stats:
+				if D.STATS.has(key) or absf(p.stats[key]) < 0.001 or key.begins_with("e_") or key.begins_with("w_") or key in ["health_cut", "flasks"]: continue
+				var words := effect_words(game, key)
+				var who: Array = from.filter(func(x): return absf(x[2].get(key, 0.0)) > 0.0)
+				if words != "" and who: rows.append([words, who, key])
+			list(m, rows.size(), func(i, r): m.slab("line", r, {art = rows[i][1][0][1], title = rows[i][0], tint = Ui.BRIGHT, info = {effect = rows[i][0], from = rows[i][1], key = rows[i][2]}}),
+				"Relics, legendary gear, sets and techniques show up here once you have some.")
+		"now":
+			var rows := now_rows(game)
+			list(m, rows.size(), func(i, r): m.slab("line", r, {art = rows[i][0], title = rows[i][1], tint = rows[i][3], info = {now = rows[i]}}), "Nothing out of the ordinary is going on.")
+	m.panel(Rect2(856, 84, 384, 588), "")
+	m.paint(Rect2(856, 84, 384, 588), func(c): told(c, m.hot.info if is_instance_valid(m.hot) and m.hot != null else null, p))
+	m.hints([[game.hud.names.confirm, "Choose a part"], [game.hud.names.sheet, "Back to the climb"]])
+	return first
+
+static func list(m, count: int, make: Callable, none: String) -> void:
+	const ROWS := 13
+	var pages := maxi(1, ceili(count / float(ROWS)))
+	m.effect_page = posmod(m.effect_page, pages)
+	if count == 0: m.paint(Rect2(60, 300, 760, 60), func(c): Ui.text(c, Vector2(380, 30), none, 18, Ui.DIM, null, 1, 720))
+	for i in range(m.effect_page * ROWS, mini(count, (m.effect_page + 1) * ROWS)): make.call(i, Rect2(60, 154 + (i % ROWS) * 35, 760, 32))
+	if pages > 1: m.slab("button", Rect2(310, 620, 260, 40), {title = "More, page %d of %d" % [m.effect_page + 1, pages]}, func(): m.effect_page += 1; m.game.fx.sound("page"); m.again())
+
+static func told(c: CanvasItem, what, p) -> void:
+	## Where a number comes from.
+	const W := 384.0
+	if not what is Dictionary:
+		Ui.wrap(c, Vector2(34, 200), "Select a line to see what it means and where it comes from.", W - 68, 18, Ui.DIM, true)
+		return
+	var y := 0.0
+	var rows := []   # [icon, name, amount]
+	if what.has("stat"):
+		var s: Array = what.stat
+		Ui.medallion(c, Vector2(W / 2, 62), 32, s[1], Ui.BRIGHT)
+		Ui.text(c, Vector2(W / 2, 126), s[2], 21, Ui.PARCHMENT, Ui.cinzel, 1, W - 40)
+		Ui.text(c, Vector2(W / 2, 160), s[3], 28, Ui.BRIGHT, Ui.cinzel, 1)
+		y = 176 + Ui.wrap(c, Vector2(26, 172), s[4], W - 52, 16, Ui.PARCHMENT, true)
+		for x in what.from:
+			var words := s[5].map(func(k): return "" if absf(x[2].get(k, 0.0)) < 0.0005 else amount(k, x[2][k]) if amount(k, x[2][k]) != "" else "sometimes").filter(func(w): return w != "") as Array
+			if words: rows.append([x[1], x[0], ", ".join(words)])
+		for k in s[5]:
+			if D.SOFT.has(k) and p.stats.get(k, 0.0) - p.s(k) > 0.006 * (1.0 if D.STATS[k][1] else 100.0):
+				y += Ui.wrap(c, Vector2(26, y + 4), "Together %s, counted as %s: a lot of one thing adds less." % [amount(k, p.stats[k]), amount(k, p.s(k))], W - 52, 15, Ui.DIM.lightened(0.2), true) + 4
+				break
+	elif what.has("effect"):
+		Ui.text(c, Vector2(W / 2, 50), "Effect", 19, Ui.GOLD.lightened(0.2), Ui.cinzel, 1)
+		y = 72 + Ui.wrap(c, Vector2(26, 68), what.effect, W - 52, 20, Ui.BRIGHT, true)
+		for x in what.from: rows.append([x[1], x[0], ""])
+	elif what.has("now"):
+		var n: Array = what.now
+		Ui.medallion(c, Vector2(W / 2, 70), 36, n[0], n[3])
+		Ui.text(c, Vector2(W / 2, 140), n[1], 20, n[3], Ui.cinzel, 1, W - 40)
+		Ui.wrap(c, Vector2(26, 160), n[2], W - 52, 18, Ui.PARCHMENT, true)
+		return
+	Ui.divider(c, Vector2(W / 2, y + 16), 150)
+	Ui.text(c, Vector2(W / 2, y + 42), "Comes from" if rows else "Nothing you have changes it", 15, Ui.DIM, null, 1)
+	y += 54
+	var gap := clampf((572.0 - y) / maxf(1, rows.size()), 15.0, 30.0)
+	for i in rows.size():
+		if y + gap > 580: break
+		var px := minf(24, gap - 1)
+		Ui.picture(c, rows[i][0], Rect2(24, y, px, px), Color.WHITE if rows[i][0].begins_with("@") else Ui.BRIGHT)
+		var room := Ui.width_of(rows[i][2], 15, Ui.bold)
+		Ui.text(c, Vector2(56, y + px * 0.75), rows[i][1], 15 if gap > 18 else 12, Ui.PARCHMENT, null, 0, W - 90 - room)
+		Ui.text(c, Vector2(W - 24, y + px * 0.75), rows[i][2], 15 if gap > 18 else 12, Color(1, 0.5, 0.45) if rows[i][2].begins_with("-") else Ui.GOOD, Ui.bold, 2)
+		y += gap
+
+# --- Feats ---
+
+static func feats(m) -> Control:
+	var save = m.game.save
+	m.panel(Rect2(60, 158, 1160, 512), "")
+	m.paint(Rect2(60, 158, 1160, 40), func(c): Ui.text(c, Vector2(580, 30), "Every deed puts something new into the tower, for all your climbs. %d of %d done" % [save.feats.size(), Feats.LIST.size()], 17, Ui.PARCHMENT, null, 1))
+	var first: Button = null
+	for i in Feats.LIST.size():
+		var id: String = Feats.LIST.keys()[i]
+		var f: Dictionary = Feats.LIST[id]
+		var done: bool = id in save.feats
+		var b: Button = m.slab("row", Rect2(78 + (i % 3) * 378, 204 + int(i / 3.0) * 77, 368, 70), {title = f.name, sub = f.text if not done else Feats.gift_words(id), art = Feats.gift_art(id), tint = Color.WHITE if done else Color(0.3, 0.27, 0.36),
+			level_text = "Done" if done else "%d / %d" % [Feats.progress(id, save), f.need] if f.need > 1 else ""})
+		if first == null: first = b
+	return first

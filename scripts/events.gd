@@ -24,9 +24,11 @@ const LIST := {  # what stands in the room, and what the page says
 	bridge = {name = "A Rope Into the Dark", art = "climb", text = "It hangs from a hole in the ceiling. It moves, as if somebody was already on it."},
 	# These have rooms of their own
 	campfire = {name = "A Quiet Fire", art = "rest", text = "Somebody left it burning. For a moment nothing is trying to kill you."},
+	home = {name = "The Way Home", art = "rest", text = "A small door, and behind it a lot of stairs. They all lead down. You can smell bread."},
+	suffering = {name = "The Endless Suffering", art = "void_orb", text = "It is the same tower. It has no roof this time. It takes everything you carry, and everybody in there is stronger than they were."},
 	wheel = {name = "The Wheel", art = "gamble", text = "Eight fields, and one of them is very small. It costs more every time."},
 }
-const OWN_ROOM := ["campfire", "wheel"]
+const OWN_ROOM := ["campfire", "wheel", "home", "suffering"]
 
 static func choice(title: String, sub: String, art: String, run: Callable, able := true) -> Dictionary:
 	return {title = title, sub = sub, art = art, run = run, able = able}
@@ -169,7 +171,7 @@ static func choices(g, id: String) -> Array:
 				choice("Give a relic", ("%s, for one of a better kind" % D.RELICS[lowest].name) if lowest != "" else "You have none", "relics", func():
 					var tier: int = mini(4, D.RELICS[lowest].rarity + 1)
 					p.add_relic(lowest, -1)
-					g.take_relic(D.RELICS.keys().filter(func(x): return D.RELICS[x].rarity == tier and not D.RELICS[x].has("fused") and not D.RELICS[x].has("pact")).pick_random())
+					g.take_relic(D.loose(tier).pick_random())
 					return "The knives turn it over, and give you something else.", lowest != "" and not D.RELICS[lowest].has("fused")),
 				choice("Give a finger's worth", "A scar for +14% damage for this climb", "blood", func(): var s: String = g.scar(); g.blessing({damage = 0.14}); return "It hardly hurts. You have: %s." % Wild.SCARS[s].name),
 				leave()]
@@ -198,6 +200,14 @@ static func choices(g, id: String) -> Array:
 					if randf() < 0.5: ambush(g, ["thief"]); return "A goblin lands on its bag, gets up and runs!"
 					ambush(g, g.pack(4)); return "Several somebodies."),
 				leave()]
+		"home":
+			return [
+				choice("Go home", "Your climb ends here, as a victory. It goes into the records", "rest", func(): g.go_home(); return ""),
+				leave("Look at the clouds a little longer")]
+		"suffering":
+			return [
+				leave("Step back"),
+				choice("Walk in", "Costs all relics, runes, powers, gear and gold. You keep what the five secrets taught you", "skull", func(): g.enter_endless(); return "")]
 		"campfire":
 			var out := [
 				choice("Sleep", "Heals most of your health, wounds too, and cleans off rust. You may be woken", "rest", func():
@@ -223,6 +233,6 @@ static func choices(g, id: String) -> Array:
 					if r < 0.8: hurt(g, 0.2); return "A fist on a spring. It costs you a fifth of your health."
 					if r < 0.88: var it: String = g.a_pact(); g.take_relic(it); return "A small black field. %s. You cannot give it back." % D.RELICS[it].name
 					if r < 0.97: relics(g, 0.5, 2); return "Three fine relics to choose from!"
-					g.take_relic(D.RELICS.keys().filter(func(x): return D.RELICS[x].rarity == 4 and not D.RELICS[x].has("fused")).pick_random()); return "THE SMALL FIELD. Bells ring. The wheel seems as surprised as you are.", p.gold >= ask),
+					g.take_relic(D.loose(4).pick_random()); return "THE SMALL FIELD. Bells ring. The wheel seems as surprised as you are.", p.gold >= ask),
 				leave("Stop while you are ahead")]
 	return [leave()]

@@ -37,4 +37,4 @@ func _physics_process(dt: float) -> void:
 	game.fx.sound("fire", 1.1, position)
 	game.blast(position, SIZE, game.player.magic_power() * 0.9, "echo", 2.0)
 	var gap: Vector3 = game.player.position - position
-	if Vector2(gap.x, gap.z).length() < SIZE and gap.y < 2.4: game.player.take_hit(13.0 * pow(1.15, game.floor_number - 1), position, false)
+	if Vector2(gap.x, gap.z).length() < SIZE and gap.y < 2.4: game.player.take_hit(13.0 * game.hardness(), position, false)

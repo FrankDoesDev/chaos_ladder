@@ -2,7 +2,7 @@ config_version=5
 
 [application]
 config/name="Chaos Ladder"
-config/version="0.11.0"
+config/version="0.12.0"
 config/icon="res://assets/brand/icon.png"
 boot_splash/bg_color=Color(0.082, 0.078, 0.122, 1)
 boot_splash/image="res://assets/brand/splash.png"

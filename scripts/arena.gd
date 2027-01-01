@@ -7,7 +7,7 @@ const Fx := preload("res://scripts/fx.gd")
 const Look := preload("res://scripts/look.gd")
 
 const TILE := 4.0
-const PITCH := 10         # tiles from one room's middle to the next
+const GAP := 3            # tiles between two rooms that stand side by side, at least
 const WALL := 6.0
 const DIRS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 const FIGHTS := ["fight", "elite", "exit", "boss", "trial", "miniboss"]
@@ -38,6 +38,8 @@ var plan_kind := ""  # how the rooms are strung together
 var secret := false  # doors do not say what is behind them
 var game             # vents need it
 var depth := 1
+var is_roof := false # the last floor: open sky, and one enormous room
+var raised := []     # {at, along, reach, broad}: stages with their ramps. Nothing is put there
 
 var floor_skin: Material
 var wall_skin: Material
@@ -45,8 +47,9 @@ var trim_skin: Material
 var dark_skin: Material
 var light_skin: Material
 
-func build(floor_number: int, boss: bool, dark: bool, region_index: int, hub := false) -> void:
-	region = D.REGIONS[region_index]
+func build(floor_number: int, boss: bool, dark: bool, region_index: int, hub := false, roof := false) -> void:
+	region = D.ROOF if roof else D.REGIONS[region_index]
+	is_roof = roof
 	depth = floor_number
 	solids = StaticBody3D.new()
 	solids.collision_layer = 1
@@ -57,23 +60,25 @@ func build(floor_number: int, boss: bool, dark: bool, region_index: int, hub := 
 	barrier.collision_mask = 0
 	add_child(barrier)
 	floor_skin = Fx.pattern(region.floor, region.floor2, region.floor2.lerp(region.ink, 0.45), region.pattern)
-	wall_skin = Fx.pattern(region.wall, region.wall.darkened(0.08), region.wall.lerp(region.ink, 0.3), [1, 4, 1, 2, 3, 0, 3, 5][region_index])
+	wall_skin = Fx.pattern(region.wall, region.wall.darkened(0.08), region.wall.lerp(region.ink, 0.3), [1, 4, 1, 2, 3, 0, 3, 5][region_index] if not roof else 1)
 	trim_skin = Fx.stone(region.accent)
 	dark_skin = Fx.stone(region.wall.lerp(region.ink, 0.55))
 	light_skin = Fx.glow(region.accent.lightened(0.25), 0.5 if dark else 1.4)
 	if hub: rooms = [new_room(Vector2i.ZERO, "start")]
+	elif roof: plan_roof()
 	else: plan(floor_number, boss)
 	shape_rooms(hub)
 	for r in rooms: raise_room(r)
 	for h in halls: raise_hall(h, dark)
 	for r in rooms: furnish(r, hub, dark)
-	backdrop()
+	if is_roof: above_the_clouds()
+	else: backdrop()
 	bake_paths()
 
 # --- Planning ---
 
 func new_room(slot: Vector2i, kind: String) -> Dictionary:
-	return {id = rooms.size(), slot = slot, kind = kind, center = Vector3.ZERO, y = 0.0, box = Rect2i(), tiles = [], links = [], state = "new", seen = false, doors = [], waves = [], shape = "", reward = ""}
+	return {id = rooms.size(), slot = slot, kind = kind, center = Vector3.ZERO, mid = Vector2i.ZERO, w = 5, d = 5, layout = "", y = 0.0, box = Rect2i(), tiles = [], links = [], state = "new", seen = false, doors = [], waves = [], shape = "", reward = ""}
 
 func link(a: int, b: int) -> void:
 	halls.append({a = a, b = b, shift = randi_range(-1, 1), tiles = [], from = Vector3.ZERO, to = Vector3.ZERO})
@@ -83,9 +88,16 @@ func link(a: int, b: int) -> void:
 func can_build(slot: Vector2i, taken: Dictionary) -> bool:
 	return not taken.has(slot) and absi(slot.x) <= 3 and slot.y <= 1 and slot.y >= -4
 
+func plan_roof() -> void:
+	## A landing, a last fire to sit by, and then the roof.
+	rooms = []
+	for x in [[Vector2i.ZERO, "start"], [Vector2i(-1, 0), "rest"], [Vector2i(1, 0), "shop"], [Vector2i(0, -1), "boss"]]: rooms.append(new_room(x[0], x[1]))
+	for i in [1, 2, 3]: link(0, i)
+	for h in halls: h.shift = 0
+
 func plan(floor_number: int, boss: bool) -> void:
 	## A few ways to string rooms together, so that floors differ in more than their colors.
-	var count := 7 if boss else 8 + mini(4, int(floor_number / 3.0)) + randi_range(0, 2)
+	var count := D.Pace.rooms(floor_number, boss)
 	plan_kind = "wander" if floor_number == 1 else ["wander", "spine", "ring", "star", "block", "snake"].pick_random()
 	var taken := {Vector2i.ZERO: 0}
 	rooms = [new_room(Vector2i.ZERO, "start")]
@@ -137,7 +149,7 @@ func plan(floor_number: int, boss: bool) -> void:
 	spots.shuffle()
 	others.shuffle()
 	spots.append_array(others)
-	var room_for := mini(special.size(), rooms.size() - 5)  # at least three fights remain
+	var room_for := mini(special.size(), rooms.size() - (4 if floor_number < 3 else 5))  # some fights always remain
 	for i in room_for: spots[i].kind = special[i]
 	if floor_number >= D.FROM.elite and not boss and randf() < 0.75:
 		var fights := rooms.filter(func(r): return r.kind == "fight")
@@ -161,58 +173,85 @@ func distances(from: int) -> Dictionary:
 				line.append(n)
 	return far
 
+func measure(r: Dictionary, hub: bool) -> void:
+	## How large a room is and what shape it has. Always an odd number of tiles, so that it has a middle.
+	var w: int = 5
+	var d: int = 5
+	var shape := "eight"
+	match r.kind:
+		"start", "treasure", "event", "shop", "rest", "gamble": w = [5, 5, 7].pick_random(); d = [5, 5, 7].pick_random()
+		"exit": w = [9, 11].pick_random(); d = 9; shape = "square"
+		"boss": w = 11 if depth < 20 else 13; d = w
+		"miniboss": w = 9; d = 9
+		"fight", "elite", "trial":
+			var sizes := [7, 9] if depth == 1 else [7, 9, 9, 11, 11, 13]
+			w = sizes.pick_random()
+			d = sizes.pick_random()
+			shape = ["square", "square", "eight", "eight", "cross", "bridge", "moat", "hall", "corner", "zigzag", "pits"].pick_random() if depth > 1 else ["square", "eight"].pick_random()
+			match shape:
+				"hall":
+					w = 5 + 2 * (randi() % 2)
+					d = [11, 13].pick_random()
+					if randf() < 0.5: var was := w; w = d; d = was
+				"moat": w = 11; d = 11
+				"bridge": w = mini(w, 9); d = mini(d, 9)
+				"corner", "zigzag": w = maxi(w, 9); d = maxi(d, 9)
+	if hub or is_roof and r.kind == "boss":
+		w = 9 if hub else 15
+		d = w
+	r.w = w
+	r.d = d
+	r.shape = shape if not is_roof or hub else ("round" if r.kind == "boss" else "square")
+
+func place_rooms() -> void:
+	## Columns and rows are as wide as their largest room, so that no corridor is longer than it has to be.
+	for axis in 2:
+		var widest := {}
+		for r in rooms: widest[r.slot[axis]] = maxi(widest.get(r.slot[axis], 5), r.d if axis else r.w)
+		var at := {0: 0}
+		for way in [1, -1]:
+			for i in 5:
+				var k: int = i * way
+				at[k + way] = at[k] + way * (int((widest.get(k, 5) + widest.get(k + way, 5)) / 2.0) + GAP)
+		for r in rooms: r.mid[axis] = at[r.slot[axis]]
+
 func shape_rooms(hub: bool) -> void:
+	for r in rooms: measure(r, hub)
+	place_rooms()
 	for r in rooms:
-		var w := randi_range(5, 8)
-		var d := randi_range(5, 8)
-		if r.kind not in FIGHTS:
-			w = 5
-			d = 5
-		if r.kind == "exit":
-			w = 7
-			d = 7
-		if r.kind == "boss" or hub:
-			w = 9
-			d = 9
-		if r.kind == "miniboss":
-			w = 7
-			d = 7
-		r.shape = ["square", "eight", "cross", "bridge", "moat", "hall", "corner", "pits"].pick_random()
-		if r.kind not in FIGHTS or r.kind in ["boss", "miniboss"]: r.shape = "eight"
-		if r.kind == "exit": r.shape = "square"
-		if r.shape == "hall":
-			w = 5
-			d = 9
-			if randf() < 0.5:
-				w = 9
-				d = 5
-		if r.shape == "moat":
-			w = 9
-			d = 9
-		var mid: Vector2i = r.slot * PITCH
-		r.box = Rect2i(mid.x - w / 2, mid.y - d / 2, w, d)
-		r.y = 0.0 if r.id == 0 else [0.0, 1.5, 3.0].pick_random()
+		var w: int = r.w
+		var d: int = r.d
+		var mid: Vector2i = r.mid
+		r.box = Rect2i(mid.x - int(w / 2.0), mid.y - int(d / 2.0), w, d)
+		r.y = 0.0 if r.id == 0 or is_roof else [0.0, 1.5, 3.0].pick_random()
 		r.center = Vector3((mid.x + 0.5) * TILE, r.y, (mid.y + 0.5) * TILE)
-		if r.shape in ["bridge", "corner", "pits"] and mini(w, d) < 6: r.shape = "cross"
 		var gone := Vector2i([1, -1].pick_random(), [1, -1].pick_random())
+		var low := mini(w, d)
 		for x in range(r.box.position.x, r.box.end.x):
 			for z in range(r.box.position.y, r.box.end.y):
 				var ex: int = mini(x - r.box.position.x, r.box.end.x - 1 - x)
 				var ez: int = mini(z - r.box.position.y, r.box.end.y - 1 - z)
+				var dx := x - mid.x
+				var dz := z - mid.y
 				var pit := false
 				match r.shape:
 					"eight":
-						if ex + ez < (2 if mini(w, d) > 6 else 1): continue
+						if ex + ez < (3 if low > 10 else 2 if low > 6 else 1): continue
+					"round":
+						if ex + ez < 5 or ex + ez < 7 and mini(ex, ez) < 1: continue
 					"cross":
-						if ex < (w - 3) / 2 and ez < (d - 3) / 2: continue
+						var arm := 3 if low < 9 else 5
+						if ex < int((w - arm) / 2.0) and ez < int((d - arm) / 2.0): continue
 					"bridge":
-						pit = ex > 0 and ez > 0 and x != mid.x and z != mid.y
+						pit = ex > 0 and ez > 0 and dx != 0 and dz != 0
 					"moat":  # an island in the middle
-						pit = mini(ex, ez) == 2 and x != mid.x and z != mid.y
+						pit = mini(ex, ez) == 2 and dx != 0 and dz != 0
 					"corner":  # one quarter is missing
-						if (x - mid.x) * gone.x > 1 and (z - mid.y) * gone.y > 1: continue
+						if dx * gone.x > 1 and dz * gone.y > 1: continue
+					"zigzag":  # and here two of them
+						if absi(dx) > 1 and absi(dz) > 1 and (dx * gone.x > 0) == (dz * gone.y > 0) and ex + ez < int((w + d) / 4.0): continue
 					"pits":
-						pit = absi(x - mid.x) == 2 and absi(z - mid.y) == 2 and mini(ex, ez) > 0
+						pit = absi(dx) % 4 == 2 and absi(dz) % 4 == 2 and mini(ex, ez) > 0
 				set_tile(Vector2i(x, z), r, pit)
 	for h in halls:
 		var a: Dictionary = rooms[h.a]
@@ -221,8 +260,8 @@ func shape_rooms(hub: bool) -> void:
 		var side: Vector2i = Vector2i(way.y, way.x).abs() * h.shift
 		var first := Vector2i.ZERO
 		var last := Vector2i.ZERO
-		for i in PITCH + 1:
-			var t: Vector2i = a.slot * PITCH + side + way * i
+		for i in absi((b.mid - a.mid).x + (b.mid - a.mid).y) + 1:
+			var t: Vector2i = a.mid + side + way * i
 			if a.box.has_point(t): set_tile(t, a, false)
 			elif b.box.has_point(t): set_tile(t, b, false)
 			else:
@@ -324,8 +363,9 @@ func raise_wall(r: Dictionary, from: Vector2i, step: Vector2i, count: int, out: 
 				"outer": past.append(-inner if step.x else -outer)
 		add_part(Fx.box(Vector3(long + past[0] + past[1], tall, outer - inner)), skin,
 			start + along * (long + past[1] - past[0]) / 2 + away * (inner + outer) / 2 + Vector3.UP * y, turn)
-	strip.call(0.0, 0.6, WALL / 2 - 1.0, WALL + 2.0, wall_skin)
-	strip.call(-0.2, 0.8, WALL + 0.2, 0.4, trim_skin)
+	var top := 1.5 if is_roof else WALL
+	strip.call(0.0, 0.6, top / 2 - 1.0, top + 2.0, wall_skin)
+	strip.call(-0.2, 0.8, top + 0.2, 0.4, trim_skin)
 	strip.call(-0.2, 0.5, 0.2, 0.5, dark_skin)
 	var solid := BoxShape3D.new()
 	solid.size = Vector3(long + 0.6, WALL + 2.0, 0.6)
@@ -333,6 +373,10 @@ func raise_wall(r: Dictionary, from: Vector2i, step: Vector2i, count: int, out: 
 	var tall := BoxShape3D.new()
 	tall.size = Vector3(long + 0.6, 60, 0.6)
 	add_solid(tall, mid + Vector3.UP * (WALL + 30), turn, barrier)
+	if is_roof:  # battlements
+		for i in count * 2:
+			if i % 2: add_part(Fx.box(Vector3(1.3, 0.8, 0.5)), wall_skin, start + along * (i * 2.0 + 1.0) + away * 0.3 + Vector3.UP * 2.25, turn)
+		return
 	# Dressing: posts between tiles, then windows and banners in turn. Doors have frames of
 	# their own, and the wall along x brings the post of a shared corner.
 	for i in count + 1:
@@ -374,7 +418,7 @@ func raise_hall(h: Dictionary, dark: bool) -> void:
 	var flat := Vector3(run.x, 0, run.z)
 	var side := flat.normalized().cross(Vector3.UP)
 	var low := minf(h.from.y, h.to.y)
-	var tall := absf(run.y) + WALL + 1.0
+	var tall := absf(run.y) + (1.5 if is_roof else WALL) + 1.0
 	for s in [-1, 1]:
 		var at: Vector3 = Vector3(mid.x, low - 1.0 + tall / 2, mid.z) + side * s * (TILE / 2 + 0.3)
 		var solid := BoxShape3D.new()
@@ -387,7 +431,7 @@ func raise_hall(h: Dictionary, dark: bool) -> void:
 		add_solid(shape2, at + Vector3.UP * (tall / 2 + 30), turn, barrier)
 		add_part(Fx.ball(0.22), light_skin, mid + side * s * (TILE / 2 - 0.25) + Vector3.UP * 2.6, 0)
 	# An arch halfway
-	add_part(Fx.box(Vector3(TILE + 1.4, 0.7, 0.8)), trim_skin, mid + Vector3.UP * 4.6, turn)
+	if not is_roof: add_part(Fx.box(Vector3(TILE + 1.4, 0.7, 0.8)), trim_skin, mid + Vector3.UP * 4.6, turn)
 	if not dark: lamp(mid + Vector3.UP * 3.0, region.light, 9.0, 0.8)
 
 func add_door(r: Dictionary, next: Dictionary, at: Vector3, turn: float) -> void:
@@ -396,9 +440,10 @@ func add_door(r: Dictionary, next: Dictionary, at: Vector3, turn: float) -> void
 	var out := Vector3(sin(turn), 0, cos(turn))
 	at += out * 0.3
 	for s in [-1, 1]: add_part(Fx.box(Vector3(0.8, 4.3, 1.3)), trim_skin, at + side * s * (TILE / 2 + 0.15) + Vector3.UP * 2.1, turn)
-	add_box(at + Vector3.UP * (WALL + 4.0) / 2, Vector3(TILE, WALL - 4.0, 0.6), turn, wall_skin)
 	add_part(Fx.box(Vector3(TILE + 1.8, 0.7, 1.6)), trim_skin, at + Vector3.UP * 4.15, turn)
-	add_part(Fx.box(Vector3(TILE, 0.4, 1.0)), trim_skin, at + Vector3.UP * (WALL + 0.2), turn)
+	if not is_roof:
+		add_box(at + Vector3.UP * (WALL + 4.0) / 2, Vector3(TILE, WALL - 4.0, 0.6), turn, wall_skin)
+		add_part(Fx.box(Vector3(TILE, 0.4, 1.0)), trim_skin, at + Vector3.UP * (WALL + 0.2), turn)
 	var over := BoxShape3D.new()
 	over.size = Vector3(TILE, 60, 0.6)
 	add_solid(over, at + Vector3.UP * (WALL + 30), turn, barrier)
@@ -446,33 +491,116 @@ func _physics_process(dt: float) -> void:
 # --- Furnishing ---
 
 func furnish(r: Dictionary, hub: bool, dark: bool) -> void:
-	lamp(r.center + Vector3.UP * 5.0, region.light.lerp(KIND[r.kind][0], 0.35), 20.0, 0.35 if dark else 1.1)
+	var wide := maxi(r.w, r.d)
+	lamp(r.center + Vector3.UP * 5.0, region.light.lerp(KIND[r.kind][0], 0.35), 12.0 + wide * 1.4, 0.35 if dark else 1.1)
+	if wide >= 11 and not is_roof:  # a big room needs more than one light
+		for s in [-1, 1]:
+			var off := Vector3(s * (r.w - 5) * 1.3, 5.0, 0) if r.w >= r.d else Vector3(0, 5.0, s * (r.d - 5) * 1.3)
+			lamp(r.center + off, region.light, 17.0, 0.3 if dark else 0.8)
 	blocks.append({at = r.center, radius = 3.0 if r.kind in FIGHTS else 5.0})
 	for d in r.doors: blocks.append({at = d.body.position, radius = 3.4})
-	if r.kind in ["exit", "boss"]: for i in 4: blocks.append({at = ladder_spot(i, 4), radius = 2.2})
-	if r.kind in ["fight", "trial", "elite"] and depth >= 3 and randf() < 0.3: for i in randi_range(2, 4): vent(r)
-	if r.kind in FIGHTS and r.shape not in ["bridge", "moat", "pits", "hall"] and not hub:
-		match randi() % (5 if r.kind != "boss" else 1) if mini(r.box.size.x, r.box.size.y) > 5 else randi_range(2, 3):
-			0:
-				for i in 6: pillar(r, r.center + Vector3(sin(TAU * i / 6), 0, cos(TAU * i / 6)) * r.box.size.x * TILE * 0.31)
-			1: dais(r)
-			2:  # cover to fight around
-				for i in 5: cover(r)
-			3:
-				for x in [-1, 1]:
-					for z in [-1, 1]: pillar(r, r.center + Vector3(x, 0, z) * 6.0)
-			4:
-				dais(r)
-				for i in 2: cover(r)
-	for i in (3 if r.kind == "boss" else 1 if r.kind in FIGHTS else 0): place_brazier(r)
-	for i in (10 if hub else 5):  # the region's own scenery, near the edges
+	if r.kind in ["exit", "boss"]: for i in 5: blocks.append({at = ladder_spot(i, 5), radius = 2.2})
+	if r.kind in ["fight", "trial", "elite"] and depth >= 5 and randf() < 0.3: for i in randi_range(2, 4): vent(r)
+	if not hub and not is_roof and r.kind in FIGHTS: lay_out(r)
+	for i in (3 if r.kind == "boss" else 1 + int(wide > 10) if r.kind in FIGHTS else 0): place_brazier(r)
+	for i in (10 if hub else 5 + int(wide > 8) * 3):  # the region's own scenery, near the edges
 		var at := edge_spot(r)
 		if at != Vector3.INF: prop(region.prop, at)
+
+func lay_out(r: Dictionary) -> void:
+	## What stands inside a room, so that the same shape does not play the same twice.
+	var low := mini(r.w, r.d)
+	var pits: bool = r.shape in ["bridge", "moat", "pits"]
+	var plans_for := ["bare", "cover"]
+	if not pits and r.shape != "hall": plans_for = ["pillars", "stage", "cover", "corners", "stage"] if low < 9 else ["pillars", "corners", "stage", "cover", "rows", "screens", "screens", "terrace", "terrace", "steps", "ruin"]
+	if r.shape == "hall": plans_for = ["rows", "cover", "screens"] if low > 5 else ["cover", "bare"]
+	if low >= 11 and r.shape in ["square", "eight"]: plans_for += ["court", "court", "court"]
+	if r.kind == "boss": plans_for = ["pillars", "bare", "corners"]
+	if r.kind == "exit": plans_for = ["pillars", "corners", "cover", "stage"]
+	if depth == 1: plans_for = ["bare", "pillars", "corners", "cover"]
+	r.layout = plans_for.pick_random()
+	var much := maxi(1, int(r.tiles.size() / 18.0))
+	match r.layout:
+		"pillars":
+			for i in 6 + 2 * int(low > 9): pillar(r, r.center + Vector3(sin(TAU * i / (6 + 2 * int(low > 9))), 0, cos(TAU * i / (6 + 2 * int(low > 9)))) * low * TILE * 0.31)
+		"corners":
+			for x in [-1, 1]: for z in [-1, 1]: pillar(r, r.center + Vector3(x, 0, z) * low * 0.9)
+			if low > 10: for x in [-1, 1]: for z in [-1, 1]: pillar(r, r.center + Vector3(x, 0, z) * low * 1.5)
+		"stage":
+			dais(r)
+			for i in much - 1: cover(r)
+		"cover": for i in 2 + much: cover(r)
+		"rows":  # a nave between two rows of pillars
+			var long := Vector3(1, 0, 0) if r.w >= r.d else Vector3(0, 0, 1)
+			var off := long.cross(Vector3.UP) * (low * 0.5 + 1.5 if low > 5 else 5.0)
+			for i in range(-3, 4): for s in [-1, 1]: pillar(r, r.center + long * i * 7.0 + off * s)
+			for i in much - 2: cover(r)
+		"screens":  # walls to lose each other behind
+			for i in 2 + much: screen(r)
+		"court":  # four walls around a yard, open in the middle of each side
+			for x in [-1, 1]: for z in [-1, 1]:
+				inner_wall(r.center + Vector3(x * 7.5, 0, z * 11.0), 6.0, 0.0)
+				inner_wall(r.center + Vector3(x * 11.0, 0, z * 7.5), 6.0, PI / 2)
+				pillar(r, r.center + Vector3(x * 11.0, 0, z * 11.0), 0.0)
+			if randf() < 0.4: dais(r)
+			else: for i in 2: cover(r)
+		"terrace":  # one side lies higher
+			var side: Vector3 = [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)].pick_random()
+			var far: float = (r.w if side.x else r.d) * TILE / 2.0
+			var along: float = (r.d if side.x else r.w) * TILE * 0.42
+			platform(r.center + side * (far - 7.5), Vector2(6.0, along) if side.x else Vector2(along, 6.0), 1.8, Vector3(0, 0, 1) if side.x else Vector3(1, 0, 0))
+			for i in much: cover(r)
+		"steps":  # two stages of different height
+			var turn := Vector3(1, 0, 1).rotated(Vector3.UP, PI / 2 * (randi() % 2))
+			platform(r.center + turn * low * 0.95, Vector2(6, 6), 1.4, Vector3(1, 0, 0) if randf() < 0.5 else Vector3(0, 0, 1))
+			platform(r.center - turn * low * 0.95, Vector2(6, 6), 2.0, Vector3(1, 0, 0) if randf() < 0.5 else Vector3(0, 0, 1))
+			cover(r)
+		"ruin":  # pillars, some of them fallen
+			for i in 3 + much * 2:
+				var at := middle_of(r.tiles.pick_random(), r.y) + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1))
+				if i % 3: pillar(r, at)
+				else: fallen(r, at)
+
+func inner_wall(at: Vector3, long: float, turn: float, tall := 3.6) -> bool:
+	var along := Vector3(cos(turn), 0, -sin(turn))
+	for i in range(-int(long / 2.0), int(long / 2.0) + 1):
+		if over_pit(at + along * i) or room_at(at + along * i) != room_at(at): return false
+	add_box(at + Vector3.UP * tall / 2, Vector3(long, tall, 0.9), turn, wall_skin)
+	add_part(Fx.box(Vector3(long + 0.3, 0.3, 1.2)), trim_skin, at + Vector3.UP * (tall + 0.1), turn)
+	add_part(Fx.box(Vector3(long + 0.16, 0.45, 1.06)), dark_skin, at + Vector3.UP * 0.2, turn)
+	for i in range(int(long / 2.0)): blocks.append({at = at + along * (i * 2.0 - long / 2.0 + 1.0), radius = 1.3})
+	return true
+
+func screen(r: Dictionary) -> void:
+	for attempt in 12:
+		var at := middle_of(r.tiles.pick_random(), r.y)
+		var turn := PI / 2 * (randi() % 2)
+		var long: float = [5.0, 6.0, 8.0].pick_random()
+		var along := Vector3(cos(turn), 0, -sin(turn))
+		var free := true
+		for i in range(-1, 2): free = free and is_clear(at + along * i * long / 2.0, 3.0) and solid_ground(at + along * i * long / 2.0, 3.5)
+		if free and inner_wall(at, long, turn, [1.3, 3.6, 3.6].pick_random()): return
+
+func fallen(_r: Dictionary, at: Vector3) -> void:
+	if not is_clear(at, 3.0) or not solid_ground(at, 4.0): return
+	var turn := randf() * PI
+	var c := CylinderShape3D.new()
+	c.radius = 0.7
+	c.height = 5.0
+	var shape := CollisionShape3D.new()
+	shape.shape = c
+	shape.position = at + Vector3.UP * 0.6
+	shape.rotation = Vector3(PI / 2, turn, 0)
+	solids.add_child(shape)
+	var m := Fx.mesh(Fx.tube(0.72, 5.0, 0.64), wall_skin, shape.position)
+	m.rotation = shape.rotation
+	add_child(m)
+	blocks.append({at = at, radius = 2.8})
 
 func vent(r: Dictionary) -> void:
 	for attempt in 12:
 		var at := middle_of(r.tiles.pick_random(), r.y)
-		if not is_clear(at, 1.6) or not solid_ground(at, 2.1): continue
+		if not is_clear(at, 1.6) or not solid_ground(at, 2.1) or on_raised(at, 1.5): continue
 		var h := Hazard.new()
 		h.game = game
 		h.color = [Color(1, 0.4, 0.1), Color(0.5, 0.9, 0.3), Color(0.6, 0.7, 1)][int(depth / 4.0) % 3]
@@ -490,15 +618,15 @@ func edge_spot(r: Dictionary) -> Vector3:
 	return Vector3.INF
 
 func is_clear(at: Vector3, radius: float) -> bool:
-	return not blocks.any(func(b): return Vector2(b.at.x - at.x, b.at.z - at.z).length() < b.radius + radius)
+	return not on_raised(at, radius) and not blocks.any(func(b): return Vector2(b.at.x - at.x, b.at.z - at.z).length() < b.radius + radius)
 
 func solid_ground(at: Vector3, radius: float) -> bool:
 	for w in [Vector3.ZERO, Vector3(radius, 0, 0), Vector3(-radius, 0, 0), Vector3(0, 0, radius), Vector3(0, 0, -radius)]:
 		if over_pit(at + w): return false
 	return true
 
-func pillar(r: Dictionary, at: Vector3) -> void:
-	if not is_clear(at, 0.9) or not solid_ground(at, 1.8): return
+func pillar(_r: Dictionary, at: Vector3, room_around := 0.9) -> void:
+	if room_around > 0.0 and (not is_clear(at, room_around) or not solid_ground(at, 1.8)): return
 	var c := CylinderShape3D.new()
 	c.radius = 0.8
 	c.height = 7
@@ -522,15 +650,23 @@ func slab_mesh(p: PackedVector3Array) -> ArrayMesh:
 	return st.commit()
 
 func dais(r: Dictionary) -> void:
-	## A raised stage with a ramp on two sides.
-	var side := Vector3(7, 0, 0) if randf() < 0.5 else Vector3(0, 0, 7)
-	var tall := 1.4
-	var wide := 7.0
-	add_box(r.center + Vector3.UP * tall / 2, Vector3(wide, tall, wide), 0, floor_skin)
-	add_part(Fx.box(Vector3(wide + 0.3, 0.25, wide + 0.3)), trim_skin, r.center + Vector3.UP * (tall - 0.2), 0)
+	## A raised stage with a ramp on two sides, in the middle.
+	platform(r.center, Vector2(7, 7), 1.4, Vector3(1, 0, 0) if randf() < 0.5 else Vector3(0, 0, 1))
+
+func platform(at: Vector3, dims: Vector2, tall: float, way: Vector3) -> void:
+	## A raised part with a ramp at both ends of "way".
+	var run_out := tall * 2.45
+	var reach := (dims.x if way.x else dims.y) / 2 + run_out
+	var broad := (dims.y if way.x else dims.x) / 2
+	for x in [-1.0, -0.5, 0.0, 0.5, 1.0]:
+		for z in [-1.0, 1.0]:
+			var spot: Vector3 = at + way * x * reach + way.cross(Vector3.UP) * z * broad
+			if over_pit(spot) or room_at(spot) != room_at(at): return
+	add_box(at + Vector3.UP * tall / 2, Vector3(dims.x, tall, dims.y), 0, floor_skin)
+	add_part(Fx.box(Vector3(dims.x + 0.3, 0.25, dims.y + 0.3)), trim_skin, at + Vector3.UP * (tall - 0.2), 0)
 	for s in [-1, 1]:
-		var top: Vector3 = r.center + side.normalized() * s * wide / 2 + Vector3.UP * tall
-		var foot: Vector3 = top + side.normalized() * s * 3.4 - Vector3.UP * tall
+		var top: Vector3 = at + way * s * (reach - run_out) + Vector3.UP * tall
+		var foot: Vector3 = top + way * s * run_out - Vector3.UP * tall
 		var run := foot - top
 		var shape := BoxShape3D.new()
 		shape.size = Vector3(4.0, 0.4, run.length())
@@ -555,7 +691,10 @@ func dais(r: Dictionary) -> void:
 			sc.shape = side_shape
 			solids.add_child(sc)
 			add_child(Fx.mesh(slab_mesh(points), trim_skin, Vector3.ZERO))
-	blocks.append({at = r.center, radius = 7.5})
+	raised.append({at = at, along = way, reach = reach + 0.6, broad = broad + 0.6})
+
+func on_raised(at: Vector3, more := 0.0) -> bool:
+	return raised.any(func(p): return absf((at - p.at).dot(p.along)) < p.reach + more and absf((at - p.at).dot(p.along.cross(Vector3.UP))) < p.broad + more)
 
 func cover(r: Dictionary) -> void:
 	for attempt in 10:
@@ -640,6 +779,13 @@ func prop(kind: String, at: Vector3) -> void:
 			for x in [-1, 1]: Look.part(p, "tube", Vector3(0.16, 3.0, 0.13), Vector3(x * 0.9, 1.5, 0), acc, Vector3(0, 0, x * 0.05), 0.5)
 			Look.part(p, "box", Vector3(2.8, 0.28, 0.35), Vector3(0, 3.05, 0), ink, Vector3.ZERO, 0.4)
 			Look.part(p, "box", Vector3(2.2, 0.16, 0.2), Vector3(0, 2.45, 0), acc, Vector3.ZERO, 0.5)
+		"ladders":  # a stack nobody has let down yet, and a lantern
+			for i in 3: 
+				var lean := 0.22 + i * 0.05
+				for x in [-0.35, 0.35]: Look.part(p, "box", Vector3(0.09, 3.6 - i * 0.5, 0.09), Vector3(x + i * 0.12, 1.7 - i * 0.24, i * 0.14), acc if i % 2 else Color(0.62, 0.42, 0.26), Vector3(lean, 0, 0))
+				for k in 6 - i: Look.part(p, "box", Vector3(0.7, 0.07, 0.07), Vector3(i * 0.12, 0.35 + k * 0.52, i * 0.14 - 0.36 + (0.35 + k * 0.52) * lean), acc if i % 2 else Color(0.62, 0.42, 0.26), Vector3(lean, 0, 0))
+			Look.part(p, "ball", Vector3.ONE * 0.22, Vector3(-0.8, 0.5, -0.4), Color(1, 0.9, 0.6), Vector3.ZERO, 1.6)
+			Look.part(p, "tube", Vector3(0.26, 0.14, 0.2), Vector3(-0.8, 0.22, -0.4), ink)
 	var c := CylinderShape3D.new()
 	c.radius = 0.9 if kind in ["furnace", "stall"] else 0.5
 	c.height = 4
@@ -665,6 +811,44 @@ func backdrop() -> void:
 	for r in rooms:
 		if r.kind in ["exit", "boss"]:
 			add_part(Fx.tube(0.5, 160), Fx.glow(Color(1, 0.95, 0.75), 1.2, 0.4), r.center + Vector3.UP * 88, 0)
+
+func above_the_clouds() -> void:
+	## The top of the tower: a sea of clouds below, other towers that never got this far, and all the
+	## ladders that were ever let down, hanging over the edge.
+	var hall: Dictionary = exit_room()
+	var mid: Vector3 = (rooms[0].center + hall.center) / 2
+	var soft := Fx.stone(Color(1, 0.9, 0.86))
+	soft.emission_enabled = true
+	soft.emission = Color(1, 0.72, 0.6)
+	soft.emission_energy_multiplier = 0.25
+	add_part(Fx.tube(420, 4), Fx.stone(Color(0.98, 0.8, 0.76)), mid - Vector3.UP * 34, 0)
+	for i in 70:
+		var a := randf() * TAU
+		var far := randf_range(62, 330)
+		var ball := add_part(Fx.ball(randf_range(10, 26)), soft, mid + Vector3(sin(a) * far, randf_range(-34, -25), cos(a) * far), 0)
+		ball.scale.y = randf_range(0.3, 0.5)
+		ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for i in 9:  # the others
+		var a := TAU * i / 9 + 0.3
+		var at := mid + Vector3(sin(a), 0, cos(a)) * randf_range(170, 290)
+		var tall := randf_range(4, 46)
+		add_part(Fx.tube(9, 90, 8), Fx.stone(Color(0.5, 0.42, 0.66)), at + Vector3.UP * (tall - 60), 0)
+		add_part(Fx.tube(12, 5, 10.5), Fx.stone(Color(0.62, 0.52, 0.74)), at + Vector3.UP * (tall - 14), 0)
+	for b in [rooms[0], hall]:  # what carries it all
+		add_part(Fx.tube(b.w * TILE * 0.36, 46, b.w * TILE * 0.46), dark_skin, b.center - Vector3.UP * 25.0, 0)
+	var gold := Fx.glow(Color(1, 0.82, 0.45), 0.35)
+	for i in 26:
+		var a := TAU * (i + 0.5) / 26
+		if absf(wrapf(a, -PI, PI)) < 0.35: continue   # the way in
+		var out := Vector3(sin(a), 0, cos(a))
+		var at: Vector3 = hall.center + out * (hall.w * TILE / 2.0 + 2.6)
+		var up := randf_range(3.0, 13.0)
+		var root := Node3D.new()
+		root.position = at - Vector3.UP * 12.0
+		root.rotation = Vector3(randf_range(-0.05, 0.05), a, randf_range(-0.12, 0.12))
+		add_child(root)
+		for x in [-0.5, 0.5]: root.add_child(Fx.mesh(Fx.box(Vector3(0.14, 12.0 + up, 0.14)), gold if i % 3 == 0 else trim_skin, Vector3(x, (12.0 + up) / 2, 0)))
+		for k in int((12.0 + up - 11.0) / 0.7): root.add_child(Fx.mesh(Fx.box(Vector3(1.0, 0.1, 0.1)), gold if i % 3 == 0 else trim_skin, Vector3(0, 11.0 + k * 0.7, 0)))
 
 # --- Small builders ---
 
@@ -768,7 +952,8 @@ func exit_room() -> Dictionary:
 	return rooms[0]
 
 func ladder_spot(i: int, count := 2) -> Vector3:
-	return exit_room().center + Vector3((i - (count - 1) / 2.0) * 4.2, 0, -9.5)
+	var r := exit_room()
+	return r.center + Vector3((i - (count - 1) / 2.0) * 4.2, 0, 4.5 - r.d * TILE / 2.0)
 
 func free_spot(away: float, from: Vector3, room = null) -> Vector3:
 	## A clear place to stand, in the given room or the one nearest to "from".
@@ -781,7 +966,7 @@ func free_spot(away: float, from: Vector3, room = null) -> Vector3:
 	for i in 50:
 		var at := middle_of(room.tiles.pick_random(), room.y + 0.1) + Vector3(randf_range(-1.2, 1.2), 0, randf_range(-1.2, 1.2))
 		if tiles[tile_of(at)].get("cut", false) or not solid_ground(at, 0.8) or blocks.any(func(b): return b.radius < 3.0 and Vector2(b.at.x - at.x, b.at.z - at.z).length() < b.radius + 1.0): continue
-		if Vector2(at.x - room.center.x, at.z - room.center.z).length() < 7.5 and blocks.any(func(b): return b.radius == 7.5 and b.at == room.center): continue
+		if on_raised(at, 0.6): continue
 		best = at
 		if at.distance_to(from) >= away: break
 	return best

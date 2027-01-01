@@ -101,16 +101,27 @@ func setup(new_game, new_kind: String, content) -> void:
 		"ladder":
 			way = content
 			changes = way.changes
-			var kind_of: Dictionary = game.Wild.HIDDEN if way.hidden else game.Wild.DANGER[way.danger]
+			var kind_of: Dictionary = game.Wild.LADDERS[way.get("kind", "plain")]
 			color = kind_of.color
+			cost = way.get("gold", 0)
 			var wood := Fx.glow(color, 0.5) if not way.hidden else Fx.stone(Color(0.05, 0.04, 0.07))
 			for x in [-0.45, 0.45]: add_child(Fx.mesh(Fx.box(Vector3(0.12, TALL, 0.12)), wood, Vector3(x, TALL / 2, 0)))
 			cloud(3 if way.hidden else way.danger)
+			if way.get("kind", "plain") == "guarded": for i in 4: Look.part(self, "ring", Vector3(0.42, 0, 0.55), Vector3(0, 1.0 + i * 0.75, 0.12), Color(0.5, 0.48, 0.55), Vector3(PI / 2, 0, 0.5 if i % 2 else -0.5))
+			if way.get("kind", "plain") == "long": for x in [-0.72, 0.72]: add_child(Fx.mesh(Fx.box(Vector3(0.07, TALL, 0.07)), wood, Vector3(x, TALL / 2, 0)))
+			if way.get("kind", "plain") == "blood": for i in 7: Look.part(self, "gem", Vector3(0.05, 0.3 + 0.12 * (i % 3), 0), Vector3(-0.42 + i * 0.14, 1.9 + 0.6 * (i % 4), 0.1), Color(0.8, 0.02, 0.1), Vector3.ZERO, 0.6)
 			for i in int((TALL - 0.4) / RUNG): add_child(Fx.mesh(Fx.box(Vector3(0.9, 0.08, 0.08)), wood, Vector3(0, FIRST_RUNG + i * RUNG, 0)))
 			if way.hidden: label("?", 2.9, 150)
 			else:
 				for i in way.danger: skull(Vector3((i - (way.danger - 1) / 2.0) * 0.62, 3.2, 0.45))
-				label(kind_of.name.trim_prefix("The ").capitalize(), 2.55, 52)
+				if way.danger == 0 and way.get("kind", "plain") != "plain":
+					var mark := Look.sign({kind = "boon", trade = "gamble", toll = "golden", guarded = "miniboss", blood = "blood", familiar = "echo"}.get(way.get("kind", "plain"), "climb"), 0.61, color.lightened(0.3))
+					mark.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+					mark.position = Vector3(0, 3.2, 0.45)
+					signs.append(mark)
+					add_child(mark)
+				label(kind_of.sign, 2.55, 52)
+				if cost > 0: label("%d gold" % cost, 2.1, 38)
 		"secret":
 			id = content
 			var info: Dictionary = game.deep.info(id)
@@ -125,7 +136,7 @@ func setup(new_game, new_kind: String, content) -> void:
 			beam(9.0)
 		"event":
 			id = content
-			color = {campfire = Color(1, 0.55, 0.2), wheel = Color(1, 0.8, 0.3)}.get(id, Color(0.75, 0.6, 1))
+			color = {campfire = Color(1, 0.55, 0.2), suffering = Color(1, 0.12, 0.2), home = Color(1, 0.85, 0.55), wheel = Color(1, 0.8, 0.3)}.get(id, Color(0.75, 0.6, 1))
 			spin.add_child(Look.scene(id))
 			beam(3.5)
 	if kind not in ["orb", "chest"]:
@@ -221,11 +232,11 @@ func _physics_process(dt: float) -> void:
 			spin.position.y += sin(clampf(rise / 0.5, 0, 1) * PI) * 1.6
 	if kind == "orb" or (kind == "relic" and group == 0 and cost == 0 and age > 0.7):
 		var gap: Vector3 = game.player.position - position
-		if gap.length() < (5.0 + 12.0 * game.player.s("r_magnet") if kind == "orb" else 3.0):
+		if gap.length() < (5.0 if kind == "orb" else 3.0):
 			position += gap.normalized() * minf(gap.length(), (9.0 if gap.length() < 5.0 else 16.0) * dt)
 		if gap.length() < 1.0:
 			if kind == "orb":
-				game.player.heal(game.player.max_hp * 0.06 * (1.0 + 0.5 * game.player.s("r_spoon")), true)
+				game.player.heal(game.player.max_hp * 0.06 * (1.0 + 0.3 * game.player.s("r_spoon")), true)
 				game.fx.sound("pickup")
 				queue_free()
 			else: game.use(self, 0)

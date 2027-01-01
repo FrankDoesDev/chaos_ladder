@@ -104,7 +104,7 @@ const AFFIXES := [  # stat, smallest, largest, word for the item's name
 const CURSES := [  # what a cursed piece takes in return for being half again as strong
 	["health_pct", -0.15], ["move", -0.08], ["armor", -14], ["mana_regen", -0.4], ["luck", -0.3], ["speed", -0.09], ["parry", -0.3], ["flask", -0.4], ["cooldown", -0.1], ["gold", -0.4],
 ]
-const RELIC_AFFIXES := ["r_foxfire", "r_icicle", "r_bell", "r_toad", "r_talisman", "r_kunai", "r_gourd", "r_wolf", "r_mirror", "r_geta", "r_lantern", "r_bees", "r_snake", "r_fish", "r_metro", "r_umbrella"]
+const RELIC_AFFIXES := ["r_foxfire", "r_icicle", "r_bell", "r_toad", "r_talisman", "r_kunai", "r_gourd", "r_wolf", "r_mirror", "r_geta", "r_lantern", "r_metro", "r_umbrella", "r_knight", "r_belt"]
 
 const UNIQUES := [  # legendary effects: key, item name, text
 	["storm_third", "Stormcaller's", "Every third cut releases lightning"],
@@ -141,136 +141,97 @@ const UNIQUES := [  # legendary effects: key, item name, text
 
 ## Relics stack without limit. Every mod is multiplied by how many you hold.
 ## r_ keys are counted by the game: see "Relic effects" in game.gd.
+## Before 0.12 there were 127 relics. Each one that is gone became part of another.
+const MERGED := {button = "feather", acorn = "heartfruit", snail = "scale", shell = "ink", coin = "cat", compass = "cat", magnet = "cat", chalk = "cat", bread = "pear", spoon = "pear", foxfire = "icicle", bell = "icicle", toad = "icicle", twilight = "icicle", match = "prism", pepper = "prism", bees = "cactus", bone = "whistle", sock = "gong", lantern = "fang", frog = "cloud", squid = "mirror", mitt = "mirror", anchor = "geta", fish = "kite", snake = "dragon", comet = "dragon", trophy = "raven", spring = "knight", royal_fork = "knight", third_eye = "ribbon", cup = "scales", abacus = "scales", riceball = "teapot", thimble = "umbrella", hermit = "doll", map = "key", mushroom = "key", sandals = "thunderhead", lost = "orbit", hour = "halo", book = "page", nerve = "tooth", star = "tooth", third_coin = "phoenix", wild_soul = "hunger", debt = "hunger", deep_sea = "fishhook", thunder_scroll = "storm_jar", marble = "clover"}
+
+static func relic_now(id: String) -> String:
+	return MERGED.get(id, id)
+
 const RELICS := {
+	# Common
 	whetstone = {name = "Whetstone Charm", rarity = 0, text = "+10% damage", mods = {damage = 0.1}},
-	feather = {name = "Swift Feather", rarity = 0, text = "+7% move speed", mods = {move = 0.07}},
-	clover = {name = "Four-Leaf Clover", rarity = 0, text = "+5% critical chance", mods = {crit = 0.05}},
-	heartfruit = {name = "Heartfruit", rarity = 0, text = "+20 health", mods = {health = 20}},
-	scale = {name = "Dragon Scale", rarity = 0, text = "+9 armor", mods = {armor = 9}},
 	drum = {name = "War Drum", rarity = 0, text = "+8% attack speed", mods = {speed = 0.08}},
-	ink = {name = "Star Ink", rarity = 0, text = "+12% power damage, +8 mana", mods = {spell = 0.12, mana = 8}},
-	cat = {name = "Lucky Cat", rarity = 0, text = "+15% gold, +7% luck", mods = {gold = 0.15, luck = 0.07}},
-	riceball = {name = "Rice Ball", rarity = 0, text = "Heal 1 health a second. Wounds do not heal", mods = {regen = 1}},
-	talisman = {name = "Paper Talisman", rarity = 0, text = "+8% chance on a cut to throw a homing talisman", mods = {r_talisman = 1}},
-	foxfire = {name = "Fox Fire", rarity = 0, text = "+10% chance on a cut to burn", mods = {r_foxfire = 1}},
-	icicle = {name = "Snow Globe", rarity = 0, text = "+10% chance on a cut to chill", mods = {r_icicle = 1}},
-	bell = {name = "Thunder Bell", rarity = 0, text = "+10% chance on a cut to shock", mods = {r_bell = 1}},
-	toad = {name = "Toad Vial", rarity = 0, text = "+10% chance on a cut to poison", mods = {r_toad = 1}},
-	fang = {name = "Vampire Fang", rarity = 1, text = "+2% life steal", mods = {leech = 0.02}},
-	cloud = {name = "Cloud in a Jar", rarity = 1, text = "+1 jump in the air", mods = {air_jump = 1}},
-	clock = {name = "Pocket Hourglass", rarity = 1, text = "-7% cooldowns", mods = {cooldown = 0.07}},
-	gourd = {name = "Powder Gourd", rarity = 1, text = "Enemies you strike down explode, harder with each gourd", mods = {r_gourd = 1}},
+	feather = {name = "Swift Feather", rarity = 0, text = "+8% move speed", mods = {move = 0.08}},
+	clover = {name = "Four-Leaf Clover", rarity = 0, text = "5% more critical hits, and they hit 10% harder", mods = {crit = 0.05, crit_damage = 0.1}},
+	heartfruit = {name = "Heartfruit", rarity = 0, text = "+20 health", mods = {health = 20}},
+	scale = {name = "Dragon Scale", rarity = 0, text = "+10 armor. Armor makes every hit hurt less", mods = {armor = 10}},
+	ink = {name = "Star Ink", rarity = 0, text = "+12% power damage, +10 mana", mods = {spell = 0.12, mana = 10}},
+	cat = {name = "Lucky Cat", rarity = 0, text = "+15% gold, +8% luck. Luck finds rarer things", mods = {gold = 0.15, luck = 0.08}},
+	pear = {name = "Golden Pear", rarity = 0, text = "Flasks and life orbs heal 30% more. Flasks also refill mana", mods = {flask = 0.3, r_spoon = 1, r_bread = 1}},
+	cactus = {name = "Angry Cactus", rarity = 0, text = "Whoever hits you takes 60% of a cut back", mods = {thorns = 0.6}},
+	candle = {name = "Birthday Candle", rarity = 0, text = "+20% damage to enemies at full health", mods = {opener = 0.2}},
+	talisman = {name = "Paper Talisman", rarity = 0, text = "8% chance on a cut to throw a paper that finds an enemy", mods = {r_talisman = 1}},
+	icicle = {name = "Weather Globe", rarity = 0, text = "12% chance on a cut to burn, chill, shock or poison", mods = {r_weather = 1}},
+	# Uncommon
+	fang = {name = "Vampire Fang", rarity = 1, text = "2% of the damage of your cuts heals you, and every kill heals 2", mods = {leech = 0.02, r_lantern = 1}},
+	cloud = {name = "Cloud in a Jar", rarity = 1, text = "One more jump in the air. Jumping there strikes everyone below you", mods = {air_jump = 1, r_frog = 1}},
+	clock = {name = "Pocket Hourglass", rarity = 1, text = "Powers are ready 7% sooner", mods = {cooldown = 0.07}},
+	gourd = {name = "Powder Gourd", rarity = 1, text = "Enemies you strike down explode", mods = {r_gourd = 1}},
 	mask = {name = "Oni Mask", rarity = 1, text = "+30% damage while below half health", mods = {r_mask = 1}},
-	mirror = {name = "Hand Mirror", rarity = 1, text = "Parries throw 3 homing shards", mods = {r_mirror = 1}},
-	whistle = {name = "Wolf Whistle", rarity = 1, text = "+6% chance on a kill to call a wolf", mods = {r_wolf = 1}},
-	kunai = {name = "Kunai Fan", rarity = 1, text = "Dashing throws 3 kunai ahead", mods = {r_kunai = 1}},
-	geta = {name = "Comet Geta", rarity = 1, text = "Landing hits everything near you", mods = {r_geta = 1}},
-	lantern = {name = "Soul Lantern", rarity = 1, text = "Kills heal 2 health", mods = {r_lantern = 1}},
-	lens = {name = "Wide Lens", rarity = 1, text = "+15% area size", mods = {area = 0.15}},
-	storm_jar = {name = "Storm in a Jar", rarity = 2, text = "20% chance on a cut for chain lightning, +1 target", mods = {r_chain = 1}},
-	moon = {name = "Twin Moon", rarity = 2, text = "+10% chance for a cut to strike twice", mods = {r_twin = 1}},
-	orbit = {name = "Orbiting Blade", rarity = 2, text = "A blade circles you, cutting enemies", mods = {r_orbit = 1}},
-	dice = {name = "Fate Dice", rarity = 2, text = "Critical cuts recharge powers by 0.4 seconds", mods = {r_dice = 1}},
-	belt = {name = "Ogre Belt", rarity = 2, text = "+35% damage to staggered, frozen or airborne enemies", mods = {r_belt = 1}},
-	prism = {name = "Prism", rarity = 2, text = "Elemental reactions are 50% stronger", mods = {r_prism = 1}},
-	flicker = {name = "Flicker Bell", rarity = 2, text = "+1 dash", mods = {more_dash = 1}},
-	dragon = {name = "Dragon Pearl", rarity = 3, text = "Every 8 seconds a meteor falls on an enemy", mods = {r_dragon = 1}},
-	void_heart = {name = "Void Heart", rarity = 3, text = "+8% chance on a kill to open a crushing void", mods = {r_void = 1}},
-	halo = {name = "Halo", rarity = 3, text = "Blocks a hit entirely every 15 seconds, sooner with more", mods = {r_halo = 1}},
-	needle = {name = "Executioner's Needle", rarity = 3, text = "Cuts slay enemies below 6% health", mods = {r_needle = 1}},
-	twin_shadow = {name = "Twin Shadow", rarity = 3, text = "+20% chance for a power to cast again", mods = {r_shadow = 1}},
-	phoenix = {name = "Phoenix Feather", rarity = 4, text = "Rise from death once per floor", mods = {phoenix = 1}},
-	world_seed = {name = "World Tree Seed", rarity = 4, text = "+12% to nearly everything", mods = {damage = 0.12, spell = 0.12, summon = 0.12, speed = 0.08, move = 0.05, health_pct = 0.12, area = 0.12, luck = 0.12}},
-	star = {name = "Fallen Star", rarity = 4, text = "+0.2% damage for every kill this climb", mods = {r_star = 1}},
-	knot = {name = "Infinity Knot", rarity = 4, text = "All chance effects happen twice as often", mods = {r_fate = 1}},
-	acorn = {name = "Stubborn Acorn", rarity = 0, text = "+10 health, +5 armor", mods = {health = 10, armor = 5}},
-	shell = {name = "Tide Shell", rarity = 0, text = "+10 mana, +15% mana recovery", mods = {mana = 10, mana_regen = 0.15}},
-	pear = {name = "Golden Pear", rarity = 0, text = "Flasks heal 30% more", mods = {flask = 0.3}},
-	cactus = {name = "Angry Cactus", rarity = 0, text = "Whoever hits you takes 60% of it back", mods = {thorns = 0.6}},
-	coin = {name = "Two-Headed Coin", rarity = 0, text = "+10% gold, +4% critical chance", mods = {gold = 0.1, crit = 0.04}},
-	candle = {name = "Birthday Candle", rarity = 0, text = "+20% damage to unhurt enemies", mods = {opener = 0.2}},
-	compass = {name = "Crooked Compass", rarity = 0, text = "+11% luck", mods = {luck = 0.11}},
-	bone = {name = "Good Bone", rarity = 0, text = "+18% summon damage", mods = {summon = 0.18}},
-	sock = {name = "Lead Sock", rarity = 0, text = "+18% stagger", mods = {stagger = 0.18}},
-	bees = {name = "Beehive", rarity = 1, text = "3 bees fly out when you are hit", mods = {r_bees = 1}},
-	snake = {name = "Sleeping Snake", rarity = 1, text = "Every 5 seconds it bites the nearest enemy", mods = {r_snake = 1}},
+	mirror = {name = "Hand Mirror", rarity = 1, text = "Parrying throws 3 shards that find enemies, and chills everyone near", mods = {r_mirror = 1, r_squid = 1}},
+	whistle = {name = "Wolf Whistle", rarity = 1, text = "6% chance on a kill to call a wolf. +15% damage by everything you summon", mods = {r_wolf = 1, summon = 0.15}},
+	kunai = {name = "Kunai Fan", rarity = 1, text = "Dashing throws 3 knives ahead", mods = {r_kunai = 1}},
+	geta = {name = "Comet Geta", rarity = 1, text = "Landing hits everyone near. Attacks from above hit 40% harder", mods = {r_geta = 1, r_anchor = 1}},
+	lens = {name = "Wide Lens", rarity = 1, text = "Explosions, powers and rings are 15% larger", mods = {area = 0.15}},
 	raven = {name = "Nosy Raven", rarity = 1, text = "+18% damage to fierce foes and bosses", mods = {slayer = 0.18}},
-	anchor = {name = "Pocket Anchor", rarity = 1, text = "Ground pounds hit 40% harder", mods = {r_anchor = 1}},
-	fish = {name = "Flying Fish", rarity = 1, text = "+25% damage while in the air", mods = {r_fish = 1}},
 	metronome = {name = "Metronome", rarity = 1, text = "Every fifth cut deals 80% more", mods = {r_metro = 1}},
-	cup = {name = "Dice Cup", rarity = 1, text = "Won rooms pay a random purse", mods = {r_cup = 1}},
-	teapot = {name = "Travel Teapot", rarity = 1, text = "Won rooms heal 5% of your health, wounds too", mods = {r_tea = 1}},
-	sandals = {name = "Burning Sandals", rarity = 1, text = "Sprinting sets enemies you pass alight", mods = {r_trail = 1}},
-	umbrella = {name = "Paper Umbrella", rarity = 1, text = "+7% chance to take no damage from a hit", mods = {r_umbrella = 1}},
-	hour = {name = "Borrowed Hour", rarity = 2, text = "Being hit freezes everyone near, every 20 seconds", mods = {r_hour = 1}},
-	lost = {name = "Candle of the Lost", rarity = 2, text = "Fights begin with a flying blade by your side", mods = {r_lost = 1}},
+	knight = {name = "Runaway Knight", rarity = 1, text = "+35% damage with charged cuts, dash cuts and sprint cuts", mods = {r_knight = 1}},
+	scales = {name = "Merchant's Scales", rarity = 1, text = "Everything costs 15% less. Won fights pay a little gold", mods = {r_cheap = 1, r_cup = 1}},
+	teapot = {name = "Travel Teapot", rarity = 1, text = "Every won fight heals 5% of your health, wounds too", mods = {r_tea = 1}},
+	umbrella = {name = "Paper Umbrella", rarity = 1, text = "7% chance that a hit does nothing", mods = {r_umbrella = 1}},
+	key = {name = "Crooked Key", rarity = 1, text = "Open one more chest in treasure rooms. 3 rooms of every floor are already on your map", mods = {r_key = 1, r_map = 1}},
+	gong = {name = "Temple Gong", rarity = 1, text = "You throw enemies off balance 18% sooner, and it shakes everyone around them", mods = {stagger = 0.18, r_gong = 1}},
+	# Rare
+	storm_jar = {name = "Storm in a Jar", rarity = 2, text = "20% chance on a cut for lightning that jumps to 3 enemies", mods = {r_chain = 1}},
+	moon = {name = "Twin Moon", rarity = 2, text = "10% chance for a cut to strike twice", mods = {r_twin = 1}},
+	orbit = {name = "Orbiting Blade", rarity = 2, text = "A blade circles you and cuts whoever it touches", mods = {r_orbit = 1}},
+	dice = {name = "Fate Dice", rarity = 2, text = "Critical hits make your powers ready 0.4 seconds sooner", mods = {r_dice = 1}},
+	belt = {name = "Ogre Belt", rarity = 2, text = "+35% damage to enemies that are off balance, frozen or in the air", mods = {r_belt = 1}},
+	prism = {name = "Prism", rarity = 2, text = "When two elements meet, the reaction is 50% stronger. +12% damage for every element on an enemy", mods = {r_prism = 1, r_pepper = 1}},
+	flicker = {name = "Flicker Bell", rarity = 2, text = "+1 dash", mods = {more_dash = 1}},
+	ribbon = {name = "Dancer's Ribbon", rarity = 2, text = "Dodge a hit: the attacker freezes, and your next cut deals 80% more", mods = {r_ribbon = 1, r_eye = 1}},
 	purse = {name = "Fat Purse", rarity = 2, text = "+1% damage for every 40 gold you hold, up to 50%", mods = {r_purse = 1}},
-	book = {name = "Overdue Book", rarity = 2, text = "Each power you cast adds 3% power damage on this floor", mods = {r_book = 1}},
-	scales = {name = "Merchant's Scales", rarity = 2, text = "Everything costs 15% less", mods = {r_cheap = 1}},
-	trophy = {name = "Dusty Trophy", rarity = 2, text = "Every fierce foe you slay gives 2% damage for this climb", mods = {r_trophy = 1}},
-	mushroom = {name = "Doubling Mushroom", rarity = 2, text = "8% chance that a relic you take comes twice", mods = {r_double = 1}},
-	key = {name = "Crooked Key", rarity = 2, text = "You may open one more chest in treasure rooms", mods = {r_key = 1}},
-	comet = {name = "Comet on a String", rarity = 3, text = "Every twelfth cut calls a meteor, sooner with more", mods = {r_comet = 1}},
-	thunderhead = {name = "Thunderhead", rarity = 3, text = "Lightning strikes near you while you sprint", mods = {r_thunderhead = 1}},
+	doll = {name = "Straw Double", rarity = 2, text = "No single hit takes more than 45% of your health", mods = {r_doll = 1}},
+	yarn = {name = "Red Yarn", rarity = 2, text = "Cuts also hurt others of the same kind for 12%", mods = {r_yarn = 1}},
+	fishhook = {name = "Big Fishhook", rarity = 2, text = "Charged cuts pull enemies to you first", mods = {r_hook = 1}},
+	# Epic
+	dragon = {name = "Dragon Pearl", rarity = 3, text = "Every 8 seconds a meteor falls on an enemy", mods = {r_dragon = 1}},
+	void_heart = {name = "Void Heart", rarity = 3, text = "8% chance on a kill to open a void that pulls enemies in and crushes them", mods = {r_void = 1}},
+	halo = {name = "Halo", rarity = 3, text = "Every 15 seconds it blocks one hit entirely and freezes everyone near", mods = {r_halo = 1}},
+	needle = {name = "Executioner's Needle", rarity = 3, text = "Cuts slay enemies below 6% health. Not bosses", mods = {r_needle = 1}},
+	twin_shadow = {name = "Twin Shadow", rarity = 3, text = "20% chance for a power to be cast twice", mods = {r_shadow = 1}},
 	second_heart = {name = "Second Heart", rarity = 3, text = "+25% health, and wounds slowly close", mods = {health_pct = 0.25, r_second = 1}},
-	egg = {name = "Strange Egg", rarity = 3, text = "It is warm. Something hatches after three floors", mods = {r_egg = 1}},
-	nerve = {name = "Crown of Nerve", rarity = 3, text = "+12% damage for every full point of Nerve above 1", mods = {r_nerve = 1}},
+	egg = {name = "Strange Egg", rarity = 3, text = "It hatches into something great after three floors", mods = {r_egg = 1}},
+	decoy = {name = "Paper Double", rarity = 3, text = "Dashing leaves a double behind that enemies attack instead of you", mods = {r_decoy = 1}},
+	kite = {name = "Storm Kite", rarity = 3, text = "+25% damage in the air, and 35% chance that cuts there call lightning", mods = {r_kite = 1, r_fish = 1}},
+	page = {name = "The Last Page", rarity = 3, text = "The first power of every fight costs nothing and is twice as strong", mods = {r_page = 1}},
+	thunderhead = {name = "Thunderhead", rarity = 3, text = "While you sprint, lightning strikes near you and whoever you pass burns", mods = {r_thunderhead = 1, r_trail = 1}},
+	# Legendary
+	phoenix = {name = "Phoenix Feather", rarity = 4, text = "Rise from death once per floor", mods = {phoenix = 1}},
+	world_seed = {name = "World Tree Seed", rarity = 4, text = "+12% damage, health, power damage, summon damage, area and luck. +8% attack speed, +5% move speed", mods = {damage = 0.12, spell = 0.12, summon = 0.12, speed = 0.08, move = 0.05, health_pct = 0.12, area = 0.12, luck = 0.12}},
+	knot = {name = "Infinity Knot", rarity = 4, text = "Everything with a chance happens twice as often", mods = {r_fate = 1}},
 	sun = {name = "Sun in a Box", rarity = 4, text = "Every 12 kills the sun comes out and burns everyone", mods = {r_sun = 1}},
 	black_sun = {name = "Black Sun", rarity = 4, text = "+80% damage and power damage, but half your health", mods = {damage = 0.8, spell = 0.8, health_pct = -0.5}},
 	wheel = {name = "Wheel of Everything", rarity = 4, text = "Gives you a random common relic on every new floor", mods = {r_wheel = 1}},
-	thimble = {name = "Iron Thimble", rarity = 0, text = "The first hit of every fight hurts half as much", mods = {r_thimble = 1}},
-	button = {name = "Spare Button", rarity = 0, text = "+4% move speed, +4% attack speed", mods = {move = 0.04, speed = 0.04}},
-	spoon = {name = "Soup Spoon", rarity = 0, text = "Life orbs heal 50% more", mods = {r_spoon = 1}},
-	marble = {name = "Cat's Eye Marble", rarity = 0, text = "+14% critical damage", mods = {crit_damage = 0.14}},
-	snail = {name = "Unhurried Snail", rarity = 0, text = "+14 armor, 3% slower", mods = {armor = 14, move = -0.03}},
-	match = {name = "Last Match", rarity = 0, text = "Burning hurts enemies 40% more", mods = {r_match = 1}},
-	map = {name = "Crumpled Map", rarity = 0, text = "3 rooms of every new floor are already on your map", mods = {r_map = 1}},
-	chalk = {name = "Scorekeeper's Chalk", rarity = 0, text = "+8% score", mods = {r_chalk = 1}},
-	spring = {name = "Overwound Spring", rarity = 1, text = "+30% damage with charged cuts", mods = {r_spring = 1}},
-	frog = {name = "Royal Frog", rarity = 1, text = "Jumping in the air strikes everyone below you", mods = {r_frog = 1}},
-	ribbon = {name = "Dancer's Ribbon", rarity = 1, text = "Dodge a hit and your next cut deals 80% more", mods = {r_ribbon = 1}},
-	squid = {name = "Shy Squid", rarity = 1, text = "Parries chill everyone near you", mods = {r_squid = 1}},
-	pepper = {name = "Ghost Pepper", rarity = 1, text = "+12% damage for every element on an enemy", mods = {r_pepper = 1}},
-	mitt = {name = "Catcher's Mitt", rarity = 1, text = "Bolts you send back hit 60% harder", mods = {r_mitt = 1}},
-	bread = {name = "Warm Bread", rarity = 1, text = "Flasks also fill your mana and stamina, and heal 10% more", mods = {r_bread = 1, flask = 0.1}},
-	magnet = {name = "Greedy Magnet", rarity = 1, text = "+12% gold. Life orbs fly to you from afar", mods = {gold = 0.12, r_magnet = 1}},
-	knight = {name = "Runaway Knight", rarity = 1, text = "+35% damage with dash thrusts and sprint cuts", mods = {r_knight = 1}},
-	doll = {name = "Straw Double", rarity = 2, text = "No single hit takes more than 45% of your health", mods = {r_doll = 1}},
-	abacus = {name = "Reaper's Abacus", rarity = 2, text = "Every tenth kill pays 12 gold", mods = {r_abacus = 1}},
-	yarn = {name = "Red Yarn", rarity = 2, text = "Cuts also hurt others of the same kind for 12%", mods = {r_yarn = 1}},
-	gong = {name = "Temple Gong", rarity = 2, text = "Staggering an enemy shakes everyone around it", mods = {r_gong = 1}},
-	fishhook = {name = "Big Fishhook", rarity = 2, text = "Charged cuts pull enemies to you first", mods = {r_hook = 1}},
-	hermit = {name = "Hermit Crab", rarity = 2, text = "Hits hurt 30% less while you stand still", mods = {r_hermit = 1}},
-	decoy = {name = "Paper Double", rarity = 3, text = "Dashing leaves a double behind that enemies fall for", mods = {r_decoy = 1}},
-	third_eye = {name = "Third Eye", rarity = 3, text = "Dodging a hit freezes whoever swung at you", mods = {r_eye = 1}},
-	kite = {name = "Storm Kite", rarity = 3, text = "35% chance for cuts in the air to call lightning", mods = {r_kite = 1}},
-	page = {name = "The Last Page", rarity = 3, text = "The first power of every fight is free and twice as strong", mods = {r_page = 1}},
-	tooth = {name = "The Tower's Tooth", rarity = 4, text = "+4% damage and +4 health for every floor you have reached", mods = {r_tooth = 1}},
-	third_coin = {name = "The Third Coin", rarity = 4, text = "Once a floor, half your gold buys you back from death. It takes at least 150", mods = {r_ferry = 1}},
+	tooth = {name = "The Tower's Tooth", rarity = 4, text = "+4% damage and +4 health for every floor you have climbed", mods = {r_tooth = 1}},
 	# Pacts: strong, and they take something. Only vaults, bets and strangers have them
 	hunger = {name = "Hungry Ring", rarity = 3, pact = true, text = "+50% damage. It eats 1% of your health a second in fights", mods = {damage = 0.5, r_hunger = 1}},
 	broken_crown = {name = "Broken Crown", rarity = 3, pact = true, text = "+100% luck. All enemies have 20% more health", mods = {luck = 1.0, e_hp = 0.2}},
-	glass_eye = {name = "Glass Eye", rarity = 3, pact = true, text = "+25% critical chance, +50% critical damage, -30% health", mods = {crit = 0.25, crit_damage = 0.5, health_pct = -0.3}},
-	lead_heart = {name = "Heart of Lead", rarity = 3, pact = true, text = "+100 health, +35 armor, one dash less, 12% slower", mods = {health = 100, armor = 35, more_dash = -1, move = -0.12}},
-	wild_soul = {name = "Wild Soul", rarity = 3, pact = true, text = "Cuts and powers take random elements. +50% power damage, -30 mana", mods = {rainbow = 1, r_wild = 1, spell = 0.5, mana = -30}},
-	debt = {name = "Signed Paper", rarity = 3, pact = true, text = "+40% damage, +60% gold. Every hit you take costs a tenth of your gold", mods = {damage = 0.4, gold = 0.6, w_tax = 1}},
+	glass_eye = {name = "Glass Eye", rarity = 3, pact = true, text = "25% more critical hits, and they hit 50% harder. -30% health", mods = {crit = 0.25, crit_damage = 0.5, health_pct = -0.3}},
+	lead_heart = {name = "Heart of Lead", rarity = 3, pact = true, text = "+100 health, +35 armor. One dash less, 12% slower", mods = {health = 100, armor = 35, more_dash = -1, move = -0.12}},
 	shackle = {name = "Old Shackle", rarity = 3, pact = true, text = "+45% damage. You can no longer sprint", mods = {damage = 0.45, no_sprint = 1}},
 	moth_lamp = {name = "Moth Lamp", rarity = 3, pact = true, text = "+35% attack speed. 30% more enemies come to every fight", mods = {speed = 0.35, e_count = 0.3}},
 	# Made at a forge from two others
-	silk_road = {name = "Silk Road", rarity = 4, fused = ["yarn", "ribbon"], text = "Cuts also hurt everyone near for 20%. The cut after a dodge deals 160% more", mods = {r_silk = 1, r_ribbon = 2}},
-	royal_fork = {name = "Royal Fork", rarity = 4, fused = ["knight", "spring"], text = "+110% damage with charged cuts, dash thrusts and sprint cuts", mods = {r_fork = 1}},
-	deep_sea = {name = "What Lives Below", rarity = 4, fused = ["squid", "fishhook"], text = "Charged cuts pull from twice as far. Parries freeze everyone near", mods = {r_hook = 2, r_abyss = 1}},
-	thunder_kite = {name = "Thunder Kite", rarity = 4, fused = ["kite", "bell"], text = "Every cut in the air calls lightning, and lightning shocks", mods = {r_kite = 3, r_bell = 2}},
-	twilight = {name = "Twilight Ember", rarity = 4, fused = ["foxfire", "icicle"], text = "Every cut burns or chills in turn", mods = {r_twilight = 1}},
-	festival = {name = "Festival Bomb", rarity = 4, fused = ["gourd", "bell"], text = "Enemies you strike down launch 3 homing fireworks", mods = {r_firework = 1, r_gourd = 1}},
-	nine_tails = {name = "Nine Tails", rarity = 4, fused = ["kunai", "feather"], text = "Dashing throws 9 homing foxfires. +1 dash", mods = {r_tails = 1, more_dash = 1}},
-	moon_pack = {name = "Moonlit Pack", rarity = 4, fused = ["whistle", "fang"], text = "+70% summon damage, 4% life steal, wolves come often", mods = {summon = 0.7, leech = 0.04, r_wolf = 3}},
+	silk_road = {name = "Silk Road", rarity = 4, fused = ["yarn", "ribbon"], text = "Cuts also hurt everyone near for 20%. Dodge a hit: the attacker freezes, and your next cut deals 160% more", mods = {r_silk = 1, r_ribbon = 2, r_eye = 1}},
+	thunder_kite = {name = "Thunder Kite", rarity = 4, fused = ["kite", "storm_jar"], text = "Every cut in the air calls lightning. +50% damage in the air", mods = {r_kite = 3, r_fish = 2, r_chain = 1}},
+	festival = {name = "Festival Bomb", rarity = 4, fused = ["gourd", "talisman"], text = "Enemies you strike down explode and launch 3 fireworks that find others", mods = {r_firework = 1, r_gourd = 1}},
+	nine_tails = {name = "Nine Tails", rarity = 4, fused = ["kunai", "feather"], text = "Dashing throws 9 fires that find enemies. +1 dash", mods = {r_tails = 1, more_dash = 1}},
+	moon_pack = {name = "Moonlit Pack", rarity = 4, fused = ["whistle", "fang"], text = "18% chance on a kill to call a wolf. +70% summon damage, 4% of the damage of your cuts heals you", mods = {summon = 0.7, leech = 0.04, r_wolf = 3}},
 	sword_halo = {name = "Halo of Swords", rarity = 4, fused = ["orbit", "whetstone"], text = "Four blades circle you. +20% damage", mods = {r_orbit = 4, damage = 0.2}},
-	heaven_mirror = {name = "Heaven's Mirror", rarity = 4, fused = ["mirror", "halo"], text = "Blocks hits far more often, parries throw 12 shards", mods = {r_halo = 3, r_mirror = 4}},
-	endless = {name = "Endless Grimoire", rarity = 4, fused = ["clock", "ink"], text = "-20% cooldowns, +50% power damage, powers repeat", mods = {cooldown = 0.2, spell = 0.5, r_shadow = 1}},
-	feast = {name = "Feast of Kings", rarity = 4, fused = ["heartfruit", "riceball"], text = "+100 health, heal 4 a second", mods = {health = 100, regen = 4}},
-	jackpot = {name = "Jackpot", rarity = 4, fused = ["dice", "cat"], text = "+50% luck and gold, criticals recharge powers", mods = {luck = 0.5, gold = 0.5, r_dice = 2, crit = 0.1}},
-	thunder_scroll = {name = "Thunder Scroll", rarity = 4, fused = ["talisman", "storm_jar"], text = "Talismans fly often and strike with lightning", mods = {r_talisman = 6, r_scroll = 1, r_chain = 1}},
+	heaven_mirror = {name = "Heaven's Mirror", rarity = 4, fused = ["mirror", "halo"], text = "Every 8 seconds it blocks one hit and freezes everyone near. Parrying throws 12 shards", mods = {r_halo = 3, r_mirror = 4}},
+	endless = {name = "Endless Grimoire", rarity = 4, fused = ["clock", "ink"], text = "Powers are ready 20% sooner, deal 50% more, and 20% are cast twice", mods = {cooldown = 0.2, spell = 0.5, r_shadow = 1}},
+	feast = {name = "Feast of Kings", rarity = 4, fused = ["heartfruit", "teapot"], text = "+100 health, heal 4 a second. Every won fight heals 10%, wounds too", mods = {health = 100, regen = 4, r_tea = 2}},
+	jackpot = {name = "Jackpot", rarity = 4, fused = ["dice", "cat"], text = "+50% luck and gold, 10% more critical hits. They make your powers ready 0.8 seconds sooner", mods = {luck = 0.5, gold = 0.5, r_dice = 2, crit = 0.1}},
 }
 
 const RUNES := {  # socketed into powers, two each
@@ -371,39 +332,39 @@ const ENEMIES := {
 	skitter = {name = "Skitter", hp = 28.0, damage = 11.0, speed = 7.4, poise = 1.0, radius = 0.4, height = 1.0, gold = 3,
 		attacks = ["lunge"], windup = 0.5, rest = 1.1, color = Color(0.95, 0.35, 0.4), from = 1, weight = 6},
 	hexer = {name = "Hexer", hp = 38.0, damage = 14.0, speed = 4.0, poise = 2.0, radius = 0.4, height = 1.9, gold = 6,
-		attacks = ["bolt"], windup = 0.75, rest = 1.6, color = Color(0.45, 0.35, 0.9), from = 1, weight = 5},
+		attacks = ["bolt"], windup = 0.75, rest = 1.6, color = Color(0.45, 0.35, 0.9), from = 2, weight = 5},
 	wisp = {name = "Wisp", hp = 16.0, damage = 20.0, speed = 6.2, poise = 99.0, radius = 0.4, height = 1.4, gold = 4,
-		attacks = ["burst"], windup = 0.8, rest = 1.0, color = Color(1.0, 0.6, 0.2), from = 2, weight = 4},
+		attacks = ["burst"], windup = 0.8, rest = 1.0, color = Color(1.0, 0.6, 0.2), from = 4, weight = 4},
 	brute = {name = "Brute", hp = 160.0, damage = 26.0, speed = 3.6, poise = 9.0, radius = 0.75, height = 2.6, gold = 12,
-		attacks = ["swipe", "slam"], windup = 0.85, rest = 1.2, color = Color(0.9, 0.35, 0.2), from = 3, weight = 3},
+		attacks = ["swipe", "slam"], windup = 0.85, rest = 1.2, color = Color(0.9, 0.35, 0.2), from = 5, weight = 3},
 	bulwark = {name = "Bulwark", hp = 80.0, damage = 17.0, speed = 3.6, poise = 5.0, radius = 0.55, height = 2.0, gold = 9,
-		attacks = ["swipe"], windup = 0.7, rest = 1.0, color = Color(0.25, 0.55, 0.8), from = 2, weight = 4, shield = true},
+		attacks = ["swipe"], windup = 0.7, rest = 1.0, color = Color(0.25, 0.55, 0.8), from = 3, weight = 4, shield = true},
 	oracle = {name = "Oracle", hp = 55.0, damage = 22.0, speed = 3.4, poise = 3.0, radius = 0.45, height = 2.2, gold = 12,
-		attacks = ["doom", "bolt", "bolt"], windup = 0.9, rest = 1.5, color = Color(0.85, 0.15, 0.45), from = 4, weight = 3},
+		attacks = ["doom", "bolt", "bolt"], windup = 0.9, rest = 1.5, color = Color(0.85, 0.15, 0.45), from = 8, weight = 3},
 	mimic = {name = "Mimic", hp = 130.0, damage = 20.0, speed = 7.0, poise = 6.0, radius = 0.6, height = 1.2, gold = 40,
 		attacks = ["lunge", "swipe"], windup = 0.45, rest = 0.7, color = Color(0.85, 0.5, 0.2), from = 1, weight = 0},
 	crane = {name = "Unread Letter", hp = 26.0, damage = 12.0, speed = 6.4, poise = 1.5, radius = 0.45, height = 1.6, gold = 4,
-		attacks = ["dive"], windup = 0.7, rest = 1.2, color = Color(0.94, 0.92, 0.98), from = 1, weight = 5, hint = "It climbs before it dives. Parry the dive"},
+		attacks = ["dive"], windup = 0.7, rest = 1.2, color = Color(0.94, 0.92, 0.98), from = 3, weight = 5, hint = "It climbs before it dives. Parry the dive"},
 	scarecrow = {name = "Scarecrow", hp = 48.0, damage = 15.0, speed = 4.3, poise = 3.0, radius = 0.45, height = 2.0, gold = 6,
-		attacks = ["swipe"], windup = 0.7, rest = 0.9, color = Color(0.36, 0.5, 0.42), from = 2, weight = 5, rises = true, hint = "It gets up once, unless a heavy hit or fire ends it"},
+		attacks = ["swipe"], windup = 0.7, rest = 0.9, color = Color(0.36, 0.5, 0.42), from = 4, weight = 5, rises = true, hint = "It gets up once, unless a heavy hit or fire ends it"},
 	toad = {name = "Shrine Toad", hp = 95.0, damage = 20.0, speed = 3.0, poise = 6.0, radius = 0.65, height = 1.4, gold = 9,
-		attacks = ["pounce", "pounce", "swipe"], windup = 0.7, rest = 1.3, color = Color(0.35, 0.62, 0.42), from = 2, weight = 4, hint = "It lands on the red circle. Do not be there"},
+		attacks = ["pounce", "pounce", "swipe"], windup = 0.7, rest = 1.3, color = Color(0.35, 0.62, 0.42), from = 5, weight = 4, hint = "It lands on the red circle. Do not be there"},
 	jar = {name = "Overfull Jar", hp = 70.0, damage = 15.0, speed = 4.0, poise = 4.0, radius = 0.5, height = 1.6, gold = 5,
-		attacks = ["swipe", "slam"], windup = 0.75, rest = 1.0, color = Color(0.78, 0.46, 0.3), from = 2, weight = 4, hint = "Something small is inside. Two of them"},
+		attacks = ["swipe", "slam"], windup = 0.75, rest = 1.0, color = Color(0.78, 0.46, 0.3), from = 6, weight = 4, hint = "Something small is inside. Two of them"},
 	jarling = {name = "Jarling", hp = 18.0, damage = 8.0, speed = 6.8, poise = 1.0, radius = 0.3, height = 0.8, gold = 1,
 		attacks = ["lunge"], windup = 0.55, rest = 1.2, color = Color(0.86, 0.56, 0.36), from = 1, weight = 0},
 	heron = {name = "Patient Heron", hp = 42.0, damage = 21.0, speed = 4.4, poise = 2.0, radius = 0.4, height = 2.0, gold = 8,
-		attacks = ["snipe"], windup = 1.0, rest = 1.7, color = Color(0.72, 0.78, 0.86), from = 3, weight = 3, hint = "Its line follows you, then stops. Step aside, or parry the bolt"},
+		attacks = ["snipe"], windup = 1.0, rest = 1.7, color = Color(0.72, 0.78, 0.86), from = 6, weight = 3, hint = "Its line follows you, then stops. Step aside, or parry the bolt"},
 	dancer = {name = "Fan Dancer", hp = 62.0, damage = 14.0, speed = 5.6, poise = 4.0, radius = 0.4, height = 1.9, gold = 9,
-		attacks = ["flurry"], windup = 0.6, rest = 1.1, color = Color(0.86, 0.3, 0.44), from = 3, weight = 4, hint = "Always two cuts. Only the second parry breaks the dance"},
+		attacks = ["flurry"], windup = 0.6, rest = 1.1, color = Color(0.86, 0.3, 0.44), from = 7, weight = 4, hint = "Always two cuts. Only the second parry breaks the dance"},
 	crab = {name = "Anvil Crab", hp = 95.0, damage = 19.0, speed = 3.9, poise = 8.0, radius = 0.75, height = 1.3, gold = 11,
-		attacks = ["swipe", "charge", "slam"], windup = 0.75, rest = 1.1, color = Color(0.82, 0.38, 0.26), from = 3, weight = 3, shield = true, hint = "Break its shield with a heavy hit, or get around it"},
+		attacks = ["swipe", "charge", "slam"], windup = 0.75, rest = 1.1, color = Color(0.82, 0.38, 0.26), from = 7, weight = 3, shield = true, hint = "Break its shield with a heavy hit, or get around it"},
 	digger = {name = "Undermole", hp = 78.0, damage = 21.0, speed = 4.4, poise = 5.0, radius = 0.5, height = 1.5, gold = 10,
-		attacks = ["burrow", "swipe"], windup = 0.65, rest = 1.4, color = Color(0.45, 0.36, 0.5), from = 4, weight = 3, hint = "It comes up where the red circle stops"},
+		attacks = ["burrow", "swipe"], windup = 0.65, rest = 1.4, color = Color(0.45, 0.36, 0.5), from = 9, weight = 3, hint = "It comes up where the red circle stops"},
 	watchstone = {name = "Watchstone", hp = 120.0, damage = 18.0, speed = 0.0, poise = 14.0, radius = 0.6, height = 2.3, gold = 12,
-		attacks = ["volley", "beam"], windup = 1.0, rest = 1.6, color = Color(0.5, 0.52, 0.72), from = 4, weight = 2, fixed = true, hint = "It cannot walk. Get close"},
+		attacks = ["volley", "beam"], windup = 1.0, rest = 1.6, color = Color(0.5, 0.52, 0.72), from = 10, weight = 2, fixed = true, hint = "It cannot walk. Get close"},
 	chanter = {name = "Chanter", hp = 60.0, damage = 13.0, speed = 3.8, poise = 3.0, radius = 0.45, height = 2.0, gold = 14,
-		attacks = ["ward", "bolt"], windup = 0.9, rest = 1.6, color = Color(0.86, 0.72, 0.36), from = 5, weight = 2, hint = "Its golden wards protect the others. End the prayer first"},
+		attacks = ["ward", "bolt"], windup = 0.9, rest = 1.6, color = Color(0.86, 0.72, 0.36), from = 11, weight = 2, hint = "Its golden wards protect the others. End the prayer first"},
 	keeper = {name = "The Rung Keeper", hp = 1500.0, damage = 22.0, speed = 4.6, poise = 24.0, radius = 1.1, height = 3.8, gold = 80,
 		attacks = ["swipe", "slam", "ring", "swipe"], windup = 0.8, rest = 0.8, color = Color(0.35, 0.45, 0.95), boss = true},
 	bellringer = {name = "The Bellringer", hp = 1400.0, damage = 20.0, speed = 4.2, poise = 22.0, radius = 1.0, height = 3.6, gold = 90,
@@ -412,6 +373,8 @@ const ENEMIES := {
 		attacks = ["lunge", "swipe", "call", "lunge", "volley"], windup = 0.7, rest = 0.65, color = Color(0.95, 0.25, 0.55), boss = true},
 	weaver = {name = "The Lamp Eater", hp = 1350.0, damage = 21.0, speed = 4.4, poise = 21.0, radius = 1.0, height = 3.5, gold = 100,
 		attacks = ["beam", "rain", "swipe", "volley", "ring"], windup = 0.85, rest = 0.8, color = Color(0.5, 0.2, 0.75), boss = true},
+	wright = {name = "The Ladderwright", hp = 3400.0, damage = 20.0, speed = 5.0, poise = 26.0, radius = 1.3, height = 4.8, gold = 400,
+		attacks = ["swipe", "topple", "volley", "slam"], windup = 0.8, rest = 0.85, color = Color(0.2, 0.2, 0.46), boss = true, element = ""},
 	usurper = {name = "The Last Climber", hp = 1250.0, damage = 21.0, speed = 6.4, poise = 20.0, radius = 0.6, height = 2.3, gold = 110,
 		attacks = ["blink", "swipe", "lunge", "rain", "blink"], windup = 0.55, rest = 0.6, color = Color(0.85, 0.85, 0.95), boss = true},
 	stair = {name = "The Crooked Stair", hp = 1400.0, damage = 21.0, speed = 4.8, poise = 23.0, radius = 1.1, height = 3.8, gold = 105,
@@ -446,6 +409,8 @@ const BOSSES := ["keeper", "bellringer", "mother", "weaver", "usurper", "stair"]
 const MINIS := ["butcher", "duelist", "stargazer", "gaoler", "pyre", "brood", "lancer", "tailor"]
 const FAR_OFF := ["hexer", "oracle", "heron", "watchstone", "chanter"]   # these fight from a distance: never more than two kinds on a floor
 
+const ROOF := {name = "The Roof", floor = Color(0.93, 0.87, 0.84), floor2 = Color(0.8, 0.7, 0.8), wall = Color(0.72, 0.64, 0.82), accent = Color(1, 0.78, 0.36), light = Color(1, 0.88, 0.76),
+	sky = Color(0.13, 0.1, 0.42), horizon = Color(1, 0.62, 0.5), ink = Color(0.16, 0.07, 0.24), pattern = 0, stars = 0.9, prop = "ladders"}
 const REGIONS := [  # floor and wall are painted with a pattern; accent marks trims and lights
 	{name = "The Blossom Terraces", floor = Color(0.96, 0.86, 0.82), floor2 = Color(0.93, 0.72, 0.74), wall = Color(0.98, 0.95, 0.9), accent = Color(0.9, 0.2, 0.22), light = Color(1, 0.93, 0.85),
 		sky = Color(0.2, 0.5, 0.95), horizon = Color(1, 0.8, 0.86), ink = Color(0.3, 0.1, 0.2), pattern = 0, stars = 0.0, prop = "cherry"},
@@ -489,23 +454,18 @@ const TECHNIQUES := [  # art, level, name, text, key
 	["calling", 4, "Alpha", "Wolves come in pairs", "wolf_pair"],
 	["blade", 8, "Sword Light", "Charged cuts release a blade wave", "sword_light"],
 ]
-# --- What a climb opens, floor by floor ---
-const FROM := {event = 1, rest = 3, library = 3, trial = 2, gamble = 3, vault = 4, miniboss = 3, shop = 2, elite = 3, forge = 3, rune = 3, shrine = 4, fuse_gear = 5, fuse_relics = 8}
-const TOP_RARITY := [1, 1, 2, 2, 2, 3, 3, 3, 4]   # best rarity on floors 1, 2, 3 ... Bosses go one higher
-const RELIC_FROM := {riceball = 4, fang = 4, lantern = 4, orbit = 4, moon = 4, storm_jar = 5, gourd = 3, teapot = 4, second_heart = 6, lost = 4}
-const NEWS := {
-	2: "Merchants and trials can be found from here on", 3: "Forges, runes, rare finds, bets and mini bosses begin here",
-	4: "Shrines and vaults stand on some floors. Healing relics can be found", 5: "Forges can now fuse three pieces of gear",
-	6: "Epic finds begin here", 8: "Forges can now fuse relics", 9: "Legendary finds begin here"}
-# Enemies grow every floor, but not evenly: easier after a boss, hardest right before the next.
-const RHYTHM := [0.88, 0.96, 1.06, 1.15, 1.0]
+# --- What a climb opens, floor by floor: see curve.gd ---
+const Pace := preload("res://scripts/curve.gd")
+const FROM := Pace.FROM
+const TOP_RARITY := Pace.TOP_RARITY
+const RELIC_FROM := Pace.RELIC_FROM
 # Stacking slows down. Up to the first number everything counts in full, beyond it every bit more adds less.
 # This, and not weaker relics, is what keeps a long climb dangerous. See tests/curve.sh.
 const SOFT := {damage = [0.8, 0.7], spell = [0.8, 0.7], summon = [0.8, 0.7], speed = [0.4, 0.25], crit = [0.4, 0.2], crit_damage = [0.8, 0.5], area = [0.4, 0.25], leech = [0.05, 0.03],
 	luck = [0.9, 0.5], gold = [1.0, 0.8], health_pct = [0.5, 0.4], armor = [70.0, 60.0], slayer = [0.6, 0.4], opener = [0.8, 0.5], thorns = [2.4, 2.0], stagger = [0.7, 0.5], regen = [5.0, 4.0]}
 const SOFT_COUNT := [3.0, 3.0]   # relic effects that strike on their own
-const STRIKERS := ["r_talisman", "r_chain", "r_twin", "r_orbit", "r_gourd", "r_kunai", "r_mirror", "r_wolf", "r_firework", "r_tails", "r_dragon", "r_void", "r_comet", "r_sun", "r_bees", "r_snake", "r_thunderhead", "r_geta",
-	"r_lantern", "r_star", "r_belt", "r_metro", "r_fish", "r_mask", "r_anchor", "r_yarn", "r_kite", "r_pepper", "r_spring", "r_knight", "r_ribbon", "r_frog", "r_book", "r_nerve", "r_trophy", "r_trail", "r_needle", "r_shadow", "r_fate", "r_dice", "r_match", "r_mitt", "r_prism", "r_tooth"]
+const STRIKERS := ["r_talisman", "r_chain", "r_twin", "r_orbit", "r_gourd", "r_kunai", "r_mirror", "r_wolf", "r_firework", "r_tails", "r_dragon", "r_void", "r_sun", "r_thunderhead", "r_geta",
+	"r_lantern", "r_belt", "r_metro", "r_fish", "r_mask", "r_anchor", "r_yarn", "r_kite", "r_pepper", "r_knight", "r_ribbon", "r_frog", "r_trail", "r_needle", "r_shadow", "r_fate", "r_dice", "r_prism", "r_tooth", "r_weather"]
 
 static func soft(key: String, v: float) -> float:
 	var at = SOFT.get(key, SOFT_COUNT if key in STRIKERS else null)
@@ -546,6 +506,11 @@ static func roll_rarity(luck: float, lowest := 0) -> int:
 			return i
 	return RARITIES.size() - 1
 
+static func times(mods: Dictionary, n: float) -> Dictionary:
+	var out := {}
+	for k in mods: out[k] = mods[k] * n
+	return out
+
 static func item_growth(level: int) -> float:
 	return pow(1.12, level - 1)
 
@@ -557,7 +522,7 @@ static func make_item(level: int, luck: float, slot := "", lowest := 0, type := 
 	var tier: Dictionary = RARITIES[rarity]
 	var grow := 1.0 + 0.12 * (level - 1)
 	if slot == "weapon":
-		item.type = type if type != "" else WEAPONS.keys().pick_random()
+		item.type = type if type != "" else WEAPONS.keys().filter(func(x): return not locked.has(x)).pick_random()
 		item.damage = WEAPONS[item.type].damage * item_growth(level) * tier.power
 		item.base = WEAPONS[item.type].mods.duplicate()
 	elif slot == "offhand":
@@ -611,9 +576,15 @@ static func base_name(item: Dictionary) -> String:
 	var plain: String = ARMOR[item.slot].names[mini(2, int(item.rarity / 2.0))]
 	return (SETS[item.style].name.split(" ")[0] + " " if item.style != "" else "") + plain
 
+static var locked := {}   # what this file cannot find yet, and the feat that changes it. See feats.gd
+
+static func loose(tier: int) -> Array:
+	## The relics of this rarity that can lie around somewhere.
+	return RELICS.keys().filter(func(id): return RELICS[id].rarity == tier and not RELICS[id].has("fused") and not RELICS[id].has("pact") and not locked.has(id))
+
 static func roll_relic(luck: float, lowest := 0) -> String:
 	var tier := roll_rarity(luck, lowest)
-	return RELICS.keys().filter(func(id): return RELICS[id].rarity == tier and not RELICS[id].has("fused") and not RELICS[id].has("pact") and depth >= RELIC_FROM.get(id, 1)).pick_random()
+	return loose(tier).filter(func(id): return depth >= RELIC_FROM.get(id, 1)).pick_random()
 
 static func roll_relics(luck: float, count := 3, lowest := 0) -> Array:
 	var out := []
@@ -622,6 +593,8 @@ static func roll_relics(luck: float, count := 3, lowest := 0) -> Array:
 		if id not in out: out.append(id)
 	return out
 
+const NAMED := ["phoenix"]   # these are written on the piece itself
+
 static func describe(mods: Dictionary) -> PackedStringArray:
 	var out := PackedStringArray()
 	for k in mods:
@@ -629,10 +602,11 @@ static func describe(mods: Dictionary) -> PackedStringArray:
 			var v: float = mods[k]
 			var sign_text := "+" if v >= 0 else ""
 			out.append("%s%s %s" % [sign_text, (String.num(v * 100, 1 if absf(v) < 0.0095 else 0) + "%") if STATS[k][1] else ("%.0f" % v), STATS[k][0]])
-	for id in RELICS:  # relic effects carried by gear
-		if RELICS[id].has("fused") or RELICS[id].has("pact") or id in ["phoenix"]: continue
-		var key: String = RELICS[id].mods.keys()[0]
-		if key.begins_with("r_") and RELICS[id].mods.size() == 1 and mods.has(key): out.append("Counts as %d %s" % [mods[key], RELICS[id].name])
+	var words: GDScript = load("res://scripts/stacks.gd")   # which itself needs this script
+	for k in mods:  # what else it does
+		if STATS.has(k) or absf(mods[k]) < 0.001: continue
+		var said: String = words.effect(k, soft(k, mods[k]))
+		if said != "" and not k in NAMED: out.append(said.left(1).to_upper() + said.substr(1))
 	return out
 
 static func item_icon(item: Dictionary) -> String:

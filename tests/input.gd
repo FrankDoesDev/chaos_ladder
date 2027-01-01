@@ -210,7 +210,7 @@ func win() -> void:
 	game.load_floor(); await ticks(3)
 	game.room = game.arena.exit_room()
 	game.finish_room()
-	p.position = game.arena.ladder_spot(0) + Vector3(0, 0.05, 2); p.rotation = Vector3.ZERO; p.velocity = Vector3.ZERO
+	p.position = game.pickups.filter(func(x): return x.kind == "ladder")[0].position + Vector3(0, 0.05, 2); p.rotation = Vector3.ZERO; p.velocity = Vector3.ZERO
 	await ticks(3)
 
 func slots() -> Array:

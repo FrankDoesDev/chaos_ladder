@@ -139,7 +139,7 @@ func wilds() -> void:
 	await wait(0.6)
 	for x in game.pickups.filter(func(x): return x.kind == "ladder"): x.free()
 	game.pickups = game.pickups.filter(func(x): return is_instance_valid(x))
-	var ways := [game.roll_ladder(0), game.roll_ladder(2), game.roll_ladder(3), game.roll_black_ladder()]
+	var ways := ["plain", "toll", "guarded", "mad"].map(func(k): return game.roll_way(k))
 	for i in 4: game.add_pickup("ladder", ways[i], game.arena.ladder_spot(i, 4))
 	game.hud.title_life = 0.0
 	look_from(game.arena.exit_room().center + Vector3(0, 0.1, -1.0), game.arena.ladder_spot(1, 3) + Vector3(2, 2, 0)); await wait(0.5); await snap("x0_ladders")
@@ -157,6 +157,57 @@ func wilds() -> void:
 	p.phoenix_left = 0; p.stats.r_halo = 0; p.hurt_safe = 0; p.take_hit(99999, Vector3.ZERO, false)
 	await wait(1.0); await snap("x5_dead")
 	game.go_to_hub(); game.menus.tab.hub = "records"; game.menus.show_page("hub", true); await wait(0.5); await snap("x6_records")
+
+func curve() -> void:
+	## v0.12.0: the character page, feats, the roof and the bigger rooms.
+	begin(); p.hurt_safe = 9999.0; p.bot = true
+	game.floor_number = 12; p.gold = 640; game.omen = "o_giants"; game.scars = ["limp"]; game.changes = ["ice", "brutal"]; game.danger = 1
+	for id in D.RELICS.keys().slice(3, 32): p.relics[id] = 1 + randi() % 3
+	for slot in D.SLOTS: p.equip(D.make_item(12, 3.0, slot.trim_suffix("2"), 3))
+	game.gifts_of_run = {health_pct = 0.1}; p.refresh(); p.hp = p.max_hp * 0.7; p.wounds = 12.0
+	game.menus.tab.sheet = "you"
+	for part in ["stats", "effects", "now"]:
+		game.menus.part = part; game.set_mode("sheet"); game.menus.show_page("sheet", true); await wait(0.6)
+		var rows: Array = game.menus.page_items().filter(func(b): return b is Button and b.look == "line")
+		if rows: game.hud.pad = true; rows[mini(14, rows.size() - 1)].grab_focus()
+		await wait(0.5); await snap("y_" + part)
+	game.menus.tab.sheet = "relics"; game.menus.show_page("sheet", true); await wait(0.6); await snap("y_relics")
+	game.set_mode("play"); game.save.tally = {kills = 300, parries = 60}; game.save.feats = ["start", "steel"]; game.new_feats = ["steel"]
+	p.phoenix_left = 0; p.stats.r_halo = 0; game.die(); await wait(1.2); await snap("y_dead")
+	game.go_to_hub(); game.menus.tab.hub = "feats"; game.menus.show_page("hub", true); await wait(0.6); await snap("y_feats")
+	game.menus.tab.hub = "climb"; game.menus.show_page("hub", true); await wait(0.6); await snap("y_camp")
+	Save.new(3).write(); Save.new(2).write(); game.leave_file(); game.set_mode("files"); await wait(0.8); await snap("y_files")
+
+func roof() -> void:
+	begin(); p.hurt_safe = 9999.0; p.bot = true
+	game.floor_number = 30; game.load_floor(); await wait(0.4); game.hud.title_life = 0.0
+	look_from(game.arena.start_spot() + Vector3(0, 0.1, 1), game.arena.exit_room().center + Vector3(0, 4, 0)); await wait(0.5); await snap("z0_arrive")
+	var c: Vector3 = game.arena.exit_room().center
+	look_from(c + Vector3(3, 0.1, 15), c + Vector3(0, 2.5, 0)); await wait(2.2); await snap("z1_banner")
+	var b = game.boss
+	for i in 3:
+		b.phase = i; b.attack = "topple"; b.state = "windup"; b.windup = 1.6; b.timer = 1.6; b.raise_rails(p); await wait(1.2); await snap("z2_topple_%d" % i); b.drop_rails()
+	b.phase = 0; b.next_phase(); await wait(0.8); await snap("z3_phase")
+	for e in game.enemies.duplicate(): if e != b: game.kill_enemy(e, "none")
+	b.next_phase(); await wait(0.8); await snap("z4_phase")
+	for e in game.enemies.duplicate(): game.kill_enemy(e, "none")
+	await wait(1.0); await snap("z5_won"); await wait(5.5); look_from(c + Vector3(-1, 0.1, 0), c + Vector3(-2, 2, -10)); await wait(0.5); await snap("z6_portal")
+	game.use(game.pickups.filter(func(x): return x.id == "suffering")[0], 0); await wait(0.5); await snap("z7_ask")
+	game.menus.choose(game.menus.event_list[1]); await wait(1.5); await snap("z8_endless")
+
+func rooms() -> void:
+	## Rooms of a few floors from above and from inside.
+	begin(); p.hurt_safe = 9999.0; p.bot = true; game.hud.visible = false; p.arm.visible = false; p.off_arm.visible = false
+	var n := 0
+	for f in [9, 13, 17, 23]:
+		game.floor_number = f; game.changes = []; game.load_floor(); game.hud.title_life = 0.0
+		var big: Array = game.arena.rooms.filter(func(r): return r.kind in ["fight", "elite", "exit", "trial"])
+		big.sort_custom(func(a, b): return a.tiles.size() > b.tiles.size())
+		for r in big.slice(0, 4):
+			r.state = "done"
+			look_from(r.center + Vector3(0, 0.05, r.d * 1.6), r.center + Vector3(0, 1.0, 0)); p.set_physics_process(false); await wait(0.25); await snap("v%02d_in_%s_%s" % [n, r.shape, r.layout])
+			p.position = r.center + Vector3(0, 34, 14); p.head.rotation.x = -1.2; await wait(0.2); await snap("v%02d_up" % n)
+			n += 1
 
 func foes() -> void:
 	## Every enemy up close, from the front and a little from the side.

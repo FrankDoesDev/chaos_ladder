@@ -55,10 +55,11 @@ func _draw() -> void:
 		"slot": paint_slot(r)
 		"row": paint_row(r, trim, off)
 		"node": paint_node(r)
+		"line": paint_line(r)
 		"rung": paint_rung(r)
 		"file": paint_file(r)
 	if has_focus() and look not in ["rung", "file"]:
-		var g := r.grow(5)
+		var g := r.grow(1 if look == "line" else 5)
 		Ui.outline(self, g, 13, Ui.BRIGHT, 3)
 		for at in [Vector2(g.position.x, g.get_center().y), Vector2(g.end.x, g.get_center().y)]:
 			Ui.diamond(self, at, 6, Ui.BRIGHT)
@@ -174,6 +175,15 @@ func paint_row(r: Rect2, trim: Color, off: float) -> void:
 		var y := mid + (14 if level_text != "" else 6)
 		Ui.text(self, Vector2(r.end.x - 16, y), cost, 20, Ui.PARCHMENT if not disabled else Ui.BLOOD.lightened(0.3), Ui.bold, 2)
 		Ui.picture(self, cost_art, Rect2(r.end.x - 42 - Ui.width_of(cost, 20, Ui.bold), y - 18, 22, 22), Ui.ECHO if cost_art == "echoes" else Ui.BRIGHT)
+
+func paint_line(r: Rect2) -> void:
+	## One row of a list: a small picture, words, and a value on the right.
+	if warm > 0.0 or picked: Ui.fill(self, r, 6, Color(Ui.GOLD, 0.25 * maxf(warm, 0.6 * int(picked))), Color(Ui.GOLD, 0.12))
+	var mid := r.get_center().y
+	Ui.picture(self, art, Rect2(r.position.x + 8, mid - 11, 22, 22), tint if not art.begins_with("@") else Color.WHITE)
+	var room := Ui.width_of(level_text, 17, Ui.bold) + 12 if level_text != "" else 0.0
+	Ui.text(self, Vector2(r.position.x + 40, mid + 6), title, 16, Ui.PARCHMENT, null, 0, r.size.x - 50 - room)
+	if level_text != "": Ui.text(self, Vector2(r.end.x - 10, mid + 6), level_text, 17, Ui.BRIGHT, Ui.bold, 2)
 
 func paint_node(r: Rect2) -> void:
 	## A technique on an art's track. picked means unlocked.

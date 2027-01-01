@@ -17,9 +17,10 @@ const Wild := preload("res://scripts/wild.gd")
 const Events := preload("res://scripts/events.gd")
 const Stacks := preload("res://scripts/stacks.gd")
 const Pages := preload("res://scripts/pages.gd")
+const Feats := preload("res://scripts/feats.gd")
 
-const HUB_TABS := [["records", "Records", "score"], ["relics", "Relics", "relics"], ["wardrobe", "Wardrobe", "wardrobe"], ["arts", "Arts", "blade"], ["altar", "Altar", "echoes"]]
-const RUN_TABS := [["bag", "Gear", "backpack"], ["relics", "Relics", "relics"], ["grimoire", "Grimoire", "tome"], ["map", "Map", "map"], ["wardrobe", "Wardrobe", "wardrobe"], ["arts", "Arts", "blade"], ["options", "Options", "settings"]]
+const HUB_TABS := [["records", "Records", "score"], ["feats", "Feats", "prize"], ["relics", "Relics", "relics"], ["wardrobe", "Wardrobe", "wardrobe"], ["arts", "Arts", "blade"], ["altar", "Altar", "echoes"]]
+const RUN_TABS := [["bag", "Gear", "backpack"], ["you", "Character", "swordsman"], ["relics", "Relics", "relics"], ["grimoire", "Grimoire", "tome"], ["map", "Map", "map"], ["wardrobe", "Wardrobe", "wardrobe"], ["arts", "Arts", "blade"], ["options", "Options", "settings"]]
 const TECHNIQUE_ART := {whirl = "blade_spirits", riposte = "parry", triple_jump = "low_gravity", big_plunge = "meteor", split_return = "guard",
 	more_dash = "move", overflow = "cooldown", wolf_pair = "spirit_wolf", sword_light = "blade_wave"}
 const NUMERALS := ["", "I", "II", "III"]
@@ -44,6 +45,8 @@ var pop: Control = null  # the small menu over an item
 var pop_from := 0        # which control it was opened from
 var pop_shut := -9       # the physics frame it closed in: that press must not close the page too
 var secret := ""         # which of the great secrets you look at
+var part := "stats"      # which part of the character page you look at
+var effect_page := 0
 var moving := -1         # the bag slot you are moving something from
 
 func _ready() -> void:
@@ -127,9 +130,11 @@ func camp() -> void:
 	show_page("hub", true)
 
 func tabs() -> Array:
-	if page_mode == "hub": return HUB_TABS
+	return HUB_TABS if page_mode == "hub" else tabs_of_run()
+
+func tabs_of_run() -> Array:
 	# The page of secrets is one itself until you have found the first.
-	return RUN_TABS.slice(0, 3) + ([["secrets", "Secrets", "hidden"]] if game.deep.state.get("open", []) else []) + RUN_TABS.slice(3)
+	return RUN_TABS.slice(0, 4) + ([["secrets", "Secrets", "hidden"]] if game.deep.state.get("open", []) else []) + RUN_TABS.slice(4)
 
 func page_items() -> Array:
 	return page.find_children("*", "Control", true, false).filter(func(c): return c is Button or c is Slider)
@@ -179,7 +184,7 @@ func show_page(mode: String, fresh := false) -> void:
 	match mode:
 		"hub", "sheet":
 			if not on_ladder(): tab_bar()
-			first = {climb = climb_page, records = records_page, arts = arts_page, altar = altar_page, relics = relics_page, map = map_page, wardrobe = wardrobe_page, bag = bag_page, grimoire = grimoire_page, secrets = func(): return Pages.secrets(self), options = options_page}[tab[mode]].call()
+			first = {climb = climb_page, records = records_page, arts = arts_page, altar = altar_page, relics = relics_page, map = map_page, wardrobe = wardrobe_page, bag = bag_page, grimoire = grimoire_page, secrets = func(): return Pages.secrets(self), you = func(): return Pages.character(self), feats = func(): return Pages.feats(self), options = options_page}[tab[mode]].call()
 		"title": first = title_page()
 		"files": first = files_page()
 		"setup": first = setup_page()
@@ -229,7 +234,7 @@ func slab(look: String, r: Rect2, props: Dictionary, run := Callable(), enabled 
 	b.disabled = not enabled
 	b.position = r.position
 	b.size = r.size
-	b.mouse_entered.connect(func(): hot = b)
+	b.mouse_entered.connect(func(): if not game.hud.pad: hot = b)   # a page built under a resting pointer must not steal the selection
 	b.focus_entered.connect(func(): hot = b)
 	if run.is_valid(): b.pressed.connect(run)
 	stage.add_child(b)
@@ -254,7 +259,7 @@ func hints(list: Array) -> void:
 
 func tab_bar() -> void:
 	var list := tabs()
-	var wide := 136.0 if list.size() > 7 else 150.0 if list.size() > 5 else 176.0
+	var wide := 120.0 if list.size() > 8 else 136.0 if list.size() > 7 else 150.0 if list.size() > 5 else 176.0
 	var x := 640 - (list.size() * (wide + 8) - 8) / 2
 	var y := 100.0 if page_mode == "hub" else 28.0
 	if page_mode == "hub":
@@ -281,7 +286,7 @@ func ladder(top: float, list: Array) -> Button:
 	var first: Button = null
 	for i in list.size():
 		var b := slab("rung", Rect2(312, top + i * Rungs.GAP - 30, 380, 60), {title = list[i][0], sub = list[i][1]}, func(): came_from = list[i][0]; game.fx.sound("click"); list[i][2].call())
-		b.mouse_entered.connect(b.grab_focus)
+		b.mouse_entered.connect(func(): if not game.hud.pad: b.grab_focus())
 		l.items.append(b)
 		if first == null or list[i][0] == came_from: first = b
 	for i in list.size():  # all the way around
@@ -309,9 +314,12 @@ func title_page() -> Control:
 	list.append(["Quit", "", func(): get_tree().quit()])
 	return ladder(368, list)
 
+static func floor_of(run: Dictionary) -> int:
+	return int(run.floor_number) + (D.Pace.TOP if run.get("endless", false) else 0)
+
 static func whereabouts(save) -> String:
-	if save.run: return "on floor %d" % save.run.floor_number
-	return "best floor %d" % save.best_floor if save.best_floor > 0 else "not climbed yet"
+	if save.run: return "on " + D.Pace.floor_name(floor_of(save.run)).to_lower()
+	return "best: " + D.Pace.floor_name(save.best_floor).to_lower() if save.best_floor > 0 else "not climbed yet"
 
 static func clock(seconds: float) -> String:
 	var m := int(seconds / 60.0)
@@ -323,6 +331,7 @@ func files_page() -> Control:
 	paint(Rect2(-1200, -600, 3680, 1920), func(c): c.draw_rect(Rect2(0, 0, 3680, 1920), Color(0.03, 0.025, 0.05, 0.55)))
 	stage.move_child(stage.get_child(-1), 0)
 	var chosen: Button = null
+	var below := {}   # file: the button under it
 	var last := Save.latest()
 	for n in range(1, Save.SLOTS + 1):
 		var r := Rect2(300 + (n - 1) * 304, 144, 288, 400)
@@ -332,12 +341,12 @@ func files_page() -> Control:
 		if used:
 			props.sub = whereabouts(s)
 			props.sub = props.sub[0].to_upper() + props.sub.substr(1)
-			props.lines = ["%d climb%s, best floor %d" % [s.runs, "" if s.runs == 1 else "s", s.best_floor], clock(s.played) + " played"]
+			props.lines = ["%d climb%s, best: %s" % [s.runs, "" if s.runs == 1 else "s", D.Pace.floor_name(s.best_floor).to_lower()], clock(s.played) + " played"]
 			if doomed == n:
 				props.sub = "Delete this file?"
 				props.lines = ["This cannot be undone"]
 		var b := slab("file", r, props, func(): game.fx.sound("level"); game.open_file(n))
-		b.mouse_entered.connect(b.grab_focus)
+		b.mouse_entered.connect(func(): if not game.hud.pad: b.grab_focus())
 		if n == maxi(1, last): chosen = b
 		if not used: continue
 		var look := Rect2(r.position.x + 46, r.position.y + 68, 196, 206)
@@ -345,13 +354,36 @@ func files_page() -> Control:
 		preview(look, gear, s.run.kit.relics if s.run else {}, s.look)
 		paint(look, func(c): Ui.outline(c, Rect2(Vector2.ZERO, look.size), 0, Rungs.GOLD if b.has_focus() else Ui.GOLD, 2))
 		if doomed == n:
-			slab("primary", Rect2(r.position.x + 12, 552, 160, 42), {title = "Delete it"}, func(): Save.erase(n); forget(n))
+			var gone := slab("primary", Rect2(r.position.x + 12, 552, 160, 42), {title = "Delete it"}, func(): Save.erase(n); forget(n))
 			chosen = slab("button", Rect2(r.position.x + 182, 552, 94, 42), {title = "Keep"}, func(): doomed = 0; show_page("files", true))
+			below[b] = chosen
+			tie(gone, chosen, "right")
+			gone.focus_neighbor_top = gone.get_path_to(b)
+			gone.focus_neighbor_bottom = gone.get_path_to(way)
 		else:
-			slab("button", Rect2(r.position.x + 84, 552, 120, 38), {title = "Delete"}, func(): doomed = n; show_page("files", true))
-	way.focus_neighbor_top = way.get_path_to(chosen)
-	way.focus_neighbor_right = way.get_path_to(chosen)
+			var ask := func(): doomed = n; game.fx.sound("tick"); show_page("files", true)
+			b.alt = ask
+			below[b] = slab("button", Rect2(r.position.x + 84, 552, 120, 38), {title = "Delete"}, ask)
+	# Every way with the D-pad is written down: a file, what is below it, and Back.
+	var files := stage.get_children().filter(func(x): return x is Slab and x.look == "file")
+	for i in files.size():
+		if i > 0: tie(files[i - 1], files[i], "right")
+		if below.has(files[i]):
+			tie(files[i], below[files[i]], "bottom")
+			below[files[i]].focus_neighbor_bottom = below[files[i]].get_path_to(way)
+		else: files[i].focus_neighbor_bottom = files[i].get_path_to(way)
+	var under: Array = files.filter(func(x): return below.has(x)).map(func(x): return below[x])
+	if doomed == 0: for i in range(1, under.size()): tie(under[i - 1], under[i], "right")
+	way.focus_neighbor_top = way.get_path_to(below.get(chosen, chosen))
+	way.focus_neighbor_right = way.focus_neighbor_top
+	var n_: Dictionary = game.hud.names
+	hints([[n_.confirm, "Select"], [n_.back, "Keep it"]] if doomed > 0 else [[n_.confirm, "Open"], [n_.scrap, "Delete"], [n_.back, "Back"]])
 	return chosen
+
+func tie(a: Control, b: Control, side: String) -> void:
+	## Pressing this side on a leads to b, and the other way around.
+	a.set("focus_neighbor_" + side, a.get_path_to(b))
+	b.set("focus_neighbor_" + {right = "left", bottom = "top"}[side], b.get_path_to(a))
 
 func forget(n: int) -> void:
 	## After deleting a file. The game must not write it back.
@@ -381,17 +413,17 @@ func climb_page() -> Control:
 	## Between climbs: your character at the foot of the ladder.
 	var save = game.save
 	game.foot.dress()
-	big_words("File " + NUMERALS[save.slot], 120)
-	paint(Rect2(308, 140, 900, 40), func(c):
+	big_words("File " + NUMERALS[save.slot], 104)
+	paint(Rect2(308, 128, 900, 40), func(c):
 		var x := 0.0
-		for row in [["score", "Best score %s" % Ui.commas(save.best_score())], ["skull", "Best floor %d" % save.best_floor], ["climb", "%d climb%s" % [save.runs, "" if save.runs == 1 else "s"]], ["echoes", "%d echoes" % save.echoes]]:
+		for row in [["score", "Best score %s" % Ui.commas(save.best_score())], ["skull", "Best: " + D.Pace.floor_name(save.best_floor).to_lower()], ["climb", "%d climb%s" % [save.runs, "" if save.runs == 1 else "s"]], ["echoes", "%d echoes" % save.echoes]]:
 			Ui.picture(c, row[0], Rect2(x, 2, 24, 24), Rungs.GOLD)
 			Ui.text(c, Vector2(x + 32, 21), row[1], 18)
 			x += 56 + Ui.width_of(row[1], 18))
-	var list := [["Continue climb", "Floor %d" % save.run.floor_number, game.resume_run] if save.run else ["Climb", "", game.start_run]]
-	for t in HUB_TABS: list.append([t[1], {relics = "%d of %d found" % [save.relics_seen.size(), D.RELICS.size()], altar = "Spend your echoes", records = "Your best climbs" if save.scores else "None yet"}.get(t[0], ""), func(): tab.hub = t[0]; show_page("hub", true)])
+	var list := [["Continue climb", D.Pace.floor_name(floor_of(save.run)), game.resume_run] if save.run else ["Climb", "", game.start_run]]
+	for t in HUB_TABS: list.append([t[1], {relics = "%d of %d found" % [save.relics_seen.size(), D.RELICS.size()], feats = "%d of %d done" % [save.feats.size(), Feats.LIST.size()], altar = "Spend your echoes", records = "Your best climbs" if save.scores else "None yet"}.get(t[0], ""), func(): tab.hub = t[0]; show_page("hub", true)])
 	list.append(["Title screen", "", game.leave_file])
-	return ladder(252, list)
+	return ladder(216, list)
 
 func records_page() -> Control:
 	## The ten best climbs of this file.
@@ -411,7 +443,7 @@ func records_page() -> Control:
 			if i % 2 == 0: Ui.fill(c, Rect2(18, y - 27, 1004, 39), 8, Color(Ui.WELL, 0.7), Color(Ui.WELL, 0.7))
 			Ui.text(c, Vector2(56, y), str(i + 1), 22, color, Ui.cinzel, 1)
 			Ui.text(c, Vector2(96, y), Ui.commas(s.score), 25, color, Ui.cinzel)
-			Ui.text(c, Vector2(330, y), str(int(s.floor)), 20, color, Ui.bold, 1)
+			Ui.text(c, Vector2(330, y), str(int(s.floor)) if s.floor <= D.Pace.TOP else "E %d" % (s.floor - D.Pace.TOP), 20, color, Ui.bold, 1)
 			Ui.text(c, Vector2(424, y), str(int(s.get("kills", 0))), 18, Ui.PARCHMENT, null, 1)
 			Ui.text(c, Vector2(520, y), "%d:%02d" % [int(s.get("time", 0)) / 60, int(s.get("time", 0)) % 60], 18, Ui.PARCHMENT, null, 1)
 			Ui.text(c, Vector2(580, y), s.get("weapon", ""), 17, Ui.PARCHMENT, null, 0, 215)
@@ -723,7 +755,7 @@ func relic_details(c: CanvasItem, id: String, wide: float) -> void:
 	var tier: Dictionary = D.RARITIES[info.rarity]
 	var known: bool = id in game.save.relics_seen
 	Ui.picture(c, "@relic/" + id, Rect2(wide / 2 - 56, 72, 112, 112), Ui.PARCHMENT if known else Color(0.13, 0.1, 0.18))
-	Ui.text(c, Vector2(wide / 2, 232), info.name if known else "Not found yet", 21, tier.color, Ui.cinzel, 1, wide - 40)
+	Ui.text(c, Vector2(wide / 2, 232), info.name if known or D.locked.has(id) else "Not found yet", 21, tier.color, Ui.cinzel, 1, wide - 40)
 	Ui.gems(c, Vector2(wide / 2, 250), info.rarity, tier.color)
 	var y := 268.0
 	if known: y += Ui.wrap(c, Vector2(24, y), info.text, wide - 48, 18, Ui.PARCHMENT, true) + 14
@@ -732,6 +764,11 @@ func relic_details(c: CanvasItem, id: String, wide: float) -> void:
 			Ui.text(c, Vector2(wide / 2, y + 14), row[0], 15, Ui.BRIGHT, Ui.bold, 1)
 			y += 18 + Ui.wrap(c, Vector2(24, y + 18), row[1], wide - 48, 16, Ui.PARCHMENT, true) + 8
 		if Stacks.fades(id, game.player): y += Ui.wrap(c, Vector2(24, y), "You have a lot of this, so more adds less", wide - 48, 14, Ui.DIM, true) + 8
+	if D.locked.has(id):
+		Ui.divider(c, Vector2(wide / 2, y + 6), 110)
+		Ui.text(c, Vector2(wide / 2, y + 32), "Not in the tower yet", 16, Ui.DIM, null, 1)
+		Ui.wrap(c, Vector2(24, y + 42), "Feat: " + Feats.LIST[D.locked[id]].text, wide - 48, 17, Ui.BRIGHT, true)
+		return
 	if info.has("fused"):
 		Ui.divider(c, Vector2(wide / 2, y + 6), 110)
 		Ui.text(c, Vector2(wide / 2, y + 32), "Made at a forge from", 15, Ui.DIM, null, 1)
@@ -760,7 +797,7 @@ func relics_page() -> Control:
 		var known: bool = id in game.save.relics_seen
 		var tint: Color = D.RARITIES[D.RELICS[id].rarity].color
 		var lit := have > 0 or page_mode == "hub"
-		var b := slab("slot", Rect2(60 + (i % 16) * 52.8, top + 62 + int(i / 16.0) * 54, 48, 48), {art = "@relic/" + id, tint = tint if lit and known else tint.darkened(0.6), dark = not known, info = id,
+		var b := slab("slot", Rect2(62 + (i % 11) * 77, top + 62 + int(i / 11.0) * 62, 58, 58), {art = "@relic/" + id, tint = tint if lit and known else tint.darkened(0.6), dark = not known, info = id,
 			rarity = D.RELICS[id].rarity, level_text = "x%d" % have if have > 0 else ""})
 		if first == null: first = b
 		if best == null and have > 0: best = b
@@ -770,7 +807,7 @@ func relics_page() -> Control:
 
 func map_page() -> Control:
 	var a = game.arena
-	panel(Rect2(40, 84, 880, 588), "Floor %d, %s" % [game.floor_number, game.region_info().name])
+	panel(Rect2(40, 84, 880, 588), "%s, %s" % [D.Pace.floor_name(game.known()), game.region_info().name])
 	paint(Rect2(60, 144, 840, 510), func(c): draw_map(c, Rect2(0, 0, 840, 510), 1.0))
 	panel(Rect2(936, 84, 304, 588), "Doors")
 	paint(Rect2(936, 84, 304, 588), func(c):
@@ -782,6 +819,7 @@ func map_page() -> Control:
 		var said := []
 		if game.omen != "o_clear": said.append([game.omen, Wild.OMENS[game.omen].name, Wild.OMENS[game.omen].text, Ui.ECHO.lightened(0.2)])
 		for id in game.changes: said.append([id, D.CHANGES[id].name, D.CHANGES[id].text, Color(1, 0.8, 0.55)])
+		for id in game.pains: said.append([id, D.CHANGES[id].name, "For good. " + D.CHANGES[id].text, Color(1, 0.45, 0.4)])
 		for id in game.scars: said.append(["cursed", Wild.SCARS[id].name, "Scar. " + Wild.SCARS[id].text, Color(1, 0.5, 0.45)])
 		if said.is_empty(): return
 		Ui.divider(c, Vector2(152, 428), 120)
@@ -1010,7 +1048,7 @@ func speed_slider(at: Vector2, words: String, setting: String, low := 0.2, high 
 
 func boon_page() -> Control:
 	var p = game.player
-	heading("Ascend", "The tower offers a relic before floor %d" % (game.floor_number + 1))
+	heading("Ascend", "The tower offers a relic before " + D.Pace.floor_name(game.known() + 1).to_lower())
 	var first: Button = null
 	for i in game.boon_offer.size():
 		var id: String = game.boon_offer[i]
@@ -1162,8 +1200,8 @@ func dead_page() -> Control:
 	panel(Rect2(340, 60, 600, 600), "", Ui.BLOOD.lightened(0.15))
 	paint(Rect2(340, 60, 600, 600), func(c):
 		Ui.medallion(c, Vector2(300, 74), 46, "skull", Color(1, 0.5, 0.45), Ui.BLOOD.lightened(0.2))
-		Ui.text(c, Vector2(300, 176), "You fell", 38, Color(1, 0.5, 0.42), Ui.cinzel, 1)
-		Ui.text(c, Vector2(300, 202), "on floor %d, after %d:%02d" % [game.floor_number, int(game.run_time / 60), int(game.run_time) % 60], 18, Ui.PARCHMENT, null, 1)
+		Ui.text(c, Vector2(300, 176), "You climbed the tower" if game.won else "You fell", 38, Ui.BRIGHT if game.won else Color(1, 0.5, 0.42), Ui.cinzel, 1)
+		Ui.text(c, Vector2(300, 202), "%s, after %d:%02d" % [D.Pace.floor_name(game.known()), int(game.run_time / 60), int(game.run_time) % 60], 18, Ui.PARCHMENT, null, 1)
 		Ui.divider(c, Vector2(300, 222), 230, Ui.BLOOD.lightened(0.2))
 		var facts := [["Slain", game.kills], ["Parried", game.parries], ["Returned", game.reflects], ["Echoes", "+%d" % game.earned]]
 		for i in 4:
@@ -1182,4 +1220,18 @@ func dead_page() -> Control:
 			Ui.gauge(c, Rect2(230, y + 8, 200, 9), a.xp / save.xp_needed(a.level), Color(0.85, 0.65, 0.25))
 			Ui.text(c, Vector2(452, y + 19), "%d" % a.level, 19, Ui.PARCHMENT, Ui.bold)
 			if up > 0: Ui.text(c, Vector2(490, y + 19), "+%d" % up, 18, Ui.GOOD, Ui.bold))
+	# What changed for good, or what is nearly done.
+	var news: Array = game.new_feats.slice(-3)
+	var close: Array = Feats.LIST.keys().filter(func(id): return id not in save.feats)
+	close.sort_custom(func(a, b): return Feats.progress(a, save) / float(Feats.LIST[a].need) > Feats.progress(b, save) / float(Feats.LIST[b].need))
+	var show_these: Array = news if news else close.slice(0, 2)
+	if show_these:
+		panel(Rect2(956, 60, 290, 600), "New in the tower" if news else "Nearly done")
+		for i in show_these.size():
+			var id: String = show_these[i]
+			paint(Rect2(956, 120 + i * 176, 290, 170), func(c):
+				Ui.picture(c, Feats.gift_art(id), Rect2(109, 0, 72, 72), Ui.BRIGHT)
+				Ui.text(c, Vector2(145, 92), Feats.LIST[id].name, 18, Ui.BRIGHT, Ui.cinzel, 1, 260)
+				var tall := Ui.wrap(c, Vector2(16, 98), Feats.LIST[id].text, 258, 15, Ui.PARCHMENT, true)
+				Ui.wrap(c, Vector2(16, 100 + tall), Feats.gift_words(id) if news else "%d of %d" % [Feats.progress(id, save), Feats.LIST[id].need], 258, 15, Ui.GOOD if news else Ui.DIM, true))
 	return slab("primary", Rect2(450, 584, 380, 58), {title = "Foot of the ladder"}, func(): tab.hub = "climb"; game.go_to_hub())

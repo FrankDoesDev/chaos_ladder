@@ -119,7 +119,7 @@ func _draw() -> void:
 		if a > 0.6: Ui.divider(self, Vector2(c.x, c.y - 190), 240)
 		Ui.text(self, Vector2(c.x, c.y - 158), title[1], 23, Color(Ui.PARCHMENT, a), Ui.cinzel, 1)
 		Ui.text(self, Vector2(c.x, c.y - 132), title[2], 18, Color(Ui.DIM.lightened(0.3), a), null, 1)
-	if game.save.runs <= 2 and game.floor_number == 1 and title_life <= 0.0: lesson()
+	if game.save.runs <= 2 and game.known() == 1 and title_life <= 0.0: lesson()
 	if game.focus != null: tooltip(game.focus)
 
 func crosshair(p, c: Vector2) -> void:
@@ -265,7 +265,7 @@ func secrets(p) -> void:
 
 func floor_corner(p) -> void:
 	var name: String = game.region_info().name
-	var head := "Floor %d" % game.floor_number
+	var head: String = game.Pace.floor_name(game.known())
 	var wide := maxf(200.0, Ui.width_of(name, 17) + 84)
 	Ui.fill(self, Rect2(24, 20, wide, 60), 12, Color(0.09, 0.085, 0.125, 0.88), Color(0.05, 0.047, 0.07, 0.92))
 	Ui.outline(self, Rect2(24, 20, wide, 60), 12, Ui.GOLD, 2)
@@ -278,8 +278,8 @@ func floor_corner(p) -> void:
 		Ui.text(self, Vector2(66, 109 + i * 28), said[i][1], 16, said[i][3], Ui.bold)
 		if title_life > -4.0: Ui.text(self, Vector2(74 + Ui.width_of(said[i][1], 16, Ui.bold), 109 + i * 28), said[i][2], 15, Color(Ui.PARCHMENT, clampf(title_life + 4.0, 0, 1)))
 	var x := 34.0  # what hangs over the whole climb
-	for id in ([game.omen] if game.omen != "o_clear" else []) + range(game.scars.size()).map(func(_i): return "cursed"):
-		Ui.picture(self, id, Rect2(x, 96 + said.size() * 28, 23, 23), Color(1, 0.45, 0.4) if id == "cursed" else Ui.ECHO.lightened(0.15))
+	for id in ([game.omen] if game.omen != "o_clear" else []) + range(game.scars.size()).map(func(_i): return "cursed") + game.pains:
+		Ui.picture(self, id, Rect2(x, 96 + said.size() * 28, 23, 23), Color(1, 0.45, 0.4) if id == "cursed" or id in game.pains else Ui.ECHO.lightened(0.15))
 		x += 28
 	# The score, and what multiplies it
 	Ui.text(self, Vector2(24 + wide + 16, 46), Ui.commas(int(game.score)), 24, Ui.GOOD if game.beaten else Ui.BRIGHT, Ui.cinzel)
@@ -385,16 +385,21 @@ func tooltip(t) -> void:
 		"ladder":
 			var way: Dictionary = t.way
 			var Wild = game.Wild
-			var up: int = game.floor_number + (2 if way.prize == "leap" and not way.hidden else 1)
+			var up: String = game.Pace.floor_name(game.known() + (2 if way.prize == "leap" and not way.hidden else 1))
+			var kind: Dictionary = Wild.LADDERS[way.kind]
 			if way.hidden:
-				card("hidden", "Floor %d, perhaps" % up, Wild.HIDDEN.name, ["It shows you nothing", "It may ruin this climb. It may be the best thing that ever happened to it"], Color(0.75, 0.7, 0.95), [[names.interact, "Climb"]])
+				card("hidden", up + ", perhaps", kind.name, ["It shows you nothing", "It may ruin this climb. It may be the best thing that ever happened to it"], Color(0.75, 0.7, 0.95), [[names.interact, "Climb anyway"]])
 				return
-			var rows: Array = [["prize" if Wild.PRIZES[way.prize].tier > 0 else "rest", Wild.PRIZES[way.prize].text]]
+			var rows: Array = [] if way.prize == "none" else [["prize" if Wild.PRIZES[way.prize].tier > 0 else "rest", Wild.PRIZES[way.prize].text]]
+			if way.gold > 0: rows.append(["golden", "Costs %d gold" % way.gold])
+			if way.blood > 0.0: rows.append(["blood", "Costs %d%% of your full health, for the rest of the climb" % roundi(way.blood * 100)])
+			if way.guard: rows.append(["miniboss", "A mini boss comes down first" if not way.has("woken") else "You have woken what guards it"])
 			for x in way.changes: rows.append([x, "%s: %s" % [D.CHANGES[x].name, D.CHANGES[x].text]])
 			if way.danger > 0: rows.append(["skull", "Enemies hit %d%% harder and last %d%% longer" % [way.danger * 12, way.danger * 18]])
 			if way.scar != "": rows.append(["cursed", "Scar for the whole climb: " + Wild.SCARS[way.scar].text.to_lower()])
 			if way.danger > 0: rows.append(["nerve", "Your score multiplier grows by %s" % String.num(way.danger * 0.25, 2)])
-			card("climb", "Floor %d" % up, Wild.DANGER[way.danger].name, rows, t.color, [[names.interact, "Climb"]])
+			if rows.is_empty(): rows = [kind.text]
+			card("climb", up, kind.name, rows, t.color, [[names.interact, "Climb" if not way.guard or way.has("woken") else "Wake it"]])
 		"secret": card(game.deep.info(t.id).art, game.deep.info(t.id).name, "One of the great secrets of the tower", ["It is yours already. See what it can do"], t.color, [[names.interact, "Look"]])
 		"event": card(Events.LIST[t.id].art, Events.LIST[t.id].name, "Who knows", [], t.color, [[names.interact, "Go closer"]])
 

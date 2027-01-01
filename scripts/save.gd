@@ -2,6 +2,7 @@ extends RefCounted
 ## One save file: what survives death (arts, echoes, upgrades, looks) and the climb you are on.
 
 const D := preload("res://scripts/data.gd")
+const Feats := preload("res://scripts/feats.gd")
 const SLOTS := 3
 static var path := "user://chaos_ladder.json"  # tests point this elsewhere. Slots add _1, _2, _3
 
@@ -13,7 +14,11 @@ var run := {}        # the climb you are on, as it stood when you reached this f
 var arts := {}       # id: {level, xp}
 var hub := {}        # id: level
 var echoes := 0
-var best_floor := 0
+var best_floor := 0       # above 30 it counts on into the endless climb
+var wins := 0             # times you beat what waits on the roof
+var learned := []         # what has been explained to you
+var feats := []           # deeds done, see feats.gd
+var tally := {}           # how often you did things, over all climbs
 var runs := 0
 var scores := []      # your best climbs, best first: {score, floor, kills, time, weapon, omen, day}
 var relics_seen := []
@@ -93,8 +98,15 @@ func _init(n := 1) -> void:
 	var text: String = saved.get("run", "")
 	var kept = Marshalls.base64_to_variant(text) if text != "" else null
 	if kept is Dictionary and kept.get("version") == D.RUN_VERSION: run = kept
-	relics_seen = saved.get("relics_seen", []).filter(func(x): return D.RELICS.has(x))
+	for x in saved.get("relics_seen", []):
+		if D.RELICS.has(D.relic_now(x)) and D.relic_now(x) not in relics_seen: relics_seen.append(D.relic_now(x))
+	if run: modern(run)
 	secrets = saved.get("secrets", []).filter(func(x): return x is String)
+	learned = saved.get("learned", []).filter(func(x): return x is String)
+	wins = int(saved.get("wins", 0))
+	for k in saved.get("tally", {}): tally[k] = int(saved.tally[k])
+	if saved.has("feats"): feats = saved.feats.filter(func(x): return Feats.LIST.has(x))
+	else: Feats.adopt(self)
 	met = saved.get("met", []).filter(func(x): return D.ENEMIES.has(x))
 	styles = saved.get("styles", []).filter(func(x): return D.SETS.has(x))
 	var old_look: Dictionary = saved.get("look", {})
@@ -103,13 +115,27 @@ func _init(n := 1) -> void:
 		if look[k] is int: look[k] = int(old_look[k])
 		elif old_look[k] in ["", "hidden"] or D.SETS.has(old_look[k]): look[k] = old_look[k]
 
+static func modern(what: Dictionary) -> void:
+	## A climb saved before some relics were merged: they become what they are part of now.
+	var kit: Dictionary = what.get("kit", {})
+	var own := {}
+	for id in kit.get("relics", {}): if D.RELICS.has(D.relic_now(id)): own[D.relic_now(id)] = own.get(D.relic_now(id), 0) + kit.relics[id]
+	if kit.has("relics"): kit.relics = own
+	var stray = what.get("secret_state", {}).get("stray", {})
+	if stray is Dictionary and stray.has("belly"): stray.belly = stray.belly.map(func(x): return D.relic_now(x)).filter(func(x): return D.RELICS.has(x))
+	var state: Dictionary = what.get("threat_state", {})
+	if state.get("nest") is Dictionary:
+		var kept := {}
+		for id in state.nest: if D.RELICS.has(D.relic_now(id)): kept[D.relic_now(id)] = kept.get(D.relic_now(id), 0) + state.nest[id]
+		state.nest = kept
+
 func found_style(id: String) -> void:
 	if id not in styles: styles.append(id)
 
 func write() -> void:
 	stamp = int(Time.get_unix_time_from_system())
 	put(file_of(slot), {stamp = stamp, played = played, run = Marshalls.variant_to_base64(run) if run else "", arts = arts, hub = hub, echoes = echoes,
-		best_floor = best_floor, runs = runs, scores = scores, relics_seen = relics_seen, secrets = secrets, met = met, styles = styles, look = look})
+		best_floor = best_floor, runs = runs, scores = scores, relics_seen = relics_seen, secrets = secrets, learned = learned, wins = wins, feats = feats, tally = tally, met = met, styles = styles, look = look})
 
 func best_score() -> int:
 	return int(scores[0].score) if scores else 0
@@ -152,12 +178,10 @@ func buy(id: String) -> bool:
 	write()
 	return true
 
-func add_mods(into: Dictionary) -> void:
-	for a in arts:
-		for k in D.ARTS[a].mods:
-			into[k] = into.get(k, 0.0) + D.ARTS[a].mods[k] * (arts[a].level - 1)
-	for h in hub:
-		for k in D.HUB[h].mods:
-			into[k] = into.get(k, 0.0) + D.HUB[h].mods[k] * hub[h]
-	for t in techniques():
-		into[t[4]] = 1
+func sources() -> Array:
+	## What this file gives every climb: [name, icon, mods].
+	var out := []
+	for a in arts: if arts[a].level > 1: out.append(["%s, level %d" % [D.ARTS[a].name, arts[a].level], a, D.times(D.ARTS[a].mods, arts[a].level - 1)])
+	for h in hub: if hub[h] > 0: out.append(["Altar: " + D.HUB[h].name, "echoes", D.times(D.HUB[h].mods, hub[h])])
+	for t in techniques(): out.append(["Technique: " + t[2], t[0], {t[4]: 1}])
+	return out

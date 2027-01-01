@@ -6,8 +6,8 @@ const D := preload("res://scripts/data.gd")
 const Fx := preload("res://scripts/fx.gd")
 
 const LIST := {
-	magpie = {name = "The Magpie", from = 6, big = "SOMETHING LIKES YOUR RELICS", text = "The Magpie steals the relic you have most of. Kill it before it gets away, or meet it again further up"},
-	rust = {name = "Rust", from = 11, big = "THE AIR TASTES OF IRON", text = "Rust mites eat what you wear. Four bites and it is gone. A forge, a campfire or a fallen boss cleans it"},
+	magpie = {name = "The Magpie", from = 8, big = "SOMETHING LIKES YOUR RELICS", text = "The Magpie steals the relic you have most of. Kill it before it gets away, or meet it again further up"},
+	rust = {name = "Rust", from = 12, big = "THE AIR TASTES OF IRON", text = "Rust mites eat what you wear. Four bites and it is gone. A forge, a campfire or a fallen boss cleans it"},
 	dark = {name = "The dark below", from = 16, big = "THE DARK IS CLIMBING TOO", text = "It swallows this floor room by room, with everything that still lies there. Do not stand in it"},
 	you = {name = "You", from = 21, big = "SOMEBODY WEARS YOUR FACE", text = "It takes a power with every hit. Kill it, or it leaves with them"},
 	learned = {name = "The tower learns", from = 26, big = "THE TOWER HAS LEARNED FROM YOU", text = "What you kill with most works less and less. Surprise it, and it forgets"},
@@ -29,7 +29,7 @@ static func fresh() -> Dictionary:
 	return {nest = {}, taken = [], hollow = 0.0, dealt = {}, learned = {}, told = []}
 
 func meets(id: String) -> bool:
-	return game.floor_number >= LIST[id].from and not state.is_empty()
+	return game.known() >= LIST[id].from and not state.is_empty()
 
 func arrive() -> void:
 	bird = false
@@ -62,7 +62,7 @@ func plan(r: Dictionary) -> void:
 		r.waves[0].append("magpie")
 	elif mites > 0 and r.kind != "elite":
 		mites -= 1
-		for i in 4 + int(game.floor_number / 12.0): r.waves[-1].append("mite")
+		for i in 4 + mini(6, int(game.known() / 12.0)): r.waves[-1].append("mite")
 
 func room_won() -> void:
 	if face < 0: return

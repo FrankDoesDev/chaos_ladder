@@ -153,6 +153,7 @@ func run() -> void:
 	await tap(JOY_BUTTON_START); check(game.mode == "play", "and closes it")
 	await forge()
 	await deep()
+	await everywhere()
 	await win()
 	p.gold = 500
 	game.floor_number = 5
@@ -167,6 +168,7 @@ func run() -> void:
 	check(game.mode == "dead", "a stray press does not skip the death page")
 	await ticks(60)
 	await tap(JOY_BUTTON_A); check(game.mode == "hub", "A returns to the hub")
+	await file_room()
 	var k := InputEventKey.new()
 	k.physical_keycode = KEY_W
 	k.pressed = true
@@ -174,7 +176,7 @@ func run() -> void:
 	check(game.hud.names.interact == "F" and focused() != "<null>", "a key press switches back to keyboard prompts")
 	for f in Save.files(): DirAccess.remove_absolute(f)
 	print("RESULT pad: %d passed, %d failed" % [passes, fails])
-	quit(1 if fails > 0 or passes < 66 else 0)
+	quit(1 if fails > 0 or passes < 110 else 0)
 
 func bag() -> void:
 	p.bag = [game.D.make_item(9, 0.0, "helm", 3), game.D.make_item(9, 0.0, "boots", 2)]
@@ -193,6 +195,7 @@ func bag() -> void:
 	await tap(JOY_BUTTON_X); await tap(JOY_BUTTON_DPAD_DOWN); await tap(JOY_BUTTON_A); check(game.menus.moving == 0, "Move picks it up")
 	await tap(JOY_BUTTON_DPAD_RIGHT); await tap(JOY_BUTTON_A); check(p.bag[1] == goes and game.menus.moving < 0, "A puts it down")
 	await snap("pad_bag")
+	await tap(JOY_BUTTON_RIGHT_SHOULDER); check(game.menus.tab.sheet == "you" and root.gui_get_focus_owner() != null, "RB reaches the character")
 	await tap(JOY_BUTTON_RIGHT_SHOULDER)
 	check(game.menus.tab.sheet == "relics" and root.gui_get_focus_owner() != null, "RB reaches the relics")
 	await tap(JOY_BUTTON_RIGHT_SHOULDER); check(game.menus.tab.sheet == "grimoire", "and the Grimoire")
@@ -218,6 +221,58 @@ func forge() -> void:
 	check(p.gear.weapon.plus == plus + 1 and focused() == "Temper", "buying keeps your place")
 	await tap(JOY_BUTTON_START); check(game.mode == "play", "Menu leaves the forge")
 	game.drop_pickup(f)
+
+func reach(where: String) -> void:
+	## Can the D-pad get to everything on this page that can be selected?
+	await ticks(3)
+	var items: Array = game.menus.page_items().filter(func(b): return b.focus_mode == Control.FOCUS_ALL and b.is_visible_in_tree())
+	if items.is_empty(): return
+	var start = root.gui_get_focus_owner()
+	if start == null: check(false, where + " has a selection"); return
+	var been := {start: true}
+	var todo := [start]
+	while todo:
+		var at: Control = todo.pop_back()
+		for side in ([SIDE_TOP, SIDE_BOTTOM] if at is Slider else [SIDE_TOP, SIDE_BOTTOM, SIDE_LEFT, SIDE_RIGHT]):
+			var next := at.find_valid_focus_neighbor(side)
+			if next != null and not been.has(next): been[next] = true; todo.append(next)
+	var lost: Array = items.filter(func(b): return not been.has(b)).map(func(b): return b.title if b is Button and b.title != "" else str(b.position))
+	check(lost.is_empty(), "the D-pad reaches everything on %s: %d things, not %s" % [where, items.size(), lost])
+
+func everywhere() -> void:
+	## Every page, full of things.
+	var was: Dictionary = p.relics.duplicate(); var bag_was: Array = p.bag.duplicate(); var gold_was: int = p.gold; var floor_was: int = game.floor_number
+	game.floor_number = 26; p.gold = 9999
+	for id in game.D.RELICS: p.relics[id] = 2
+	for i in 14: p.bag.append(game.D.make_item(9, 1.0))
+	p.bag = p.bag.slice(0, p.BAG_SIZE); p.runes = ["twin", "fire", "giant"]; game.changes = ["ice", "brutal"]; game.scars = ["limp"]; game.pains = ["dry"]
+	p.refresh(); game.deep.arrive(); game.deep.settle()
+	for t in game.menus.tabs_of_run():
+		game.menus.tab.sheet = t[0]; game.set_mode("sheet"); game.menus.show_page("sheet", true)
+		if t[0] == "secrets": for id in game.deep.ORDER: game.menus.secret = id; game.menus.show_page("sheet", true); await reach("secrets, " + id)
+		elif t[0] == "you": for part in ["stats", "effects", "now"]: game.menus.part = part; game.menus.show_page("sheet", true); await reach("character, " + part)
+		else: await reach(t[0])
+	game.boon_offer = game.D.roll_relics(1.0); game.next_ladder = {danger = 1, hidden = false, scar = "", prize = "none", changes = ["ice"]}
+	for mode in ["boon", "forge"]: game.set_mode(mode); await reach(mode)
+	for id in ["campfire", "wheel", "home", "suffering"]:
+		game.set_mode("play"); game.use(game.add_pickup("event", id, p.position + Vector3(0, 0, -2)), 0); await reach(id); game.menus.leave_event(false)
+	game.set_mode("play"); p.relics = was; p.bag = bag_was; p.gold = gold_was; game.changes = []; game.scars = []; game.pains = []; game.floor_number = floor_was; p.runes = []; p.refresh()
+
+func file_room() -> void:
+	## Three files, and the one in the middle goes, with nothing but the controller.
+	for n in 3: game.Save.new(n + 1).write()
+	game.set_mode("files"); await reach("save files")
+	for i in 3: await tap(JOY_BUTTON_DPAD_LEFT)
+	check(focused() == "I", "left leads to the first file: " + focused())
+	await tap(JOY_BUTTON_DPAD_RIGHT); await tap(JOY_BUTTON_DPAD_DOWN); check(focused() == "Delete", "down from file II")
+	await tap(JOY_BUTTON_DPAD_DOWN); check(focused() == "Back", "then Back"); await tap(JOY_BUTTON_DPAD_UP); check(focused() == "Delete", "and up again")
+	await tap(JOY_BUTTON_DPAD_RIGHT); check(focused() == "Delete", "from one Delete to the next")
+	await tap(JOY_BUTTON_DPAD_UP); check(focused() == "II", "file II")
+	await tap(JOY_BUTTON_X); check(game.menus.doomed == 2 and focused() == "Keep", "X asks about the file you are on"); await reach("the question")
+	await tap(JOY_BUTTON_DPAD_LEFT); check(focused() == "Delete it", "left of Keep"); await tap(JOY_BUTTON_A)
+	check(not game.Save.exists(2) and game.Save.exists(1) and game.Save.exists(3), "and only that one is gone"); await reach("two files")
+	for t in game.menus.HUB_TABS + [["climb"]]: game.menus.tab.hub = t[0]; game.set_mode("hub"); game.menus.show_page("hub", true); await reach("camp, " + t[0])
+	game.set_mode("setup"); await reach("options"); game.set_mode("title"); await reach("title")
 
 func deep() -> void:
 	## The secrets page and the domain, with nothing but the controller.
@@ -260,6 +315,6 @@ func win() -> void:
 	game.load_floor(); await ticks(3)
 	game.room = game.arena.exit_room()
 	game.finish_room()
-	p.position = game.arena.ladder_spot(0) + Vector3(0, 0.05, 2); p.rotation = Vector3.ZERO; p.velocity = Vector3.ZERO
+	p.position = game.pickups.filter(func(x): return x.kind == "ladder")[0].position + Vector3(0, 0.05, 2); p.rotation = Vector3.ZERO; p.velocity = Vector3.ZERO
 	await ticks(3)
 

@@ -260,6 +260,23 @@ static func scene(id: String) -> Node3D:
 		return n
 	var stone := Color(0.5, 0.47, 0.6)
 	match id:
+		"suffering":  # a door that is not there, with rungs all the way around it
+			n.add_child(Fx.mesh(Fx.tube(1.75, 0.05), Fx.glow(Color(0.09, 0.0, 0.03), 0.4), Vector3(0, 2.4, 0)))
+			n.get_child(-1).rotation.x = PI / 2
+			for i in 4: n.add_child(Fx.mesh(Fx.tube(1.5 - i * 0.36, 0.05), Fx.glow([Color(0.35, 0.0, 0.08), Color(0.65, 0.02, 0.1), Color(0.95, 0.12, 0.12), Color(1, 0.7, 0.5)][i], 0.8 + i * 0.4), Vector3(0.05 * i, 2.4 + 0.05 * i, -0.05 - 0.03 * i)))
+			for i in 4: n.get_child(-1 - i).rotation.x = PI / 2
+			for i in 18:
+				var a := i * TAU / 18
+				part(n, "box", Vector3(0.12, 0.75 + 0.3 * (i % 2), 0.12), Vector3(sin(a) * 2.0, 2.4 + cos(a) * 2.0, 0), Color(0.12, 0.05, 0.12) if i % 3 else Color(0.8, 0.12, 0.16), Vector3(0, 0, -a), 0.0 if i % 3 else 1.2)
+			for r in [1.82, 2.2]: part(n, "ring", Vector3(r, 0, r + 0.09), Vector3(0, 2.4, 0), Color(0.12, 0.05, 0.12), Vector3(PI / 2, 0, 0))
+			for s in [-1, 1]: part(n, "box", Vector3(0.7, 0.5, 0.9), Vector3(s * 1.2, 0.2, 0), Color(0.2, 0.1, 0.2), Vector3(0, s * 0.3, 0))
+		"home":
+			part(n, "box", Vector3(2.4, 3.2, 0.5), Vector3(0, 1.6, 0.3), Color(0.86, 0.74, 0.6))
+			part(n, "box", Vector3(2.8, 0.35, 0.9), Vector3(0, 3.25, 0.2), Color(0.75, 0.3, 0.26))
+			part(n, "box", Vector3(1.3, 2.3, 0.12), Vector3(0, 1.15, 0.02), Color(1, 0.82, 0.5), Vector3.ZERO, 1.1)
+			part(n, "box", Vector3(1.3, 2.3, 0.1), Vector3(-0.98, 1.15, -0.5), Color(0.45, 0.6, 0.45), Vector3(0, 1.1, 0))
+			for i in 3: part(n, "box", Vector3(1.5 + i * 0.3, 0.12, 0.4), Vector3(0, 0.06, -0.3 - i * 0.4), Color(0.7, 0.62, 0.6))
+			part(n, "ball", Vector3.ONE * 0.16, Vector3(0.95, 2.2, -0.05), Color(1, 0.85, 0.5), Vector3.ZERO, 1.8)
 		"campfire":
 			for i in 7: part(n, "box", Vector3(0.3, 0.24, 0.24), Vector3(sin(i * TAU / 7) * 0.75, 0.1, cos(i * TAU / 7) * 0.75), stone.darkened(0.2 + 0.05 * (i % 3)), Vector3(0, i, 0))
 			for i in 3: part(n, "tube", Vector3(0.04, 0.95, 0.04), Vector3(0, 0.25, 0), Color(0.35, 0.2, 0.13), Vector3(1.1, i * TAU / 3, 0))
