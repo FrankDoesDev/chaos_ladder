@@ -342,7 +342,7 @@ func tricks() -> void:
 	check(casts[7].size() > 40, "floors have their own people: %d different of 60" % casts[7].size())
 	# Signs over doors and tomes are all the same size
 	var Look = load("res://scripts/look.gd")
-	for id in D.POWERS.keys() + ["event", "trial", "vault", "miniboss", "rest", "library", "gamble", "hidden", "skull"]:
+	for id in D.POWERS.keys().filter(func(x): return not D.POWERS[x].has("like")) + ["event", "trial", "vault", "miniboss", "rest", "library", "gamble", "hidden", "skull"]:
 		var s = Look.sign(id, 1.4, Color.WHITE); if absf(s.texture.get_height() * s.pixel_size - 1.4) > 0.01: check(false, "sign size of " + id); s.free()
 	# Flight
 	await fresh(); game.floor_number = 5; e = game.spawn_enemy("brute", Vector3(0, 0.1, -5)); await ticks(50); e.max_hp = 9999.0; e.hp = 9999.0; p.powers[0] = {id = "comet_rush", level = 1, wait = 0.0, runes = []}; p.mana = 99.0; p.rotation.y = 0; p.head.rotation.x = 0; var from: Vector3 = p.position; p.cast(0); await ticks(25)
@@ -405,7 +405,7 @@ func wild() -> void:
 	var Wild = game.Wild
 	var Events = game.Events
 	game.floor_number = 6; D.depth = 6
-	for id in D.CHANGES.keys() + D.POWERS.keys() + D.RUNES.keys() + Wild.OMENS.keys() + Events.LIST.keys().map(func(x): return Events.LIST[x].art): check(ResourceLoader.exists("res://assets/icons/%s.svg" % id), "icon " + id)
+	for id in D.CHANGES.keys() + D.POWERS.keys().filter(func(x): return not D.POWERS[x].has("like")) + D.RUNES.keys() + Wild.OMENS.keys() + Events.LIST.keys().map(func(x): return Events.LIST[x].art): check(ResourceLoader.exists("res://assets/icons/%s.svg" % id), "icon " + id)
 	# Ladders: how they come down, floor by floor
 	var seen := {}
 	for f in [1, 2, 3, 4, 6, 8, 11, 13, 16, 22, 28]:
@@ -1201,7 +1201,7 @@ func charms() -> void:
 	# Stacking slows down
 	for k in D.SOFT: check(is_equal_approx(D.soft(k, D.SOFT[k][0] * 0.9), D.SOFT[k][0] * 0.9) and D.soft(k, D.SOFT[k][0] * 6.0) < D.SOFT[k][0] * 3.6 and D.soft(k, D.SOFT[k][0] * 6.0) > D.soft(k, D.SOFT[k][0] * 5.0), "%s stacks slower and slower, but never stops" % k)
 	check(D.STRIKERS.all(func(k): return k in D.RELIC_AFFIXES or D.RELICS.values().any(func(x): return x.mods.has(k))), "every limited effect exists")
-	for id in D.RELICS: if not D.RELICS[id].has("fused") and not ResourceLoader.exists("res://assets/models/r_%s.glb" % id): check(false, "a model for " + id)
+	for id in D.RELICS: if not D.RELICS[id].has("fused") and not ResourceLoader.exists("res://assets/models/r_%s.glb" % D.RELICS[id].get("like", id)): check(false, "a model for " + id)
 
 func fresh() -> void:
 	quiet_floor()

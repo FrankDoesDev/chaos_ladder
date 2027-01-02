@@ -5,6 +5,22 @@ extends RefCounted
 
 const TOP := 30   # the roof
 
+# The whole tower at once. 1 leaves things as they are everywhere else in the code.
+static var DIALS := {
+	enemy_health = 1.0,
+	enemy_health_climb = 1.0,      # multiplied in once more for every floor
+	enemy_damage = 1.0,
+	enemy_damage_climb = 1.0,
+	enemy_speed = 1.0,
+	enemy_warning = 1.0,           # how long a blow is announced
+	enemy_rest = 1.0,              # how long they breathe between blows
+	enemy_count = 1.0,
+	gold = 1.0,
+	prices = 1.0,
+	drops = 1.0,                   # how often the fallen leave something
+	luck = 0.0,                    # added to yours
+}
+
 # The first floor on which each thing can turn up.
 const FROM := {shop = 2, forge = 3, elite = 4, event = 4, rune = 6, library = 6, fuse_gear = 6, trial = 7, rest = 7, shrine = 8, miniboss = 8, fuse_relics = 8, gamble = 9, vault = 9}
 const PROWL_FROM := {peddler = 2, star = 3, thief = 4, pack = 5, hunter = 9}   # what finds you between fights
@@ -30,11 +46,11 @@ static func rhythm(f: int) -> float:
 static func health(f: int) -> float:
 	## How much more health enemies have than on the first floor. Steep while your loot is new, then
 	## gentler, or nobody would ever see the roof. See tests/deep.sh.
-	return pow(1.29, mini(f, 8) - 1) * pow(1.1, clampi(f - 5, 0, 3)) * pow(1.19, clampi(f - 8, 0, 12)) * pow(1.13, maxi(0, f - 20))
+	return DIALS.enemy_health * pow(DIALS.enemy_health_climb, f - 1) * pow(1.29, mini(f, 8) - 1) * pow(1.1, clampi(f - 5, 0, 3)) * pow(1.19, clampi(f - 8, 0, 12)) * pow(1.13, maxi(0, f - 20))
 
 static func strength(f: int) -> float:
 	## How much harder they hit.
-	return pow(1.15, mini(f, 8) - 1) * pow(1.08, clampi(f - 6, 0, 2)) * pow(1.08, clampi(f - 8, 0, 12)) * pow(1.06, maxi(0, f - 20))
+	return DIALS.enemy_damage * pow(DIALS.enemy_damage_climb, f - 1) * pow(1.15, mini(f, 8) - 1) * pow(1.08, clampi(f - 6, 0, 2)) * pow(1.08, clampi(f - 8, 0, 12)) * pow(1.06, maxi(0, f - 20))
 
 static func tempo(f: int) -> float:
 	## How long enemies take to swing and to breathe. They learn to hurry on the way up.

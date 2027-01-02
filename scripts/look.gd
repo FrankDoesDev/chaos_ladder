@@ -228,7 +228,7 @@ static func relic(id: String) -> Node3D:
 			r.add_child(half)
 		part(r, "ring", Vector3(0.43, 0, 0.49), Vector3.ZERO, GOLD, Vector3(PI / 2, 0, 0), 0.5)
 		return r
-	return Models.build("r_" + id)
+	return Models.build("r_" + info.get("like", id))
 
 static func rune(id: String) -> Node3D:
 	var r := Node3D.new()

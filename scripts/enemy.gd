@@ -21,7 +21,8 @@ const TWO_HANDS := ["wright", "mother", "weaver", "skitter", "brood", "pyre", "o
 const STATUS_TIME := 5.0
 
 var game
-var kind := ""
+var kind := ""         # what it behaves and looks like
+var breed := ""        # its name in the table: the same, unless that says "like"
 var info: Dictionary
 var title := ""
 var radius := 0.5
@@ -91,15 +92,16 @@ var flash := 0.0
 
 func setup(new_game, new_kind: String, is_elite: bool) -> void:
 	game = new_game
-	kind = new_kind
+	info = D.ENEMIES[new_kind]
+	breed = new_kind
+	kind = info.get("like", new_kind)
 	home_y = position.y
-	info = D.ENEMIES[kind]
 	elite = is_elite
 	boss = info.get("boss", false)
 	mini = info.get("mini", false)
 	flees = info.get("flees", false)
 	var f: int = game.floor_number
-	var size: float = clampf(1.0 + game.change("e_size"), 0.5, 2.2) * (1.25 if elite else 1.0)
+	var size: float = clampf(1.0 + game.change("e_size"), 0.5, 2.2) * info.get("size", 1.0) * (1.25 if elite else 1.0)
 	radius = info.radius * size
 	height = info.height * size
 	var beat: float = game.Pace.rhythm(f)
@@ -108,11 +110,11 @@ func setup(new_game, new_kind: String, is_elite: bool) -> void:
 	hp = max_hp
 	damage = info.damage * 1.1 * beat * game.Pace.strength(f) * hard.strength * (1.0 + game.change("e_damage")) * (1.3 if elite else 1.0)
 	haste = 1.0 + game.change("e_speed")
-	speed = info.speed * haste * (1.0 + game.change("e_run")) * randf_range(0.9, 1.1)
+	speed = info.speed * game.Pace.DIALS.enemy_speed * haste * (1.0 + game.change("e_run")) * randf_range(0.9, 1.1)
 	poise = info.poise * (2.0 if elite else 1.0)
 	keen = game.Pace.keen(f)
 	tempo = game.Pace.tempo(f) if not boss else lerpf(1.0, game.Pace.tempo(f), 0.5)
-	if kind in ["hexer", "oracle"] or elite or boss or mini or (f > 1 and randf() < 0.2) or game.change("w_elements") > 0 and kind != "wright":
+	if kind in ["hexer", "oracle"] or info.has("like") and info.has("element") or elite or boss or mini or (f > 1 and randf() < 0.2) or game.change("w_elements") > 0 and kind != "wright":
 		element = info.get("element", D.ELEMENTS.keys().pick_random())
 	if kind in ["magpie", "mite", "you"]: title = info.name
 	else: title = ("Fierce " if elite else "") + (D.ELEMENTS[element].name + " " if element != "" and not boss and not mini else "") + info.name
@@ -493,7 +495,7 @@ func slam_size() -> float:
 func begin_windup() -> void:
 	state = "windup"
 	next_attack += 1
-	windup = maxf(0.4, info.windup * tempo) / haste * (1.5 if attack == "beam" else 1.0)
+	windup = maxf(0.4, info.windup * tempo * game.Pace.DIALS.enemy_warning) / haste * (1.5 if attack == "beam" else 1.0)
 	glinted = false
 	if attack == "topple": windup *= 1.35; raise_rails(target())
 	cuts_left = 1 if attack == "flurry" else 0
@@ -555,7 +557,7 @@ func strike(prey) -> void:
 			attack = "swipe"
 			glinted = false
 			state = "windup"
-			windup = maxf(0.36, info.windup * 0.8 / haste)
+			windup = maxf(0.36, info.windup * 0.8 * game.Pace.DIALS.enemy_warning / haste)
 			timer = windup
 			game.fx.sound("warn", 1.0, position)
 			return
@@ -651,7 +653,7 @@ func shoot(prey, turn_by: float, shot := "hex") -> void:
 
 func rest() -> void:
 	state = "rest"
-	timer = info.rest * tempo / haste * randf_range(0.85, 1.2)
+	timer = info.rest * tempo * game.Pace.DIALS.enemy_rest / haste * randf_range(0.85, 1.2)
 
 func parried() -> void:
 	if cuts_left > 0 and attack == "flurry":  # the dance goes on

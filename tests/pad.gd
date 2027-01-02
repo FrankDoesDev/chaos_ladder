@@ -261,6 +261,11 @@ func everywhere() -> void:
 		else: await reach(t[0])
 	game.boon_offer = game.D.roll_relics(1.0); game.next_ladder = {danger = 1, hidden = false, scar = "", prize = "none", changes = ["ice"]}
 	for mode in ["boon", "forge"]: game.set_mode(mode); await reach(mode)
+	var had: Dictionary = p.relics.duplicate(); var all: Array = game.D.RELICS.keys()
+	for id in all: p.relics[id] = 2
+	p.refresh(); Ui.notes = {}; Ui.drawn = 0; Ui.watching = true
+	for i in range(0, all.size(), 3): game.boon_offer = all.slice(i, i + 3); game.set_mode("boon"); game.menus.show_page("boon", true); await ticks(2)
+	fits("every relic's card"); p.relics = had; p.refresh()
 	for id in ["campfire", "wheel", "home", "suffering"]:
 		game.set_mode("play"); game.use(game.add_pickup("event", id, p.position + Vector3(0, 0, -2)), 0); await reach(id); game.menus.leave_event(false)
 	game.set_mode("play"); p.relics = was; p.bag = bag_was; p.gold = gold_was; game.changes = []; game.scars = []; game.pains = []; game.floor_number = floor_was; p.runes = []; p.book = []; p.refresh()

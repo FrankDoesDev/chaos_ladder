@@ -1212,7 +1212,8 @@ func release(p: Dictionary, power: float, size: float, element: String) -> void:
 	var color: Color = D.ELEMENTS[element].color if element != "" else D.POWERS[p.id].color
 	var hand := eye() + aim() * 0.6 - Vector3.UP * 0.2
 	game.fx.sound("cast")
-	match p.id:
+	power *= D.POWERS[p.id].get("strength", 1.0)
+	match D.POWERS[p.id].get("like", p.id):
 		"blade_wave": game.shoot(self, "wave", eye(), aim(), power * 1.8, element if element != "" else blade_element, size)
 		"firebolt": game.shoot(self, "fire", hand, aim(), power * 2.2, element, size)
 		"ice_lance": game.shoot(self, "lance", hand, aim(), power * 2.1, element, size)

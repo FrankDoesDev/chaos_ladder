@@ -24,6 +24,7 @@ const Events := preload("res://scripts/events.gd")
 const Feats := preload("res://scripts/feats.gd")
 const Secrets := preload("res://scripts/secrets.gd")
 const Threats := preload("res://scripts/threats.gd")
+const Rooms := preload("res://scripts/rooms.gd")
 
 const MENUS := ["title", "files", "setup", "hub"]  # outside a climb
 const RUN_FACTS := ["floor_number", "changes", "danger", "prize", "scars", "omen", "gifts_of_run", "score", "nerve", "climbed", "hatching", "last_boss", "next_grim", "endless", "won", "pains", "mood", "missed", "region", "kills", "parries", "reflects", "run_time", "art_start", "secret_state", "threat_state"]
@@ -243,13 +244,14 @@ func new_world(boss_floor: bool, hub := false) -> void:
 	focus = null
 	room = null
 	# A different part of the tower every floor.
-	region = wrapi(region + randi_range(1, D.REGIONS.size() - 1), 0, D.REGIONS.size())
+	region = pick_region()
 	roof = boss_floor and not hub and is_roof()
 	world = Node3D.new()
 	add_child(world)
 	var dark := change("w_dark") > 0
 	for attempt in 6:
 		if arena != null and is_instance_valid(arena): arena.queue_free()
+		Rooms.resting = attempt > 2   # a room laid out by hand may block the way. Then do without
 		arena = Arena.new()
 		arena.fx = fx
 		world.add_child(arena)
@@ -259,7 +261,15 @@ func new_world(boss_floor: bool, hub := false) -> void:
 		arena.build(maxi(1, known()), boss_floor, dark, region, hub, roof)
 		if arena.whole: break
 		rebuilds += 1
+	light_world()
+
+func light_world() -> void:
+	## The sky, the fog, the sun and the outlines of this region.
 	var info := region_info()
+	var dark := change("w_dark") > 0
+	Fx.motes = D.LOOK.motes
+	Fx.ink_skin.set_shader_parameter("width", 1.3 * D.LOOK.ink)
+	sky.glow_intensity = 0.35 * D.LOOK.glow
 	sky_skin.set_shader_parameter("top", info.sky)
 	sky_skin.set_shader_parameter("horizon", info.horizon)
 	sky_skin.set_shader_parameter("accent", info.accent)
@@ -268,11 +278,14 @@ func new_world(boss_floor: bool, hub := false) -> void:
 	Fx.ink_skin.set_shader_parameter("ink", info.ink)
 	sky.fog_light_color = Color.BLACK if dark else info.horizon
 	sky.fog_sky_affect = 0.0
-	sky.fog_density = 0.09 if dark else 0.0032
+	sky.fog_density = (0.09 if dark else 0.0032) * D.LOOK.fog
 	sky.ambient_light_color = info.sky.lerp(Color.WHITE, 0.62)
-	sky.ambient_light_energy = 0.14 if dark else 0.6
-	sun.light_energy = 0.05 if dark else 0.85
+	sky.ambient_light_energy = (0.14 if dark else 0.6) * D.LOOK.shade
+	sun.light_energy = (0.05 if dark else 0.85) * D.LOOK.sun
 	sun.light_color = info.light
+
+func pick_region() -> int:
+	return wrapi(region + randi_range(1, D.REGIONS.size() - 1), 0, D.REGIONS.size())
 
 func region_info() -> Dictionary:
 	return D.ROOF if roof else D.REGIONS[region]
@@ -470,7 +483,7 @@ func load_floor(luck_seed := randi()) -> void:
 	set_mode("play")
 
 func price_at_floor(base: float) -> int:
-	return int(base * (1.0 + 0.2 * (floor_number - 1)) * pow(0.85, player.s("r_cheap") if player != null else 0.0))
+	return int(base * Pace.DIALS.prices * (1.0 + 0.2 * (floor_number - 1)) * pow(0.85, player.s("r_cheap") if player != null else 0.0))
 
 func stock_rooms() -> void:
 	## Everything that waits on a floor apart from its enemies.
@@ -545,7 +558,7 @@ func plan_waves(r: Dictionary) -> void:
 	if r.kind == "miniboss":
 		r.waves = [[D.MINIS.pick_random()]]
 		return
-	var total := maxi(2, int(minf(20.0, 4.5 + floor_number * 0.8) * (1.0 + change("e_count")) * {fight = 1.0, elite = 0.6, exit = 1.35, trial = 0.8, vault = 1.1}[r.kind]))
+	var total := maxi(2, int(minf(20.0, 4.5 + floor_number * 0.8) * Pace.DIALS.enemy_count * (1.0 + change("e_count")) * {fight = 1.0, elite = 0.6, exit = 1.35, trial = 0.8, vault = 1.1}[r.kind]))
 	var pool := kinds_here()
 	if randf() < 0.22:  # a themed fight: mostly one kind
 		var one: String = pool.pick_random()
@@ -553,6 +566,11 @@ func plan_waves(r: Dictionary) -> void:
 	var parts := 1 + int(total > 5) + int(total > 11)
 	for i in parts: r.waves.append([])
 	for i in total: r.waves[i % parts].append(pool.pick_random())
+	var made: Dictionary = Rooms.ROOMS.get(r.get("made", ""), {})
+	if made.get("foes", []):   # laid out by hand: these first, where they were put
+		if not made.get("more", true): r.waves = []
+		r.waves.push_front(made.foes.map(func(x): return x[0] if D.ENEMIES.has(x[0]) else pool.pick_random()))
+		r.spots = made.foes.map(func(x): return r.center + Vector3(x[1], 0.1, x[2]))
 	if change("w_wisps") > 0: for w in r.waves: for i in 2: w.append("wisp")
 	if change("w_hunted") > 0 and r.kind in ["fight", "exit"] and randf() < (0.35 if r.kind == "fight" else 1.0): r.waves[-1].append(D.MINIS.pick_random())
 
@@ -662,7 +680,7 @@ func watch_room(dt: float) -> void:
 		wave_wait = 1.0
 		var first := true
 		for kind in room.waves.pop_front():
-			var e = spawn_enemy(kind, arena.free_spot(8.0, player.position, room), room.kind == "elite" and first and room.waves.is_empty())
+			var e = spawn_enemy(kind, room.spots.pop_front() if room.get("spots", []) else arena.free_spot(8.0, player.position, room), room.kind == "elite" and first and room.waves.is_empty())
 			first = false
 			if e.mini and room.kind == "miniboss": boss = e
 			if e.boss:
@@ -843,7 +861,7 @@ func magic_choice() -> Array:
 	return out
 
 func purse(base: float) -> void:
-	var sum := int(price_at_floor(base) * (1.0 + player.s("gold")))
+	var sum := int(price_at_floor(base) / Pace.DIALS.prices * Pace.DIALS.gold * (1.0 + player.s("gold")))
 	player.gold += sum
 	fx.sound("gold")
 	say("+%d gold" % sum, Color.GOLD)
@@ -936,6 +954,8 @@ func roll_way(kind: String, not_these := []) -> Dictionary:
 	var way := {kind = kind, danger = l.danger, hidden = false, scar = "", changes = [], prize = Wild.prize_for(l.tier, not_these), gold = 0, blood = 0.0, guard = false}
 	if kind != "plain": way.changes = roll_changes(maxi(int(kind == "trade"), Pace.conditions(known())))
 	way.changes += roll_perils(l.danger)
+	if l.has("gold"): way.gold = price_at_floor(l.gold)
+	way.blood = l.get("blood", 0.0)
 	match kind:
 		"toll": way.gold = price_at_floor(45.0)
 		"guarded": way.guard = true
@@ -1080,7 +1100,7 @@ func roll_changes(count: int) -> Array:
 	return out
 
 func luck() -> float:
-	return player.s("luck") + 0.03 * floor_number + 0.18 * danger
+	return player.s("luck") + Pace.DIALS.luck + 0.03 * floor_number + 0.18 * danger
 
 func _process(dt: float) -> void:
 	if Engine.time_scale < 1.0 and Time.get_ticks_msec() >= slow_until:
@@ -1806,7 +1826,7 @@ func kill_enemy(e, by: String) -> void:
 			fx.sphere(player.position + Vector3.UP, 14.0, Color(1, 0.8, 0.3), 0.7)
 			fx.sound("fire", 0.7)
 			blast(player.position, 14.0, player.magic_power() * 2.0 * player.s("r_sun"), "echo", 3.0, "fire")
-	player.gold += int(ceil(e.info.gold * 0.4 * (1.0 + 0.05 * floor_number) * (2.0 if e.elite else 1.0) * (1.0 + player.s("gold")) * (1.0 + change("w_bounty"))))
+	player.gold += int(ceil(e.info.gold * 0.4 * Pace.DIALS.gold * (1.0 + 0.05 * floor_number) * (2.0 if e.elite else 1.0) * (1.0 + player.s("gold")) * (1.0 + change("w_bounty"))))
 	if by == "power" and player.s("overflow") > 0:
 		for p in player.powers:
 			if p != null: p.wait = minf(p.wait, 0.4)
@@ -1820,9 +1840,9 @@ func kill_enemy(e, by: String) -> void:
 	if e.has_meta("loot"):
 		add_pickup("relic", D.roll_relic(luck() + 1.0, 1), at)
 		add_pickup("item", D.make_item(floor_number, luck() + 0.8, "", 2), at + Vector3(1.6, 0, 0))
-	if randf() < (0.3 if e.elite else 0.015) * (1.0 + player.s("luck") * 0.5):
+	if randf() < (0.3 if e.elite else 0.015) * Pace.DIALS.drops * (1.0 + player.s("luck") * 0.5):
 		add_pickup("item", D.make_item(floor_number, luck(), "", 1 if e.elite else 0), at)
-	elif randf() < 0.006: add_pickup("relic", D.roll_relic(luck()), at)
+	elif randf() < 0.006 * Pace.DIALS.drops: add_pickup("relic", D.roll_relic(luck()), at)
 	elif randf() < 0.07 + change("w_orbs"): add_pickup("orb", null, at)
 	if player.s("kill_blast") > 0 and by != "echo":
 		fx.sphere(e.middle(), 3.0, Color.ORANGE)

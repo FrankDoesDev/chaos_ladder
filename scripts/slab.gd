@@ -161,13 +161,20 @@ func paint_card(r: Rect2, trim: Color) -> void:
 		Ui.divider(self, Vector2(x, y), r.size.x * 0.36, trim)
 		y += 14
 		y += Ui.wrap(self, Vector2(r.position.x + 20, y), sub, r.size.x - 40, 16, Ui.PARCHMENT, true) + 12
+	var px := 18   # one size for all the words on a card, as large as fits
+	while px > 12 and words_high(px, r.size.x - 36) > r.end.y - y - 12: px -= 1
 	for l in lines:
 		if l is Array:
 			Ui.picture(self, l[0], Rect2(r.position.x + 24, y, 24, 24), tint.lightened(0.2))
 			Ui.text(self, Vector2(r.position.x + 58, y + 18), l[1], 16)
 			y += 32
 		else:
-			y += Ui.wrap(self, Vector2(r.position.x + 18, y), l, r.size.x - 36, 18, Ui.PARCHMENT, true) + 5
+			y += Ui.wrap(self, Vector2(r.position.x + 18, y), l, r.size.x - 36, px, Ui.PARCHMENT, true) + 5
+
+func words_high(px: int, wide: float) -> float:
+	var high := 0.0
+	for l in lines: high += 32.0 if l is Array else Ui.body.get_multiline_string_size(l, HORIZONTAL_ALIGNMENT_CENTER, wide, px).y + 5.0
+	return high
 
 func paint_slot(r: Rect2) -> void:
 	var edge := Color(0.34, 0.31, 0.36) if empty else tint

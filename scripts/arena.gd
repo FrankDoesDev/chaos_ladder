@@ -12,6 +12,7 @@ const WALL := 6.0
 const DIRS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 const FIGHTS := ["fight", "elite", "exit", "boss", "trial", "miniboss"]
 const Hazard := preload("res://scripts/hazard.gd")
+const Rooms := preload("res://scripts/rooms.gd")
 const KIND := {  # color and icon of the doors, and of the map
 	start = [Color(0.8, 0.85, 0.95), "climb"], fight = [Color(1, 0.36, 0.32), "fight"], elite = [Color(1, 0.55, 0.1), "skull"],
 	treasure = [Color(1, 0.82, 0.25), "chest_box"], forge = [Color(0.35, 0.7, 1), "temper"], shop = [Color(0.4, 0.95, 0.5), "shop"],
@@ -185,6 +186,13 @@ func measure(r: Dictionary, hub: bool) -> void:
 		"boss": w = 11 if depth < 20 else 13; d = w
 		"miniboss": w = 9; d = 9
 		"fight", "elite", "trial":
+			r.made = Rooms.pick(r.kind, depth)
+			if r.made != "":
+				var plan_of: Dictionary = Rooms.ROOMS[r.made]
+				r.w = plan_of.tiles[0].length()
+				r.d = plan_of.tiles.size()
+				r.shape = "made"
+				return
 			var sizes := [7, 9] if depth == 1 else [7, 9, 9, 11, 11, 13]
 			w = sizes.pick_random()
 			d = sizes.pick_random()
@@ -236,6 +244,10 @@ func shape_rooms(hub: bool) -> void:
 				var dz := z - mid.y
 				var pit := false
 				match r.shape:
+					"made":
+						var what: String = Rooms.ROOMS[r.made].tiles[z - r.box.position.y][x - r.box.position.x]
+						if what == " ": continue
+						pit = what == "o"
 					"eight":
 						if ex + ez < (3 if low > 10 else 2 if low > 6 else 1): continue
 					"round":
@@ -501,12 +513,30 @@ func furnish(r: Dictionary, hub: bool, dark: bool) -> void:
 	blocks.append({at = r.center, radius = 3.0 if r.kind in FIGHTS else 5.0})
 	for d in r.doors: blocks.append({at = d.body.position, radius = 3.4})
 	if r.kind in ["exit", "boss"]: for i in 5: blocks.append({at = ladder_spot(i, 5), radius = 2.2})
-	if r.kind in ["fight", "trial", "elite"] and depth >= 5 and randf() < 0.3: for i in randi_range(2, 4): vent(r)
-	if not hub and not is_roof and r.kind in FIGHTS: lay_out(r)
+	if r.get("made", "") != "":
+		for x in Rooms.ROOMS[r.made].things: place(r, x)
+	elif r.kind in ["fight", "trial", "elite"] and depth >= 5 and randf() < 0.3: for i in randi_range(2, 4): vent(r)
+	if not hub and not is_roof and r.kind in FIGHTS and r.get("made", "") == "": lay_out(r)
 	for i in (3 if r.kind == "boss" else 1 + int(wide > 10) if r.kind in FIGHTS else 0): place_brazier(r)
 	for i in (10 if hub else 5 + int(wide > 8) * 3):  # the region's own scenery, near the edges
 		var at := edge_spot(r)
 		if at != Vector3.INF: prop(region.prop, at)
+
+func place(r: Dictionary, x: Array) -> void:
+	## One thing of a room laid out by hand.
+	var at: Vector3 = r.center + Vector3(x[1], 0, x[2])
+	var turn: float = x[3] * PI / 2
+	if over_pit(at) or r.doors.any(func(d): return Vector2(d.body.position.x - at.x, d.body.position.z - at.z).length() < 3.0): return
+	match x[0]:
+		"pillar": pillar(r, at, 0.0)
+		"wall": inner_wall(at, 4.0, turn)
+		"low_wall": inner_wall(at, 4.0, turn, 1.3)
+		"stage": platform(at, Vector2(6, 6), 1.4, Vector3(1, 0, 0) if int(x[3]) % 2 == 0 else Vector3(0, 0, 1))
+		"high_stage": platform(at, Vector2(6, 6), 2.0, Vector3(1, 0, 0) if int(x[3]) % 2 == 0 else Vector3(0, 0, 1))
+		"fallen": fallen(r, at)
+		"vent": vent_at(at)
+		"brazier": brazier_at(at, D.ELEMENTS.keys().pick_random())
+		"scenery": prop(region.prop, at)
 
 func lay_out(r: Dictionary) -> void:
 	## What stands inside a room, so that the same shape does not play the same twice.
@@ -602,13 +632,16 @@ func vent(r: Dictionary) -> void:
 	for attempt in 12:
 		var at := middle_of(r.tiles.pick_random(), r.y)
 		if not is_clear(at, 1.6) or not solid_ground(at, 2.1) or on_raised(at, 1.5): continue
-		var h := Hazard.new()
-		h.game = game
-		h.color = [Color(1, 0.4, 0.1), Color(0.5, 0.9, 0.3), Color(0.6, 0.7, 1)][int(depth / 4.0) % 3]
-		h.position = at
-		add_child(h)
-		blocks.append({at = at, radius = 1.9})
+		vent_at(at)
 		return
+
+func vent_at(at: Vector3) -> void:
+	var h := Hazard.new()
+	h.game = game
+	h.color = [Color(1, 0.4, 0.1), Color(0.5, 0.9, 0.3), Color(0.6, 0.7, 1)][int(depth / 4.0) % 3]
+	h.position = at
+	add_child(h)
+	blocks.append({at = at, radius = 1.9})
 
 func edge_spot(r: Dictionary) -> Vector3:
 	for attempt in 12:
@@ -711,30 +744,32 @@ func place_brazier(r: Dictionary) -> void:
 	for attempt in 30:
 		var at := middle_of(r.tiles.pick_random(), r.y) + Vector3(randf_range(-1.2, 1.2), 0, randf_range(-1.2, 1.2))
 		if not is_clear(at, 1.0) or not solid_ground(at, 1.4): continue
-		var element: String = D.ELEMENTS.keys().pick_random()
-		var color: Color = D.ELEMENTS[element].color
-		var c := CylinderShape3D.new()
-		c.radius = 0.4
-		c.height = 1.1
-		add_solid(c, at + Vector3(0, 0.55, 0), 0)
-		add_part(Fx.tube(0.14, 1.0, 0.1), dark_skin, at + Vector3(0, 0.5, 0), 0)
-		add_part(Fx.tube(0.22, 0.3, 0.5), trim_skin, at + Vector3(0, 1.05, 0), 0)
-		add_part(Fx.tube(0.45, 0.12), trim_skin, at + Vector3(0, 0.06, 0), 0)
-		var flame := Node3D.new()
-		flame.position = at + Vector3(0, 1.2, 0)
-		add_child(flame)
-		flame.add_child(Fx.flame(1.15, 1.5, color))
-		var sparks := Fx.puffs(color.lightened(0.3), {size = 0.12, amount = 6, life = 1.2, speed = 0.5, fall = Vector3(0, 1.6, 0), area = Vector3(0.2, 0.1, 0.2), energy = 1.6})
-		sparks.visibility_range_end = 30.0
-		flame.add_child(sparks)
-		var light := OmniLight3D.new()
-		light.light_color = color
-		light.omni_range = 6
-		light.position.y = 0.6
-		flame.add_child(light)
-		braziers.append({at = at, element = element, wait = 0.0, flame = flame})
-		blocks.append({at = at, radius = 0.6})
+		brazier_at(at, D.ELEMENTS.keys().pick_random())
 		return
+
+func brazier_at(at: Vector3, element: String) -> void:
+	var color: Color = D.ELEMENTS[element].color
+	var c := CylinderShape3D.new()
+	c.radius = 0.4
+	c.height = 1.1
+	add_solid(c, at + Vector3(0, 0.55, 0), 0)
+	add_part(Fx.tube(0.14, 1.0, 0.1), dark_skin, at + Vector3(0, 0.5, 0), 0)
+	add_part(Fx.tube(0.22, 0.3, 0.5), trim_skin, at + Vector3(0, 1.05, 0), 0)
+	add_part(Fx.tube(0.45, 0.12), trim_skin, at + Vector3(0, 0.06, 0), 0)
+	var flame := Node3D.new()
+	flame.position = at + Vector3(0, 1.2, 0)
+	add_child(flame)
+	flame.add_child(Fx.flame(1.15, 1.5, color))
+	var sparks := Fx.puffs(color.lightened(0.3), {size = 0.12, amount = 6, life = 1.2, speed = 0.5, fall = Vector3(0, 1.6, 0), area = Vector3(0.2, 0.1, 0.2), energy = 1.6})
+	sparks.visibility_range_end = 30.0
+	flame.add_child(sparks)
+	var light := OmniLight3D.new()
+	light.light_color = color
+	light.omni_range = 6
+	light.position.y = 0.6
+	flame.add_child(light)
+	braziers.append({at = at, element = element, wait = 0.0, flame = flame})
+	blocks.append({at = at, radius = 0.6})
 
 func prop(kind: String, at: Vector3) -> void:
 	var p := Node3D.new()

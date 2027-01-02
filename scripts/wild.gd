@@ -5,7 +5,7 @@ extends RefCounted
 ## The kinds of ladders. from: the first floor they come down on. danger: how many curses they bring.
 ## tier: what they pay, see PRIZES. Everything about when and how many is in curve.gd.
 const D := preload("res://scripts/data.gd")
-const LADDERS := {
+static var LADDERS := {
 	plain = {name = "The plain ladder", sign = "Plain", from = 1, weight = 2, danger = 0, tier = -1, color = Color(0.85, 0.88, 0.95), text = "It goes up. That is all"},
 	kind = {name = "The kind ladder", sign = "Kind", from = 2, weight = 3, danger = 0, tier = 0, color = Color(0.5, 0.85, 1), text = "It gives you something small, and asks for nothing"},
 	trade = {name = "The trading ladder", sign = "Trade", from = 4, weight = 4, danger = 0, tier = 0, color = Color(0.45, 0.95, 0.6), text = "It changes the next floor: something better, something worse"},
@@ -68,6 +68,8 @@ const OMENS := {  # one for each climb. nerve: what it adds to your score from t
 	o_quick = {name = "Hurry", text = "Everyone moves and attacks faster", mods = {speed = 0.2, move = 0.15, e_speed = 0.25, e_run = 0.2}, nerve = 0.2},
 	o_debt = {name = "In Debt", text = "You begin with two relics and owe for them: less gold, nothing is cheap", mods = {gold = -0.5}, nerve = 0.2, relics = [1, 1]},
 }
+
+static func _static_init() -> void: D.lock(LADDERS)
 
 static func roll_omen() -> String:
 	var bag := []

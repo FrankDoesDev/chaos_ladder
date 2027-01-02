@@ -1,6 +1,7 @@
 extends Node3D
 ## Particles, damage numbers, flashes and sounds.
 
+const Mix := preload("res://scripts/mix.gd")
 var sounds := {}
 var voices: Array[AudioStreamPlayer] = []
 var places: Array[AudioStreamPlayer3D] = []
@@ -17,6 +18,7 @@ static var DISC: Shader = preload("res://shaders/disc.gdshader")
 static var RAY: Shader = preload("res://shaders/ray.gdshader")
 static var HOLE: Shader = preload("res://shaders/hole.gdshader")
 static var FLAME: Shader = preload("res://shaders/flame.gdshader")
+static var motes := 1.0   # see LOOK in data.gd
 static var shared := {}   # soft materials by their looks
 static var ink_skin: ShaderMaterial  # shared by every camera, colored by region
 
@@ -62,7 +64,7 @@ static func puffs(color: Color, o := {}) -> CPUParticles3D:
 	p.mesh = shared[size]
 	p.material_override = shared[key]
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	p.amount = o.get("amount", 10)
+	p.amount = maxi(1, roundi(o.get("amount", 10) * motes))
 	p.lifetime = o.get("life", 0.8)
 	p.one_shot = o.get("once", false)
 	p.explosiveness = 0.95 if p.one_shot else 0.0
@@ -284,6 +286,7 @@ func sound(id: String, pitch := 1.0, at = null) -> void:
 	next_voice += 1
 	v.stream = takes[pick]
 	v.pitch_scale = pitch * randf_range(0.95, 1.05)
+	v.volume_db = linear_to_db(maxf(Mix.SOUNDS.get(id, 1.0), 0.001))
 	if at != null: v.global_position = at
 	v.play()
 

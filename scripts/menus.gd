@@ -1200,9 +1200,9 @@ func boon_page() -> Control:
 		var tier: Dictionary = D.RARITIES[info.rarity]
 		var rows := [info.text]
 		for l in Stacks.lines(id, p): rows.append("%s: %s" % l)
-		var b := slab("card", Rect2(225 + i * 288, 140, 254, 352), {title = info.name, sub = tier.name, rarity = info.rarity, tint = tier.color, art = "@relic/" + id, lines = rows, info = id}, func(): game.take_boon(i))
+		var b := slab("card", Rect2(225 + i * 288, 134, 254, 370), {title = info.name, sub = tier.name, rarity = info.rarity, tint = tier.color, art = "@relic/" + id, lines = rows, info = id}, func(): game.take_boon(i))
 		if first == null: first = b
-	paint(Rect2(0, 500, 1280, 150), func(c):
+	paint(Rect2(0, 506, 1280, 150), func(c):
 		var way: Dictionary = game.next_ladder
 		if way.hidden:
 			Ui.text(c, Vector2(640, 40), "Nobody knows what the next floor holds", 19, Ui.DIM, null, 1)

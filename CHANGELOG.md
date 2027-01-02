@@ -4,6 +4,15 @@ Newest first. Every version is a git tag: `git checkout v0.4.0` brings that vers
 `git switch -` goes back to where you were. Versions before 0.5.0 were rebuilt from snapshots without
 their pictures, fonts and sounds, so they are for reading, not for playing.
 
+## Not released yet
+- Nothing changes for players. Under the hood: the numbers worth balancing, the colors and light of every region, and
+  the loudness of every sound each have one place now (`data.gd`, `curve.gd`, `mix.gd`). The game keeps them locked.
+- The tower can use rooms laid out by hand among the ones it makes up (`rooms.gd`, none yet). A new enemy or power can
+  be like an existing one, with numbers, color and size of its own (`like` in `data.gd`).
+- `release/check.py` goes through the finished download and stops the release if it holds anything but committed
+  files of the game.
+- **Relic cards** use one size of words that fits the card. Long relics used to end in tiny print.
+
 ## v0.13.1 - Masculine looks (2027-01-01)
 Asked for: more masculine haircuts and such, because the hero had drifted from androgynous to feminine.
 - **The cause**: every haircut, even the short ones, had long strands down to the chin, and the face had gained

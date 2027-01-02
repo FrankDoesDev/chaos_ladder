@@ -33,7 +33,7 @@ static func setup() -> void:
 static func icon(id: String) -> Texture2D:
 	if id.begins_with("@"): return Thumbs.fetch(id)
 	if not icons.has(id):
-		icons[id] = load("res://assets/icons/%s.svg" % id)
+		icons[id] = load("res://assets/icons/%s.svg" % Thumbs.D.POWERS.get(id, {}).get("like", id))
 	return icons[id]
 
 static func cut_corners(r: Rect2, c: float) -> PackedVector2Array:

@@ -38,10 +38,10 @@ const RARITIES := [
 ]
 
 # What everyone starts a climb with. The first room offers three other weapons.
-const START := {weapon = "longsword", power = "blade_wave", mods = {damage = 0.15, crit = 0.08, parry = 0.25}}
+static var START := {weapon = "longsword", power = "blade_wave", mods = {damage = 0.15, crit = 0.08, parry = 0.25}}
 const RUN_VERSION := 1   # raise this when a saved climb from an older version would no longer load
 
-const WEAPONS := {  # arc: half the swing's width in degrees. chain: the order of its cuts
+static var WEAPONS := {  # arc: half the swing's width in degrees. chain: the order of its cuts
 	longsword = {name = "Longsword", damage = 15.0, time = 0.46, reach = 3.1, arc = 60.0, size = 1.0, chain = ["right", "left", "down"], text = "Balanced", mods = {}},
 	katana = {name = "Katana", damage = 12.0, time = 0.37, reach = 3.1, arc = 62.0, size = 1.02, chain = ["right", "left", "thrust"], text = "+10% critical chance", mods = {crit = 0.1}},
 	rapier = {name = "Rapier", damage = 10.0, time = 0.29, reach = 3.4, arc = 38.0, size = 0.95, chain = ["stab", "stab", "thrust"], text = "All thrusts, long and quick", mods = {crit_damage = 0.4}},
@@ -147,7 +147,7 @@ const MERGED := {button = "feather", acorn = "heartfruit", snail = "scale", shel
 static func relic_now(id: String) -> String:
 	return MERGED.get(id, id)
 
-const RELICS := {
+static var RELICS := {
 	# Common
 	whetstone = {name = "Whetstone Charm", rarity = 0, text = "+10% damage", mods = {damage = 0.1}},
 	drum = {name = "War Drum", rarity = 0, text = "+8% attack speed", mods = {speed = 0.08}},
@@ -252,7 +252,8 @@ const RUNES := {  # socketed into powers, two each
 	wave_rune = {name = "Crescent Rune", text = "Every cast also throws a blade wave", color = Color(0.7, 0.95, 1)},
 }
 
-const POWERS := {
+# like: does what this other power does. strength: multiplies what it does.
+static var POWERS := {
 	blade_wave = {name = "Blade Wave", text = "A flying cut that carries your blade's element", cost = 20, cooldown = 2.0, color = Color(0.6, 0.9, 1)},
 	firebolt = {name = "Firebolt", text = "Explodes on impact", element = "fire", cost = 22, cooldown = 1.1, color = Color(1, 0.45, 0.1)},
 	frost_nova = {name = "Frost Nova", text = "Chills everything near you", element = "frost", cost = 30, cooldown = 6.0, color = Color(0.5, 0.8, 1)},
@@ -326,7 +327,8 @@ const CHANGES := {
 	dull = {name = "Dull Edge", grim = true, text = "Your cuts deal 20% less", mods = {damage = -0.2}},
 }
 
-const ENEMIES := {
+# like: behaves and looks like this other enemy. size: 1 is that enemy's own.
+static var ENEMIES := {
 	husk = {name = "Husk", hp = 55.0, damage = 15.0, speed = 4.6, poise = 3.0, radius = 0.45, height = 1.8, gold = 4,
 		attacks = ["swipe"], windup = 0.62, rest = 0.9, color = Color(0.55, 0.5, 0.75), from = 1, weight = 10},
 	skitter = {name = "Skitter", hp = 28.0, damage = 11.0, speed = 7.4, poise = 1.0, radius = 0.4, height = 1.0, gold = 3,
@@ -409,9 +411,18 @@ const BOSSES := ["keeper", "bellringer", "mother", "weaver", "usurper", "stair"]
 const MINIS := ["butcher", "duelist", "stargazer", "gaoler", "pyre", "brood", "lancer", "tailor"]
 const FAR_OFF := ["hexer", "oracle", "heron", "watchstone", "chanter"]   # these fight from a distance: never more than two kinds on a floor
 
-const ROOF := {name = "The Roof", floor = Color(0.93, 0.87, 0.84), floor2 = Color(0.8, 0.7, 0.8), wall = Color(0.72, 0.64, 0.82), accent = Color(1, 0.78, 0.36), light = Color(1, 0.88, 0.76),
+# The whole picture at once. 1 leaves it as the regions make it.
+static var LOOK := {
+	fog = 1.0,
+	sun = 1.0,
+	shade = 1.0,                   # light in the shadows
+	glow = 1.0,
+	ink = 1.0,                     # thickness of the outlines
+	motes = 1.0,                   # how many particles
+}
+static var ROOF := {name = "The Roof", floor = Color(0.93, 0.87, 0.84), floor2 = Color(0.8, 0.7, 0.8), wall = Color(0.72, 0.64, 0.82), accent = Color(1, 0.78, 0.36), light = Color(1, 0.88, 0.76),
 	sky = Color(0.13, 0.1, 0.42), horizon = Color(1, 0.62, 0.5), ink = Color(0.16, 0.07, 0.24), pattern = 0, stars = 0.9, prop = "ladders"}
-const REGIONS := [  # floor and wall are painted with a pattern; accent marks trims and lights
+static var REGIONS := [  # floor and wall are painted with a pattern; accent marks trims and lights
 	{name = "The Blossom Terraces", floor = Color(0.96, 0.86, 0.82), floor2 = Color(0.93, 0.72, 0.74), wall = Color(0.98, 0.95, 0.9), accent = Color(0.9, 0.2, 0.22), light = Color(1, 0.93, 0.85),
 		sky = Color(0.2, 0.5, 0.95), horizon = Color(1, 0.8, 0.86), ink = Color(0.3, 0.1, 0.2), pattern = 0, stars = 0.0, prop = "cherry"},
 	{name = "The Coral Cathedral", floor = Color(0.25, 0.62, 0.66), floor2 = Color(0.16, 0.48, 0.58), wall = Color(0.42, 0.82, 0.78), accent = Color(1, 0.42, 0.42), light = Color(0.75, 1, 0.98),
@@ -505,6 +516,15 @@ static func roll_rarity(luck: float, lowest := 0) -> int:
 		if pick < 0.0 and weights[i] > 0.0:
 			return i
 	return RARITIES.size() - 1
+
+static func _static_init() -> void:
+	## Nothing in the game may change its tables by accident.
+	for table in [START, WEAPONS, RELICS, POWERS, ENEMIES, ROOF, REGIONS, LOOK]: lock(table)
+
+static func lock(what) -> void:
+	if not (what is Dictionary or what is Array): return
+	for x in (what.values() if what is Dictionary else what): lock(x)
+	what.make_read_only()
 
 static func times(mods: Dictionary, n: float) -> Dictionary:
 	var out := {}

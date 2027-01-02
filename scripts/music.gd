@@ -3,6 +3,7 @@ extends Node
 ## A song is two layers in step: "calm" always sounds, "fight" joins when there is a reason to.
 ## The songs are written in music/compose.py.
 
+const Mix := preload("res://scripts/mix.gd")
 const SONGS := {
 	title = ["title_calm", "title_fight"], climb_1 = ["climb_1_calm", "climb_1_fight"], climb_2 = ["climb_2_calm", "climb_2_fight"],
 	boss = ["boss"], fallen = ["fallen"],
@@ -58,7 +59,7 @@ func start(id: String) -> void:
 		both.set_sync_stream_volume(i, 0.0 if i == 0 or fierce else OFF)
 	loud = 1.0 if fierce else 0.0
 	p.stream = both
-	p.volume_db = OFF if players else 0.0  # the first song starts at once
+	p.volume_db = OFF if players else linear_to_db(maxf(Mix.MUSIC.get(id, 1.0), 0.001))  # the first song starts at once
 	add_child(p)
 	p.play()
 	players[id] = p
@@ -70,9 +71,10 @@ func _process(dt: float) -> void:
 	if not players.has(song): start(song)
 	for id in players.keys():
 		var p: AudioStreamPlayer = players[id]
-		var level := db_to_linear(p.volume_db)
+		var own: float = maxf(Mix.MUSIC.get(id, 1.0), 0.001)
+		var level := db_to_linear(p.volume_db) / own
 		level = move_toward(level, 1.0 if id == song else 0.0, dt / (0.35 if song in ["boss", "fallen"] else 1.2))
-		p.volume_db = linear_to_db(maxf(level, 0.001))
+		p.volume_db = linear_to_db(maxf(level, 0.001) * own)
 		if level <= 0.001 and id != song:
 			p.queue_free()
 			players.erase(id)
