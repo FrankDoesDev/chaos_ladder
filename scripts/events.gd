@@ -184,11 +184,12 @@ static func choices(g, id: String) -> Array:
 				leave("Do not answer")]
 		"fountain":
 			var sip := func() -> String:
-				var a: Array = D.AFFIXES.pick_random()
+				var k: String = D.AFFIXES.keys().pick_random()
+				var a: Dictionary = D.AFFIXES[k]
 				var good := randf() < 0.72
-				var much: float = snappedf(randf_range(a[1], a[2]) * (1.3 if good else -0.9), 0.01 if a[2] <= 1 else 1.0)
-				g.blessing({a[0]: much})
-				return "%s for the rest of this climb." % ", ".join(D.describe({a[0]: much}))
+				var much: float = snappedf(randf_range(a.least, a.most) * (1.3 if good else -0.9), 0.01 if D.STATS[k][1] else 1.0)
+				g.blessing({k: much})
+				return "%s for the rest of this climb." % ", ".join(D.describe({k: much}))
 			return [
 				choice("Take a sip", "One number for this climb. Most are good", "mana", sip),
 				choice("Drink deep", "Four numbers", "health", func(): return "\n".join([sip.call(), sip.call(), sip.call(), sip.call()])),

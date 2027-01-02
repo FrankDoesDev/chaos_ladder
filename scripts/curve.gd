@@ -26,11 +26,6 @@ const FROM := {shop = 2, forge = 3, elite = 4, event = 4, rune = 6, library = 6,
 const PROWL_FROM := {peddler = 2, star = 3, thief = 4, pack = 5, hunter = 9}   # what finds you between fights
 # The best rarity on floors 1, 2, 3 ... Bosses go one higher.
 const TOP_RARITY := [1, 1, 2, 2, 2, 3, 3, 3, 4]
-const RELIC_FROM := {fang = 4, orbit = 4, moon = 4, storm_jar = 5, gourd = 3, teapot = 4, second_heart = 6, mirror = 2, prism = 5, clock = 2}
-# What a ladder can bring to the next floor. The plain ones come first, the strange ones later.
-const CHANGE_FROM := {golden = 4, haste = 4, bounty = 4, harvest = 4, ironskin = 4, blood = 4, frenzy = 6, silence = 6, swarm = 6, giants = 6, mana_storm = 7,
-	hail = 8, glass = 8, bones = 8, wispseason = 8, low_gravity = 9, ice = 9, dark = 10, volatile = 10, cursed = 10, proud = 10, elements = 11, echoing = 11, wildhunt = 11,
-	brutal = 6, hulking = 6, taxed = 6, dull = 7, dry = 8, thin = 9, heavy = 10, crowd = 11, hunted = 12, nomap = 13}
 const NEWS := {  # said on arrival
 	1: "Win every room you like, then find the ladder", 2: "Merchants can be found from here on", 3: "Forges stand on some floors. Something waits for you at the ladder",
 	4: "Strange encounters and fierce foes begin here", 6: "Runes can be found from here on, and epic finds", 7: "Trials and campfires can be found from here on",

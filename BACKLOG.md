@@ -23,6 +23,8 @@ Move a line to CHANGELOG.md when it is done.
 ## Next, from feedback
 - **A full rebalance, in a session of its own.** Gear, relics, powers, gold, enemy health and strength, floor by floor.
   Start from `tests/curve.sh`, and from how the faster enemies and the stronger parry of 0.13.0 feel by hand.
+- The check that ground pounding alone does not win rooms on floor 6 fails by luck now and then (it wins about one
+  room in ten, and now and then three of six). Look at it with the rebalance.
 - Enemies that punish standing still and jumping in circles.
 
 ## Later

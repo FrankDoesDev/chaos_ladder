@@ -87,7 +87,7 @@ func dress(gear: Dictionary, look: Dictionary, owned := {}, armed := false) -> v
 		if x < 0: hand.scale.x = -1.0
 		fore.add_child(hand)
 		fists[0 if x > 0 else 1] = hand
-		if not armed and gear.has("weapon") and gear.weapon.type == "claws": hand.rotation.y = -PI / 2 * x
+		if not armed and gear.has("weapon") and D.form(gear.weapon.type) == "claws": hand.rotation.y = -PI / 2 * x
 		var hold := Node3D.new()
 		hold.position.y = -LOWER
 		fore.add_child(hold)
@@ -98,7 +98,7 @@ func dress(gear: Dictionary, look: Dictionary, owned := {}, armed := false) -> v
 			right_arm = arm
 			right_hand = hold
 	var c := worn(gear, look, "chest")
-	gown = not c.is_empty() and c[0] in ["frost", "venom", "star"]
+	gown = not c.is_empty() and D.SETS[c[0]].get("like", c[0]) in ["frost", "venom", "star"]
 	if not c.is_empty(): body.add_child(Look.chest(c[0], c[1], c[2]))
 	else:
 		var red := {scarf = Models.paint(DYES[look.main] if look.main > 0 else Color(0.86, 0.2, 0.2))}
@@ -122,7 +122,7 @@ func dress(gear: Dictionary, look: Dictionary, owned := {}, armed := false) -> v
 	if not armed and (gear.has("offhand") and not full(gear) or twin(gear)):
 		var hand := left_hold(gear, null if not twin(gear) else Look.blade_skin(gear.weapon))
 		hand.scale *= 1.15
-		if twin(gear): hand.rotation.x = -PI / 2 if gear.weapon.type == "claws" else -1.05
+		if twin(gear): hand.rotation.x = -PI / 2 if D.form(gear.weapon.type) == "claws" else -1.05
 		left_hand.add_child(hand)
 	relics = Node3D.new()  # your rarest relics float around you
 	relics.position.y = 1.15
@@ -148,7 +148,7 @@ static func twin(gear: Dictionary) -> bool:
 
 static func full(gear: Dictionary) -> bool:
 	## True when the weapon needs both hands. An off hand item then hangs from the belt.
-	return twin(gear) or gear.has("weapon") and Holds.full(gear.weapon.type)
+	return twin(gear) or gear.has("weapon") and Holds.full(D.form(gear.weapon.type))
 
 static func left_hold(gear: Dictionary, blade: Material) -> Node3D:
 	## What the left hand holds, with the hand at the origin. Blades point ahead, a lantern hangs from its ring.
@@ -156,7 +156,7 @@ static func left_hold(gear: Dictionary, blade: Material) -> Node3D:
 	var root := Node3D.new()
 	var off := Look.offhand(gear.offhand)
 	off.scale = Vector3.ONE * 0.62
-	match gear.offhand.type:
+	match D.OFFHANDS[gear.offhand.type].get("like", gear.offhand.type):
 		"dagger":
 			off.rotation.x = -PI / 2
 			off.position = Vector3(0, 0, -0.08)

@@ -94,7 +94,7 @@ static func weapon(item: Dictionary, blade: Material) -> Node3D:
 	## "blade" is shared by all cutting parts, so that an element can color them.
 	var roles := tints(item.rarity, item.hue)
 	roles.blade = blade
-	var root := Models.build("w_%s_%d" % [item.type, item.shape], roles)
+	var root := Models.build("w_%s_%d" % [D.form(item.type), item.shape], roles)
 	if item.rarity >= 3:  # the finest weapons carry rings of light
 		for i in item.rarity - 2:
 			part(root, "ring", Vector3(0.1 + i * 0.03, 0, 0.115 + i * 0.03), Vector3(0, 0, -0.32 - i * 0.22), D.RARITIES[item.rarity].color, Vector3(PI / 2, 0, 0), 1.2)
@@ -109,12 +109,13 @@ static func blade_skin(item: Dictionary) -> StandardMaterial3D:
 # --- Off hand ---
 
 static func offhand(item: Dictionary) -> Node3D:
-	return Models.build("o_shield_%d" % item.shape if item.type == "shield" else "o_" + item.type, tints(item.rarity, item.hue, 0.85))
+	var type: String = D.OFFHANDS[item.type].get("like", item.type)
+	return Models.build("o_shield_%d" % item.shape if type == "shield" else "o_" + type, tints(item.rarity, item.hue, 0.85))
 
 # --- Things worn ---
 
 static func armor(piece: String, style: String, main: Color, accent: Color) -> Node3D:
-	return Models.build("a_%s_%s" % [piece, style], {main = Models.paint(main), main2 = Models.paint(main.darkened(0.3)), accent = Models.paint(accent), gem = Fx.glow(accent.lightened(0.3), 1.2)})
+	return Models.build("a_%s_%s" % [piece, D.SETS[style].get("like", style)], {main = Models.paint(main), main2 = Models.paint(main.darkened(0.3)), accent = Models.paint(accent), gem = Fx.glow(accent.lightened(0.3), 1.2)})
 
 static func helm(style: String, main: Color, accent: Color) -> Node3D:
 	## Sits on a head of radius 0.27 at the origin.
@@ -161,15 +162,16 @@ static func item(it: Dictionary) -> Node3D:
 	var body: Node3D
 	var up := Vector3.ZERO
 	var size := 1.0
+	var type: String = D.form(it.type) if it.slot == "weapon" else D.OFFHANDS[it.type].get("like", it.type) if it.slot == "offhand" else ""
 	match it.slot:
 		"weapon":
 			body = weapon(it, blade_skin(it))
 			var upright := Basis(Vector3.UP, PI / 2) * Basis(Vector3.RIGHT, PI / 2)  # point up, flat side to the front
 			body.basis = upright
-			var long: float = {longsword = 1.35, katana = 1.42, rapier = 1.45, greatsword = 1.95, daggers = 0.72, spear = 2.0, axe = 1.45, hammer = 1.45, scythe = 2.1, runeblade = 1.35, glaive = 1.95, claws = 0.75, nodachi = 1.95, cleaver = 1.1}[it.type]
+			var long: float = {longsword = 1.35, katana = 1.42, rapier = 1.45, greatsword = 1.95, daggers = 0.72, spear = 2.0, axe = 1.45, hammer = 1.45, scythe = 2.1, runeblade = 1.35, glaive = 1.95, claws = 0.75, nodachi = 1.95, cleaver = 1.1}[type]
 			size = 1.25 / long
 			up = Vector3(0, -0.42, 0)
-			if it.type in ["daggers", "claws"]:
+			if type in ["daggers", "claws"]:
 				body.basis = Basis(Vector3.BACK, 0.35) * upright
 				var second := weapon(it, blade_skin(it))
 				second.basis = Basis(Vector3.BACK, -0.35) * upright
@@ -180,10 +182,10 @@ static func item(it: Dictionary) -> Node3D:
 				root.add_child(second)
 				size *= 0.85
 				root.scale = Vector3.ONE * 0.85
-			if it.type in ["spear", "scythe", "axe", "hammer", "glaive"]: up.y = {glaive = -0.27, spear = -0.27, scythe = -0.22, axe = -0.24, hammer = -0.22}[it.type]
+			if type in ["spear", "scythe", "axe", "hammer", "glaive"]: up.y = {glaive = -0.27, spear = -0.27, scythe = -0.22, axe = -0.24, hammer = -0.22}[type]
 		"offhand":
 			body = offhand(it)
-			if it.type in ["skull", "banner"]: body.rotation.y = PI
+			if type in ["skull", "banner"]: body.rotation.y = PI
 		"amulet", "ring":
 			body = jewel(it)
 			size = 1.3

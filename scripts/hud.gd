@@ -377,6 +377,7 @@ func item_lines(item: Dictionary) -> Array:
 	if item.slot == "offhand" and D.OFFHANDS[item.type].has("text"): out.append(D.OFFHANDS[item.type].text)
 	out.append_array(Array(D.describe(item.mods)))
 	if item.unique != "": out.append(item.unique)
+	for k in item.mods: if D.UNIQUES.has(k) and D.fill(D.UNIQUES[k]) != item.unique: out.append(D.fill(D.UNIQUES[k]))
 	return out
 
 func item_name(item: Dictionary) -> String:
@@ -404,7 +405,7 @@ func tooltip(t) -> void:
 			card("@relic/" + t.id, info.name, D.RARITIES[info.rarity].name + " relic" + (", choose one" if t.group > 0 else ""), rows, t.color, [[names.interact, verb]])
 		"rune":
 			var info: Dictionary = D.RUNES[t.id]
-			card(t.id, info.name, "Rune for a power", [info.text], t.color, [[names.interact, verb]])
+			card(t.id, info.name, "Rune for a power", [D.fill(info)], t.color, [[names.interact, verb]])
 		"flask": card("flask", "Healing Flask", "You carry %d" % p.flasks, ["Heals %d%% of your health, wounds too" % roundi(40 * maxf(0.2, 1.0 + p.s("flask")))], t.color, [[names.interact, verb]])
 		"chest": card("chest_box", ["Wooden Chest", "Silver Chest", "Golden Chest"][t.rank], ["Gear or a relic", "Rare gear or a finer relic", "Rare gear and a rare relic"][t.rank], ["You may open only one"] if t.group > 0 else [], t.color, [[names.interact, "Open for %d" % t.cost if t.cost > 0 else "Open"]])
 		"forge": card("temper", "The Forge", "%d use%s left" % [t.heat, "" if t.heat == 1 else "s"] if t.heat > 0 else "Cold, no uses left", ["Temper or reforge a piece, join three, or fuse two matching relics"], t.color, [[names.interact, "Work"]])

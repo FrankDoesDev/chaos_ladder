@@ -61,7 +61,7 @@ func setup(new_game, new_kind: String, content) -> void:
 			power = content
 			color = D.POWERS[power].color
 			show_model(Look.tome(color), 0.75)
-			var sign := Look.sign(power, 0.64, color.lightened(0.3))
+			var sign := Look.sign(D.POWERS[power].get("like", power), 0.64, color.lightened(0.3))
 			sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 			sign.position.y = 1.95
 			add_child(sign)

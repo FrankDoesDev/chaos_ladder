@@ -9,6 +9,9 @@ their pictures, fonts and sounds, so they are for reading, not for playing.
   the loudness of every sound each have one place now (`data.gd`, `curve.gd`, `mix.gd`). The game keeps them locked.
 - The tower can use rooms laid out by hand among the ones it makes up (`rooms.gd`, none yet). A new enemy or power can
   be like an existing one, with numbers, color and size of its own (`like` in `data.gd`).
+- Gear has its numbers in one place too: rarities, what pieces can roll, curses, armor sets, off hands, legendary
+  effects, runes, floor changes and how far stacking goes. Texts take their numbers from there, so they cannot disagree.
+  There is room for pieces of gear made by hand (none yet).
 - `release/check.py` goes through the finished download and stops the release if it holds anything but committed
   files of the game.
 - **Relic cards** use one size of words that fits the card. Long relics used to end in tiny print.

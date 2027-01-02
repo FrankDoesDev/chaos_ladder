@@ -624,7 +624,7 @@ func enter_room(r: Dictionary) -> void:
 		hud.banner("A TRIAL", {swift = "Win within %d seconds" % r.clock, untouched = "Win without being hit", survive = "Stay alive for 25 seconds"}[r.trial], "Three fine relics if you do")
 	elif r.kind == "vault": hud.banner("THE DOORS SHUT", "Of course they do", "")
 	elif r.kind == "miniboss": hud.banner(D.ENEMIES[r.waves[0][0]].name.to_upper(), "Has been waiting for you", "")
-	if player.s("shepherd") > 0: summon("wolf", 1)
+	if player.s("shepherd") > 0: summon("wolf", D.UNIQUES.shepherd.wolves)
 	fx.sound("lock")
 	if r.kind == "boss": fx.sound("v_boss")
 	delayed.append({time = 1.5, run = func(): if room == r: deep.event("enter")})
@@ -851,7 +851,7 @@ func gear_choice(count: int, luck_now: float, lowest: int) -> Array:
 func magic(kind := "") -> Array:
 	if not D.open("rune"): kind = "tome"
 	if kind == "": kind = ["tome", "rune"].pick_random()
-	return [kind, (D.POWERS if kind == "tome" else D.RUNES).keys().pick_random()]
+	return [kind, D.draw(D.POWERS if kind == "tome" else D.RUNES)]
 
 func magic_choice() -> Array:
 	var out := []
@@ -977,7 +977,7 @@ func roll_way(kind: String, not_these := []) -> Dictionary:
 	return way
 
 func roll_perils(count: int) -> Array:
-	var grim := D.CHANGES.keys().filter(func(c): return D.CHANGES[c].has("grim") and D.depth >= Pace.CHANGE_FROM[c])
+	var grim := D.CHANGES.keys().filter(func(c): return D.CHANGES[c].has("grim") and D.depth >= D.CHANGES[c].get("from", 1))
 	grim.shuffle()
 	return grim.slice(0, count)
 
@@ -1089,7 +1089,7 @@ func meet(what: String) -> void:
 func roll_changes(count: int) -> Array:
 	var pool := D.CHANGES.keys()
 	pool.shuffle()
-	pool = pool.filter(func(c): return c not in changes and not D.CHANGES[c].has("grim") and D.depth >= Pace.CHANGE_FROM[c])  # always something new
+	pool = pool.filter(func(c): return c not in changes and not D.CHANGES[c].has("grim") and D.depth >= D.CHANGES[c].get("from", 1))  # always something new
 	var out := []
 	for c in pool:
 		if out.size() >= count:
@@ -1647,7 +1647,7 @@ func hurt_enemy(e, power: float, kind: String, poise: float, element := "") -> v
 			player.drain(minf(power, e.max_hp) * player.s("leech"))
 			train("blade", 1.5)
 			if e.status.has("storm"): arc_from(e, plain * 0.35)
-			if crit and player.s("wolf_crit") > 0 and randf() < 0.2:
+			if crit and player.s("wolf_crit") > 0 and randf() < D.UNIQUES.wolf_crit.chance:
 				summon("wolf", 1)
 			on_cut(e, plain, crit)
 			if player.s("r_yarn") + player.s("r_silk") > 0:
@@ -1676,7 +1676,7 @@ func roll_times(chance: float) -> int:
 
 func on_cut(e, power: float, crit: bool) -> void:
 	var p = player
-	if p.s("skyfall") > 0 and p.cuts_landed % 10 == 0: meteor(ground(e.position), p.magic_power() * 3.0, "fire")
+	if p.s("skyfall") > 0 and p.cuts_landed % D.UNIQUES.skyfall.every == 0: meteor(ground(e.position), p.magic_power() * D.UNIQUES.skyfall.strength, "fire")
 	var fate: float = 1.0 + p.s("r_fate")
 	for pair in [["r_foxfire", "fire"], ["r_icicle", "frost"], ["r_bell", "storm"], ["r_toad", "venom"]]:
 		if p.s(pair[0]) > 0 and not e.dead and randf() < 0.1 * p.s(pair[0]) * fate: e.apply_element(pair[1])
@@ -1713,7 +1713,7 @@ func on_dash(way: Vector3) -> void:
 		delayed.append({time = 0.2, run = func():
 			fx.sphere(at + Vector3.UP, 3.5 * p.area(), Color(1, 0.7, 0.3))
 			fx.sound("boom", 1.3)
-			blast(at, 3.5 * p.area(), p.cut_power() * 1.2, "echo", 3.0)})
+			blast(at, 3.5 * p.area(), p.cut_power() * D.UNIQUES.dash_blast.strength, "echo", 3.0)})
 
 func on_kill(e, at: Vector3, by: String) -> void:
 	## Explosions do not set off more explosions, or one cut would clear a room.
@@ -1817,7 +1817,7 @@ func kill_enemy(e, by: String) -> void:
 	dread.slain(e)
 	var big: bool = e.elite or e.boss or e.mini
 	add_score(e.info.gold * (2.0 if e.elite else 1.0))
-	player.rush = minf(10.0, player.rush + 1.0)
+	player.rush = minf(D.UNIQUES.rush.most / D.UNIQUES.rush.each, player.rush + 1.0)
 	if player.s("rush") > 0: player.refresh()
 	if player.s("r_sun") > 0:
 		sun_kills += 1
@@ -1846,7 +1846,7 @@ func kill_enemy(e, by: String) -> void:
 	elif randf() < 0.07 + change("w_orbs"): add_pickup("orb", null, at)
 	if player.s("kill_blast") > 0 and by != "echo":
 		fx.sphere(e.middle(), 3.0, Color.ORANGE)
-		blast(at, 3.0, player.magic_power(), "echo", 1.0)
+		blast(at, 3.0, player.magic_power() * D.UNIQUES.kill_blast.strength, "echo", 1.0)
 	if change("w_raise") > 0 and randf() < change("w_raise") and summons.size() < 8:
 		summon("wolf", 1, at)
 	if change("w_volatile") > 0:

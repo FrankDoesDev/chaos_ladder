@@ -258,7 +258,7 @@ func reachable(from: Dictionary, to: Dictionary) -> bool:
 func loot() -> void:
 	await begin()
 	D.depth = 99  # everything open
-	await gear_checks()
+	await gear_checks(); await made_checks()
 	await relic_checks()
 	await stack_checks()
 	await rune_checks()
@@ -419,7 +419,7 @@ func wild() -> void:
 				if w.scar != "": seen[w.scar] = true
 				var l: Dictionary = Wild.LADDERS[w.kind]
 				if l.from > f: check(false, "%s on floor %d" % [w.kind, f])
-				if w.changes.any(func(c): return game.Pace.CHANGE_FROM[c] > f): check(false, "%s on floor %d" % [w.changes, f])
+				if w.changes.any(func(c): return D.CHANGES[c].get("from", 1) > f): check(false, "%s on floor %d" % [w.changes, f])
 				if w.kind == "plain" and w.changes: check(false, "a plain ladder changes nothing")
 				if w.kind not in ["black", "familiar"] and w.changes.filter(func(c): return D.CHANGES[c].has("grim")).size() < l.danger: check(false, "%s has its curses" % w.kind)
 		if f == 1: check(counts.keys() == [1], "one ladder at first")
@@ -584,6 +584,54 @@ func gear_checks() -> void:
 		check(seen.size() == D.WEAPONS[t].chain.reduce(func(s, m): s[m] = true; return s, {}).size(), t + " uses its own moves: %s" % [seen.keys()])
 	bare()
 
+func with_more(table: Dictionary, id: String, what: Dictionary) -> Dictionary:
+	var out := table.duplicate(true)
+	out[id] = what
+	return out
+
+func made_checks() -> void:
+	## Gear that somebody added to the tables, with the looks of what was there before.
+	var powers: Dictionary = D.POWERS
+	var made: Dictionary = powers.gale.duplicate(true)
+	made.like = "gale"
+	D.POWERS = with_more(powers, "t_power", made)
+	game.add_pickup("tome", "t_power", Vector3.ZERO)
+	check(game.pickups[-1].get_children().any(func(x): return x is Sprite3D and x.texture != null), "the tome of an added power has its sign")
+	game.drop_pickup(game.pickups[-1])
+	D.POWERS = powers
+	var was := [D.WEAPONS, D.OFFHANDS, D.SETS, D.UNIQUES, D.RUNES, D.PIECES, D.depth]
+	D.WEAPONS = with_more(D.WEAPONS, "t_claws", {name = "Test Claws", like = "claws", damage = 9.0, time = 0.3, reach = 2.5, arc = 60.0, size = 0.5, chain = ["right", "thrust"], twin = true, text = "", mods = {r_chain = 2}})
+	D.OFFHANDS = with_more(D.OFFHANDS, "t_dagger", {name = "Test Dagger", like = "dagger", mods = {crit = 0.1}})
+	D.SETS = with_more(D.SETS, "t_set", {name = "Test Court", like = "frost", main = Color.RED, accent = Color.BLUE, two = {armor = 9}, four = {r_halo = 1}, words = [""]})
+	D.UNIQUES = with_more(D.UNIQUES, "t_legend", {name = "Tested", text = "Burns for {much%}", much = 0.5, mods = {r_foxfire = 4}})
+	D.RUNES = with_more(D.RUNES, "t_rune", {name = "Test Rune", text = "", like = "twin", color = Color.RED, element = "fire", strength = 0.5, cost = -0.5, waves = 2})
+	D.PIECES = {t_sword = {name = "Somebody's Sword", text = "", slot = "weapon", type = "t_claws", style = "", shape = 1, hue = 0.3, rarity = 4, mods = {damage = 0.2, r_wolf = 2}, legend = "t_legend", damage = 1.5, from = 5, weight = 100}}
+	D.depth = 4
+	check(range(60).all(func(_i): return not D.make_item(4, 0.0, "weapon", 0).has("piece")), "a handmade piece waits for its floor")
+	D.depth = 9
+	var it: Dictionary = D.make_item(1, 99.0, "weapon", 4)
+	check(it.get("piece", "") == "t_sword" and it.name == "Somebody's Sword" and is_equal_approx(it.mods.damage, 0.2) and it.mods.r_chain == 2 and it.mods.r_foxfire == 4 and it.unique == "Burns for 50%", "and is found as it was made")
+	check(is_equal_approx(it.damage, 9.0 * D.RARITIES[4].power * 1.5), "with its own damage")
+	check(not D.make_item(1, 99.0, "helm", 4).has("piece") and not D.make_item(1, 0.0, "weapon", 0, "", 1).has("piece"), "only in its own place and rarity")
+	bare(); await fresh()
+	p.equip(it); p.redress()
+	check(p.held_left != null, "claws made from claws come in pairs")
+	p.equip(D.make_item(3, 0.0, "offhand", 0, "t_dagger"))
+	for slot in D.STYLED: p.equip(D.make_item(3, 0.0, slot, 0, "t_set"))
+	p.refresh(); p.redress()
+	check(p.s("r_halo") > 0 and p.s("armor") > 9, "a set of their own works")
+	var e = dummy("brute", Vector3(0, 0, -2.0)); e.hp = 9999; e.max_hp = 9999; await ticks(2)
+	await fresh_blow(); await ticks(40); check(e.hp < 9999, "and it cuts")
+	for x in [it, p.gear.offhand, p.gear.helm, p.gear.boots]: load("res://scripts/look.gd").item(x).free()
+	p.powers[0] = {id = "firebolt", level = 1, wait = 0.0, runes = ["t_rune"]}
+	check(is_equal_approx(p.power_cost(p.powers[0]), D.POWERS.firebolt.cost * 0.5) and p.power_element(p.powers[0]) == "fire" and is_equal_approx(p.rune_by(p.powers[0], "strength"), 1.5), "a rune of their own works")
+	p.powers[0].runes = ["swift", "swift"]; check(is_equal_approx(p.rune_by(p.powers[0], "wait"), 0.65 * 0.65), "two swift runes as before")
+	p.powers[0].runes = ["heavy_rune", "heavy_rune"]; check(is_equal_approx(p.rune_by(p.powers[0], "strength"), 3.0), "two heavy runes as before")
+	D.roll_affixes(it); check(not it.has("piece") and it.name != "Somebody's Sword", "reforging makes it a piece like any other")
+	check(not D.WEAPONS.keys().any(func(k): return D.draw({k = D.WEAPONS[k]}) == ""), "everything can be drawn")
+	bare()
+	D.WEAPONS = was[0]; D.OFFHANDS = was[1]; D.SETS = was[2]; D.UNIQUES = was[3]; D.RUNES = was[4]; D.PIECES = was[5]; D.depth = was[6]
+
 func unlocks() -> void:
 	await begin(); await fresh()
 	p.hp = 100; p.max_hp = 100; p.stats = {}
@@ -600,7 +648,7 @@ func unlocks() -> void:
 		for i in 1500:
 			var id: String = D.roll_relic(3.0, i % 4)
 			top = maxi(top, D.RELICS[id].rarity)
-			early = early or f < D.RELIC_FROM.get(id, 1)
+			early = early or f < D.RELICS[id].get("from", 1)
 			if i % 5 == 0: top = maxi(top, D.make_item(f, 3.0, "", i % 4).rarity)
 		check(top == D.top_rarity() and not early, "floor %d gives nothing better than %s" % [f, D.RARITIES[top].name])
 	D.wonder = 0.5; D.depth = 1

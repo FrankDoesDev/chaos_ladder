@@ -257,7 +257,7 @@ static func effect_words(game, key: String) -> String:
 	## What something that is not a plain number does, or "".
 	var said: String = Stacks.effect(key, game.player.s(key))
 	if said != "": return said.left(1).to_upper() + said.substr(1)
-	for u in D.UNIQUES: if u[0] == key: return u[2]
+	if D.UNIQUES.has(key): return D.fill(D.UNIQUES[key])
 	for t in D.TECHNIQUES: if t[4] == key: return t[3]
 	return {heavy = "Every blow of your weapon is heavy", rune_wave = "The last cut of every row throws a blade wave", r_egg = "Something hatches soon"}.get(key, "")
 

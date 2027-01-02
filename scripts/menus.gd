@@ -751,7 +751,7 @@ func details(r: Rect2, idle: String) -> void:
 			var ru: Dictionary = D.RUNES[what.substr(5)]
 			Ui.medallion(c, Vector2(r.size.x / 2, 118), 40, what.substr(5), ru.color)
 			Ui.text(c, Vector2(r.size.x / 2, 190), ru.name, 21, ru.color, Ui.cinzel, 1)
-			Ui.wrap(c, Vector2(24, 206), ru.text, r.size.x - 48, 17, Ui.PARCHMENT, true)
+			Ui.wrap(c, Vector2(24, 206), D.fill(ru), r.size.x - 48, 17, Ui.PARCHMENT, true)
 		else: Ui.wrap(c, Vector2(30, 200), idle, r.size.x - 60, 18, Ui.DIM, true))
 
 func gear_details(c: CanvasItem, item: Dictionary, wide: float) -> void:
@@ -1140,7 +1140,7 @@ func power_details(c: CanvasItem, id: String, wide: float) -> void:
 		y += 10
 		Ui.picture(c, ru, Rect2(26, y, 28, 28), D.RUNES[ru].color)
 		Ui.text(c, Vector2(64, y + 14), D.RUNES[ru].name, 16, D.RUNES[ru].color, Ui.bold)
-		y += 18 + Ui.wrap(c, Vector2(64, y + 18), D.RUNES[ru].text, wide - 90, 14)
+		y += 18 + Ui.wrap(c, Vector2(64, y + 18), D.fill(D.RUNES[ru]), wide - 90, 14)
 	Ui.wrap(c, Vector2(24, 486), "Finding the same tome again raises its level", wide - 48, 15, Ui.DIM, true)
 
 func options_page() -> Control:

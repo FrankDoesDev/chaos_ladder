@@ -30,10 +30,15 @@ static func setup() -> void:
 	body = load("res://assets/fonts/AlegreyaSans-Medium.ttf")
 	bold = load("res://assets/fonts/AlegreyaSans-Bold.ttf")
 
+static func drawn_as(id: String) -> String:
+	## Things made from others share their picture.
+	for t in [Thumbs.D.POWERS, Thumbs.D.RUNES, Thumbs.D.CHANGES]: if t.has(id): return t[id].get("like", id)
+	return id
+
 static func icon(id: String) -> Texture2D:
 	if id.begins_with("@"): return Thumbs.fetch(id)
 	if not icons.has(id):
-		icons[id] = load("res://assets/icons/%s.svg" % Thumbs.D.POWERS.get(id, {}).get("like", id))
+		icons[id] = load("res://assets/icons/%s.svg" % drawn_as(id))
 	return icons[id]
 
 static func cut_corners(r: Rect2, c: float) -> PackedVector2Array:
